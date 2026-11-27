@@ -51,6 +51,45 @@ He showed two: a lavender fitness dashboard and a blue task app.
 density from a workout player mid-session, and some of its labels are
 nonsense ("Neutrinos Targets"). Take the patterns, not the layout.
 
+### Colour, decided 2026-11-27 (Chris, third reference image)
+
+A medical-records app: a near-white page, **white cards with a thin outline**,
+and one saturated indigo used only for the hero panel at the top of a detail
+screen. Everything else carries its colour in small things — a tinted icon
+glyph, a coloured number, a tiny status pill ("In range", "High", "Below"),
+a sparkline. No full-bleed coloured card in a list.
+
+His call, in his words: "we are to the point we are moving against the
+coloured boxes, maybe just for the main ones, and going to white with an
+outline, and using the colour as accents, or text, or numbers etc."
+
+This is point 5 above, now a decision rather than an observation. What it
+means concretely, when the colour pass runs:
+
+- **The default card becomes white with a 1px outline.** `.block-card`
+  already is exactly that and can be the model for the rest.
+- **Keep the fill for the one hero surface per screen**, the way the
+  reference keeps indigo for the Lab Detail panel only. Candidates: the
+  Today card on Home, the program-complete card. "Maybe just for the main
+  ones" is his hedge and his to settle when he sees it.
+- **The cards that are currently a coloured fill become white**: the Home
+  split pair (Daily Habits green, Community Buzz peach), `.challenge-card`,
+  `.motivation-card`, `.nutrition-card`, `.team-challenge`, and the
+  periwinkle `.set-card` / `.player-sets-list`. Their hue moves into the
+  icon, the number, or a small pill.
+- **The tinted icon square survives** — the reference uses one on every row,
+  and we already have them on the Home split cards.
+
+**Not started, and not to be started inside the spacing pass.** Logged here
+at his request: "just log this away in the notes for now until the audit and
+the rest of the list is done."
+
+**Watch out for:** the dark theme. Several of these cards keep their identity
+in dark mode by hue alone (`--card-habits`, `--card-community`), and a white
+card with an outline has to become a lifted dark card with an outline, not a
+grey one. That is the part of this pass most likely to need real work rather
+than a value change.
+
 ### Chris's own first ask, and the suggested order
 
 He asked specifically to **audit every card and button for a consistent corner
