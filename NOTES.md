@@ -106,6 +106,34 @@ and anything that would have is out of scope.
 
 ---
 
+## FOUND 2026-11-27: the type scale put one label 1px over its cell
+
+Caught by the tracking pass's 320px measurement, fixed in the same commit.
+Worth recording because of *how* it got in, not because of the pixel.
+
+`.nutrition-macro-label` was `10px` on main. The type scale has no 10px step,
+so it was mapped up to `--text-xs` (11px). "CALORIES" — the longest of the
+four fixed labels in `nutritionCardHtml()` — then needed 57px in a 56px cell
+at 320px. One pixel over, invisible, and nothing in the 320px sweep I ran for
+that pass reported it, because that sweep looked for elements overflowing
+their *scroll* box and this one is an unbreakable word spilling a flex cell
+that has `min-width: 0`. The tracking pass added a second pixel and the
+measurement that found it was a different one: text-run width (a `Range`
+rect) against `clientWidth`, which is the check that actually catches this.
+
+Fixed by taking `.nutrition-macros` from `--gap-item` to `--gap-part`, which
+is what that row should have had anyway — its own comment says the four
+"are read as a set", and that is the definition of `--gap-part`. Each cell
+goes 56px → 59px for 58px of text.
+
+**The lesson for the rest of the pass:** measure the text run, not the box.
+Any step of the type scale that rounded a size *upward* can have done this
+somewhere else, and the remaining items (pills, the finish-screen re-cut)
+all touch small uppercase labels in tight cells. The pills in particular were
+held back from the spacing pass and sit inside a text line.
+
+---
+
 ## FOUND 2026-11-27: the player heading shrinks names that already fit
 
 **A real bug on the workout player, found while doing the line-height pass.
