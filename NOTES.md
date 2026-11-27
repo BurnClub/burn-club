@@ -106,6 +106,62 @@ and anything that would have is out of scope.
 
 ---
 
+## FOUND 2026-11-27: the player heading shrinks names that already fit
+
+**A real bug on the workout player, found while doing the line-height pass.
+It is NOT a cosmetics-branch problem and the fix belongs on main.** Nothing
+has been changed for it; `.player-exercise-name` is deliberately the one
+line-height left off the new scale so that this stays exactly as it ships.
+
+**What happens.** `fitPlayerHeading()` shrinks the exercise name until it
+fits two lines. Its test is
+
+```
+const twoLines = () => Math.ceil(size * PLAYER_NAME_LINE_RATIO * 2) + 1;
+while (size > PLAYER_NAME_MIN_PX && el.scrollHeight > twoLines()) { size -= 1; ... }
+```
+
+`PLAYER_NAME_LINE_RATIO` is 1.12 and must match `line-height: 1.12` on
+`.player-exercise-name`. But **Nunito's own line box is about 1.3x its font
+size**, so at a leading of 1.12 the glyphs overflow their line boxes and
+`scrollHeight` comes back 2-4px larger than the box actually is. Measured on
+the real element at 28px: `clientHeight` 63, two lines of 31.36 = 62.72, the
+model 64 - and `scrollHeight` **66**. So the loop never satisfies its own
+test and runs all the way to the 20px floor.
+
+**How big it is.** Driven over the real `EXERCISE_LIBRARY` (688 names) with
+the shipped function on the real element at 320px wide:
+
+| leading | names at the 20px floor | names needing 3 lines |
+|---|---|---|
+| 1.12, as shipped | **215 of 688** | 0 |
+| 1.2 | 0 | 0 |
+
+Not one of those 215 needed to shrink at all - none of them takes three lines
+even at the full 28px. "Alternating Reverse DB Lunge" renders at 20px when it
+fits two lines at 26. The size spread at 1.12 is 215 at 20px and 267 at 28px,
+with a thin scatter between; at 1.2 it is 267 at 28 and 379 at 26, which is
+what the code was written to do.
+
+**The comment in app.js says the opposite**, and in good faith: "on the
+narrowest phone worth supporting exactly two of the 636 library names need to
+go under 22px". That was true of the width arithmetic. It was never checked
+against `scrollHeight`, which is the number the loop actually reads.
+
+**The fix, when it is taken on main:** move `line-height` on
+`.player-exercise-name` and `PLAYER_NAME_LINE_RATIO` together to 1.3, which
+is Nunito's own box - at or above it `scrollHeight` equals `clientHeight` and
+the model is honest. 1.2 also measures clean but sits under the font's box,
+so it is one rounding change away from the same bug. Re-run the 688-name
+measurement afterwards rather than trusting the arithmetic; the whole point
+of this finding is that the arithmetic was trusted once already.
+
+**Where it shows:** every exercise with a two-line name, which is 421 of 688
+at some size and 215 at the floor. The workout flow is the pre-tester
+priority, so this is worth doing before testers see it again.
+
+---
+
 ## Tester agent, and the first fixes from it (2026-11-17)
 
 Chris asked for a tester that uses the app badly and reads the code like a
