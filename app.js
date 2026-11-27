@@ -4059,9 +4059,15 @@ function rowLabelFor(e, sharedName) {
 // applies to every heading the player shows, cued or not.
 //
 // Shrink-to-fit rather than truncation or a smaller fixed size: the short
-// names keep the full 39px they have always had, and only a name that needs
-// the room gives any up.
-const PLAYER_NAME_MAX_PX = 39;
+// names keep the full size, and only a name that needs the room gives any up.
+//
+// 28 is --text-xl, the type scale's title step (2026-11-27). It was 39, which
+// was on no scale at all and made the exercise name the second biggest thing
+// in the app after the clock. This is the one type size that lives in
+// JavaScript rather than CSS - fitPlayerHeading() writes an inline font-size,
+// so the value in .player-exercise-name is only a starting point and THIS is
+// what governs. Keep the two in step.
+const PLAYER_NAME_MAX_PX = 28;
 // Below this it is no longer a heading you can read at arm's length mid-set,
 // so a name long enough to hit the floor takes a third line rather than
 // shrinking into illegibility.
@@ -4095,7 +4101,9 @@ function fitPlayerHeading() {
   // tall, eating a sixth of it (2026-10-23). Height is the dimension actually
   // in short supply there, so the ceiling comes down with it. The resize
   // listener below already re-runs this on rotation.
-  let size = window.innerHeight < 500 ? 26 : PLAYER_NAME_MAX_PX;
+  // 20 is --text-lg, one step below the ceiling. It was 26, which sat between
+  // two steps and, now the ceiling is 28, was barely a reduction at all.
+  let size = window.innerHeight < 500 ? 20 : PLAYER_NAME_MAX_PX;
   el.style.fontSize = size + "px";
   // offsetParent is null while the player screen is hidden, and every
   // measurement then reads 0 — the loop would exit immediately and leave a
