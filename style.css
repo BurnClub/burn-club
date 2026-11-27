@@ -96,6 +96,19 @@
   --chartreuse-dark: var(--jade-700);
   --turquoise: var(--card-community); /* Community Buzz card (2026-08-09 pass #4) */
   --turquoise-dark: var(--persimmon-700);
+  /* One spelling for a fully round edge (2026-11-27, Chris). It was 999px
+     forty times and 99px three more, which render identically and read as two
+     decisions. Pills are for real buttons; a card you can tap keeps a card's
+     corner. */
+  /* Vertical rhythm between sections: 12 / 16 / 20 / 24 and nothing else
+     (2026-11-27, Chris: "I don't see a need to have 10, 12, 14 and 16").
+     Measured across the six tabs before this, the gaps were 10, 12, 14, 16,
+     20 and 24 - Progress used five of them in one scroll. The 10s all came
+     from five section-level margin-bottoms and the single 14 escaped the
+     equipment block by margin collapse off .pill-filter-row.
+     These are the gaps BETWEEN top-level blocks. Spacing inside a card is a
+     separate pass and still has its own tail of values. */
+  --radius-pill: 999px;
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
@@ -429,7 +442,7 @@ h1, h2, h3 {
   background: var(--blue);
   color: white;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 15px;
   font-size: 16px;
   font-weight: 800;
@@ -502,11 +515,49 @@ h1, h2, h3 {
    --slate, same "no card at all" look as before, just no longer squeezed
    into a narrow column) — Habits and Community sit side by side below
    that. Replaces the old top-row pairing of stats+Habits. */
+/* A card without the fill (2026-11-27, Chris: "it is not meant to be in a
+   card, but it shouldn't be treated as loose text either").
+   So it takes a card's padding and a card's margin and nothing else: its
+   content starts on the same left edge as every card's content, and the space
+   above and below it matches. Before this the icons sat flush against the page
+   gutter at 20px while card text started at 38, and the band had 10px above it
+   and 24 below - pinned to the card above, floating away from the ones below.
+   Scoped to the Home variant on purpose: the same row is reused on the
+   end-of-workout screen, which is its own conversation. */
+.today-stats-row.home-stats-plain { padding: 18px; margin-bottom: 12px; }
+
+/* Three stat columns do not fit on a phone, and never did (tester-adjacent,
+   found 2026-11-27 while giving the row a card's padding).
+   Measured at 375: the row has 299px inside it and the three columns want
+   348 - icon, number, delta and label, three times over. Resting HR was cut
+   off at the right edge BEFORE any of today's changes, by about 7px; the
+   padding made the overflow visible rather than causing it.
+   Without the deltas it needs 302, still over. Without the icons, 254.
+   So the icons go on narrow screens and the numbers stay: a footprint beside
+   "Steps Today" repeats what the label already says, while "+46%" is
+   week-over-week movement that appears nowhere else on the screen. Above
+   420px everything fits and the icons are back.
+   Home only - the same row on the end-of-workout screen holds one centred
+   stat and has room. */
+@media (max-width: 420px) {
+  .home-stats-plain .today-stat-icon { display: none; }
+  .home-stats-plain .today-stat { gap: 0; }
+}
+/* The last 2px, on the smallest phones (2026-11-27, Chris).
+   Without icons the three columns need 254px and a 320 screen leaves 244
+   inside the row, so "+14%" was still touching the edge. Four pixels between
+   columns instead of ten buys 12 and leaves 2 to spare.
+   Triggered at 360 rather than the 320 Chris named: the overflow actually
+   stops around 330, so a 320 breakpoint would have left 321-330 still
+   clipping - a sliver nobody would think to check. */
+@media (max-width: 360px) {
+  .today-stats-row.home-stats-plain { gap: 4px; }
+}
 .home-stats-plain .today-stat { background: none; box-shadow: none; padding: 0; }
 .home-stats-plain .today-stat-icon,
 .home-stats-plain .today-stat-num,
 .home-stats-plain .today-stat-label { color: var(--text); }
-.home-split-row { display: flex; align-items: stretch; gap: 12px; margin-bottom: 10px; }
+.home-split-row { display: flex; align-items: stretch; gap: 12px; margin-bottom: 12px; }
 .home-split-row .home-section-card { flex: 1; min-width: 0; margin-bottom: 0; }
 /* No-background split-row section (2026-08-10: Last Week / Cardio Log) —
    same flex sizing as .home-section-card in a split row, just no card
@@ -659,7 +710,7 @@ h1, h2, h3 {
 /* Lighter weight to match the workout-card subtext style (2026-08-09 ask). */
 .habit-label { flex: 1; font-size: 12px; font-weight: 400; color: var(--subtext-color); }
 .habit-row.checked .habit-label { color: var(--text-muted); text-decoration: line-through; }
-.habit-auto-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; font-weight: var(--subtext-weight); color: var(--subtext-color); background: var(--bg); padding: 2px 8px 2px 6px; border-radius: 999px; }
+.habit-auto-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; font-weight: var(--subtext-weight); color: var(--subtext-color); background: var(--bg); padding: 2px 8px 2px 6px; border-radius: var(--radius-pill); }
 .habit-auto-icon svg { width: 10px; height: 10px; display: block; }
 .habit-empty-card {
   padding: 4px 0;
@@ -844,7 +895,7 @@ h1, h2, h3 {
   bottom: 8px;
   z-index: 3;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   width: 34px;
   height: 34px;
   background: rgba(255, 255, 255, 0.88);
@@ -1016,7 +1067,7 @@ h1, h2, h3 {
 .resume-banner-btn {
   flex: 1;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   padding: 11px 14px;
   font-family: inherit;
   font-size: 14px;
@@ -1031,9 +1082,9 @@ h1, h2, h3 {
 .home-section-card {
   position: relative;
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(255,255,255,0.5);
+  
   padding: 18px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   box-shadow: 0 4px 12px var(--card-shadow);
   overflow: hidden;
 }
@@ -1242,7 +1293,7 @@ h1, h2, h3 {
   background: var(--periwinkle);
   color: var(--text);
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
@@ -1469,7 +1520,7 @@ h1, h2, h3 {
   color: #ffffff;
   background: rgba(23,36,63,0.55);
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 13px;
   font-weight: 800;
 }
@@ -1495,13 +1546,13 @@ h1, h2, h3 {
 .calendar-day-row {
   background: var(--card-white);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 12px 16px;
   box-shadow: 0 4px 20px 2px rgba(23,36,63,0.3);
 }
 .calendar-day-row.today { outline: 2px solid var(--blue); outline-offset: -2px; }
 .calendar-day-date { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.3px; }
-.calendar-today-tag { background: var(--blue); color: white; font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.calendar-today-tag { background: var(--blue); color: white; font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 2px 8px; border-radius: var(--radius-pill); }
 .calendar-item-btn {
   display: flex;
   flex-direction: column;
@@ -1511,7 +1562,7 @@ h1, h2, h3 {
   text-align: left;
   background: var(--blue);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   cursor: pointer;
   font-family: inherit;
@@ -1564,7 +1615,7 @@ h1, h2, h3 {
   color: var(--accent-text);
   background: white;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 /* Spacing lives on .calendar-day-items now (2026-10-26) — see the note in
    renderCalendarDayRow for why adjacent-sibling margins stopped working. */
@@ -1687,7 +1738,7 @@ h1, h2, h3 {
   font-size: 11px;
   text-transform: uppercase;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 /* Player screen's block-type pill only (2026-08-11) — much darker text to
    match the exit X's dark blue, not the workout-detail screen's tag which
@@ -1707,7 +1758,7 @@ h1, h2, h3 {
 .block-card {
   background: var(--card-white);
   border: 1px solid var(--blue);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 16px;
   box-shadow: 0 4px 12px var(--card-shadow);
 }
@@ -1793,14 +1844,14 @@ h1, h2, h3 {
 .player-progress-track {
   height: 6px;
   background: var(--periwinkle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
   margin-bottom: 18px;
 }
 .player-progress-fill {
   height: 100%;
   background: var(--blue);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: width 0.3s ease;
 }
 
@@ -2165,7 +2216,7 @@ h1, h2, h3 {
 .player-sets-list { display: none; flex-direction: column; margin-bottom: 18px; }
 .player-sets-list, .set-card {
   background: var(--periwinkle);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 14px 16px 8px;
   /* The 1pt outline was tried on 2026-10-05 and rejected the next day; the
      card is back to the shadow alone, a quarter darker than it was (0.08 to
@@ -2334,7 +2385,7 @@ h1, h2, h3 {
    just visible confirmation it was captured. */
 .rest-overlay-weight-save-btn {
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--blue);
   color: white;
   font-weight: 800;
@@ -2418,7 +2469,7 @@ h1, h2, h3 {
      background — white separates it cleanly without adding a colour. */
   background: var(--card-white);
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   flex-shrink: 0;
 }
 .cardio-log-empty { font-size: 12px; font-weight: 700; color: var(--text-muted); text-align: center; padding: 6px 0; }
@@ -2433,7 +2484,7 @@ h1, h2, h3 {
   background: none;
   border: 2px solid var(--blue);
   color: var(--accent-text);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-weight: 800;
   font-family: var(--font-heading);
   cursor: pointer;
@@ -2480,7 +2531,7 @@ h1, h2, h3 {
   color: var(--deepblue);
   background: var(--bg);
   border: 1.5px solid var(--border, rgba(47, 63, 130, 0.22));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
@@ -2593,7 +2644,7 @@ h1, h2, h3 {
   color: var(--deepblue);
   background: var(--surface-2, rgba(127, 127, 127, 0.1));
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 /* Sits against the exercise NAME, not at the end of the row (2026-11-05).
@@ -2611,7 +2662,7 @@ h1, h2, h3 {
   color: var(--deepblue);
   background: var(--surface-2, rgba(127, 127, 127, 0.1));
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
@@ -2627,7 +2678,7 @@ h1, h2, h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .pill-filter {
   /* 0 1 auto, not 1 1 auto: with grow on, a pill that wraps to a line of its
@@ -2642,7 +2693,7 @@ h1, h2, h3 {
   color: var(--deepblue);
   background: var(--bg);
   border: 1.5px solid var(--border, rgba(47, 63, 130, 0.22));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   /* Only the colours move. Transitioning the border WIDTH would shift the
      row's layout by half a pixel on every tap. */
@@ -2759,7 +2810,7 @@ h1, h2, h3 {
   font-family: var(--font-heading);
   cursor: pointer;
   padding: 6px 16px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
 }
 
 .player-controls {
@@ -2773,7 +2824,7 @@ h1, h2, h3 {
   background: var(--white);
   border: 2px solid var(--periwinkle);
   color: var(--accent-text);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 15px;
   font-size: 15px;
   font-weight: 800;
@@ -2868,7 +2919,7 @@ h1, h2, h3 {
   appearance: none;
   width: 100%;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--periwinkle), var(--blue));
   outline: none;
   margin: 4px 0;
@@ -2939,7 +2990,7 @@ h1, h2, h3 {
   border: none;
   background: transparent;
   padding: 8px 0;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 700;
   color: var(--text-muted);
@@ -2970,7 +3021,7 @@ h1, h2, h3 {
    flush against the page edge. The day boxes deliberately break back out of
    this padding (see .calendar-grid override below) — Chris wanted those
    specifically to line up with the cards' outer edge, not the inset title. */
-.home-week-snapshot { margin-bottom: 10px; padding: 0 18px; }
+.home-week-snapshot { margin-bottom: 12px; padding: 0 18px; }
 .home-week-snapshot .calendar-grid { margin: 0 -18px; }
 .home-week-stats-row { margin-top: 14px; }
 .calendar-grid {
@@ -3009,7 +3060,7 @@ h1, h2, h3 {
    on Home, was the cream --white tile. */
 .challenge-card {
   background: var(--green);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 18px;
   margin-bottom: 24px;
   box-shadow: 0 4px 12px var(--card-shadow);
@@ -3055,8 +3106,8 @@ h1, h2, h3 {
 .challenge-level-row.mine .challenge-level-range,
 .challenge-level-row.mine .challenge-level-count { color: var(--accent-text); font-weight: 800; }
 .challenge-level-range { width: 64px; flex-shrink: 0; font-size: 11px; font-weight: 700; color: var(--text-muted); }
-.challenge-level-bar-track { flex: 1; height: 8px; background: var(--periwinkle); border-radius: 999px; overflow: hidden; }
-.challenge-level-bar-fill { height: 100%; background: var(--blue); border-radius: 999px; }
+.challenge-level-bar-track { flex: 1; height: 8px; background: var(--periwinkle); border-radius: var(--radius-pill); overflow: hidden; }
+.challenge-level-bar-fill { height: 100%; background: var(--blue); border-radius: var(--radius-pill); }
 .challenge-level-row.mine .challenge-level-bar-fill { background: var(--chip); }
 .challenge-level-count { width: 20px; flex-shrink: 0; text-align: right; font-size: 12px; font-weight: 800; color: var(--text); }
 
@@ -3068,7 +3119,7 @@ h1, h2, h3 {
   gap: 6px;
   background: none;
   border: 2px solid var(--periwinkle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 10px;
   font-family: var(--font-heading);
   font-weight: 800;
@@ -3087,7 +3138,7 @@ h1, h2, h3 {
 .benchmark-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: stretch; }
 .benchmark-card {
   background: var(--card-white);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: 14px 10px;
   box-shadow: 0 4px 12px var(--card-shadow);
   display: flex;
@@ -3110,7 +3161,7 @@ h1, h2, h3 {
   color: white;
   background: var(--blue);
   padding: 5px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 .benchmark-baseline-tag {
   display: inline-block;
@@ -3121,7 +3172,7 @@ h1, h2, h3 {
      surface worth some colour, this is a small tag that reads better quiet. */
   background: var(--card-community);
   padding: 5px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .motivation-card {
@@ -3135,13 +3186,13 @@ h1, h2, h3 {
      The note at the top of this file already said the two card-like surfaces
      should take the community fill; this one never actually did. */
   background: var(--card-community);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   /* 18 + 1px border = the 19px inset .home-section-card gives its badge. At
      the old 16px the horns sat 3px left of every other badge on the page —
      invisible on its own, obvious once you scroll past four cards whose
      badges all line up and one that does not. */
   padding: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  
   font-weight: 700;
   font-size: 13px;
   color: var(--text);
@@ -3189,7 +3240,7 @@ h1, h2, h3 {
   font-size: 11px;
   text-transform: uppercase;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 /* No-card, plain-text rows straight on the page background (2026-08-12,
    Chris: "take away all of the cards at the top") — a hairline divider
@@ -3257,7 +3308,7 @@ h1, h2, h3 {
 .habit-remove-btn {
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
   border: none;
   background: var(--bg);
   color: var(--text-muted);
@@ -3319,7 +3370,7 @@ h1, h2, h3 {
   font-size: 11px;
   font-weight: 800;
   padding: 3px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
 }
 /* Beside the label of each required health-profile field still empty
@@ -3558,7 +3609,7 @@ h1, h2, h3 {
 .cardio-pick-btn {
   background: var(--field-bg);
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 9px 16px;
   font-family: var(--font-body);
   font-size: 13px;
@@ -3637,7 +3688,7 @@ h1, h2, h3 {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--danger);
   color: white;
   font-size: 10px;
@@ -3775,7 +3826,7 @@ h1, h2, h3 {
 .thread-input {
   flex: 1;
   border: 2px solid var(--periwinkle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 12px 16px;
   font-family: var(--font-body);
   font-size: 14px;
@@ -3874,7 +3925,7 @@ h1, h2, h3 {
   letter-spacing: 0.5px;
   color: var(--accent-text);
   border: 1.5px solid var(--periwinkle);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 1px 7px;
   margin-left: 6px;
   white-space: nowrap;
@@ -4123,10 +4174,10 @@ h1, h2, h3 {
 .team-standing-track {
   flex: 1; min-width: 0; height: 8px;
   background: var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
-.team-standing-fill { height: 100%; border-radius: 999px; }
+.team-standing-fill { height: 100%; border-radius: var(--radius-pill); }
 .team-standing-total {
   width: 34px; flex-shrink: 0;
   font-family: var(--font-heading); font-size: 15px; font-weight: 800; color: var(--text); text-align: right;
@@ -4170,7 +4221,7 @@ h1, h2, h3 {
   /* --ink on the pale fill, not the team colour: gold and mint both fail
      against white text, and this label has to read the same on every team. */
   background: var(--chip);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 6px;
 }
 
@@ -4180,7 +4231,7 @@ h1, h2, h3 {
 .team-challenge-mates { display: flex; flex-wrap: wrap; gap: 6px; }
 .team-mate {
   font-size: 11px; font-weight: 700; color: var(--text);
-  background: var(--field-bg); border-radius: 999px; padding: 3px 10px;
+  background: var(--field-bg); border-radius: var(--radius-pill); padding: 3px 10px;
 }
 
 /* ---- First-run app tour (2026-08-26) --------------------------------------
@@ -4265,7 +4316,7 @@ h1, h2, h3 {
 .tour-dot {
   width: 7px;
   height: 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--periwinkle);
 }
 .tour-dot.active { background: var(--blue); }
@@ -4273,7 +4324,7 @@ h1, h2, h3 {
   background: var(--blue);
   color: #FFFFFF;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 10px 22px;
   font-family: var(--font-heading);
   font-size: 15px;
@@ -4345,7 +4396,7 @@ h1, h2, h3 {
   background: var(--chip);
   color: var(--chip-text);
   border: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 6px 12px;
   font-family: var(--font-body);
   font-size: 11px;
@@ -4446,7 +4497,7 @@ h1, h2, h3 {
   padding: 0;
   background: none;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text);
   cursor: pointer;
 }
@@ -4467,7 +4518,7 @@ h1, h2, h3 {
   padding: 9px 4px;
   background: var(--field-bg);
   border: 2px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 700;
@@ -4542,8 +4593,8 @@ h1, h2, h3 {
 
 .nb-row { display: flex; align-items: center; gap: 8px; height: 25px; }
 .nb-row b { font-size: 11.5px; font-weight: 700; color: var(--paper-head); width: 78px; flex-shrink: 0; }
-.nb-bar { flex: 1; height: 6px; border-radius: 99px; background: var(--paper-bar); overflow: hidden; }
-.nb-bar i { display: block; height: 100%; border-radius: 99px; }
+.nb-bar { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--paper-bar); overflow: hidden; }
+.nb-bar i { display: block; height: 100%; border-radius: var(--radius-pill); }
 .nb-row em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--paper-head); width: 36px; text-align: right; flex-shrink: 0; }
 .nb-row .nb-val { font-size: 12px; font-weight: 700; color: var(--paper-pen); margin-left: auto; }
 
@@ -4555,7 +4606,7 @@ h1, h2, h3 {
 .nb-pill {
   display: inline-block; font-size: 9px; font-weight: 800; text-transform: uppercase;
   letter-spacing: .04em; background: var(--paper-pill); color: var(--paper);
-  border-radius: 99px; padding: 1px 7px; margin-left: 5px;
+  border-radius: var(--radius-pill); padding: 1px 7px; margin-left: 5px;
 }
 .nb-logrow { display: flex; align-items: center; gap: 8px; height: 25px; }
 .nb-logrow .nb-d { font-size: 10px; font-weight: 800; color: var(--paper-label); text-transform: uppercase; letter-spacing: .05em; width: 68px; flex-shrink: 0; }
@@ -4978,7 +5029,7 @@ h1, h2, h3 {
   top: 8px;
   bottom: 8px;
   width: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--text);
   opacity: 0.22;
 }
@@ -5087,9 +5138,9 @@ h1, h2, h3 {
 .nutrition-card {
   background: var(--card-white);
   border-radius: var(--radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  
   padding: 18px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   box-shadow: 0 4px 12px var(--card-shadow);
 }
 .nutrition-icon { background: var(--jade-700); color: #FFFFFF; }
@@ -5143,7 +5194,7 @@ h1, h2, h3 {
   flex: 1;
   border: 1px solid var(--border-strong);
   background: none;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 8px 10px;
   font-family: inherit;
   font-size: 12.5px;
@@ -5164,7 +5215,7 @@ h1, h2, h3 {
 .nutrition-dot {
   flex: 1;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--border-strong);
 }
 .nutrition-dot.is-tracked { background: var(--jade-400); }
@@ -5551,7 +5602,7 @@ h1, h2, h3 {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   background: var(--card-white);
   font: inherit;
   font-weight: 700;
