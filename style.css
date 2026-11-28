@@ -83,15 +83,27 @@
   --emerald: var(--jade-700); /* "Dark Emerald" */
   --alice: var(--blue-50); /* "Alice Blue" */
 
-  /* ---- 2026-08-08, second pass same day — Chris found a combo he wants to
-     sit with "for a little while". No names given this round, just hex
-     codes, so these are descriptive placeholders, not official brand names.
-     --slate is the one shared dark text/icon color used across every
-     section this round (Workouts watermark, Habits text, Community
-     title/name/message, Tracker text/icons) — it's close to but NOT the
-     same as --ink (#17243F) or --indigo (#27293F) from earlier passes.
-     Three similar-looking navy darks now exist; don't conflate them. */
-  --slate: #172A3A;
+  /* --slate was overridden here to #172A3A on 2026-08-08, as "the one shared
+     dark text/icon colour" for that round's cards. REMOVED 2026-11-27.
+
+     It had long since stopped being used for any of that - every one of the
+     Workouts watermark, Habits text and Community title/name/message moved
+     to --text or --ink, and by the end var(--slate) had exactly one live
+     reference left in the whole repo: palette.css's
+     --color-text-muted: var(--slate).
+
+     So a placeholder from a card experiment was quietly setting the app's
+     entire secondary-text colour. style.css loads after palette.css, so
+     Kelly's own value never applied - and because #172A3A is DARKER than
+     --color-text (#2A2E42), "muted" text rendered at 14.70:1 on white while
+     body text sat at 13.39:1. The tier meant to recede was the heaviest
+     thing on the page, across 103 uses of --text-muted and 17 of
+     --subtext-color.
+
+     Kelly's #656980 now stands, which is 5.40:1 and was contrast-tuned for
+     this job - her palette header records moving it from #6B6F86 for exactly
+     that reason. Dark mode was never affected: --color-text-muted is
+     overridden to --night-muted there. */
   --chartreuse: var(--card-habits); /* Daily Habits card (2026-08-09 pass #4c) — same as --green, used by Stretch & Core Library */
   --chartreuse-dark: var(--jade-700);
   --turquoise: var(--card-community); /* Community Buzz card (2026-08-09 pass #4) */
@@ -1712,7 +1724,11 @@ h1, h2, h3 {
 .stat-bubble-calories { background: var(--green); color: var(--text-muted); }
 /* +25% (2026-08-11) — was 30px. */
 .stat-bubble-num { margin: 0; font-family: var(--font-heading); font-size: var(--text-display); font-weight: var(--weight-bold); line-height: var(--leading-flat); }
-.stat-bubble-unit { margin: 2px 0 0; font-size: var(--text-xs); font-weight: var(--weight-bold); opacity: 0.75; }
+/* Same as .calendar-item-muted: the 0.75 was compensating for a --text-muted
+   that did not mute. It stacked on the calories bubble (2.89:1) and it was
+   already failing on the minutes bubble before that - white at 0.75 on
+   --jade-700 is 3.62:1. At full opacity: 4.54:1 and 5.05:1. */
+.stat-bubble-unit { margin: 2px 0 0; font-size: var(--text-xs); font-weight: var(--weight-bold); }
 .stat-bubble-delta { margin-top: 6px; font-size: var(--text-xs); font-weight: var(--weight-bold); }
 /* Back to white-on-fill, now that the fill is dark again. */
 .stat-bubble-minutes .stat-bubble-delta.up { color: #FFFFFF; }
@@ -1835,7 +1851,11 @@ h1, h2, h3 {
 /* Light. One step below the title it sits under, so the two read as a
    heading and its detail rather than as two competing lines. */
 .calendar-item-meta { font-size: var(--text-sm); color: rgba(255,255,255,0.75); font-weight: var(--weight-body); }
-.calendar-item-muted { font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); opacity: 0.7; padding: var(--pad-box); display: block; }
+/* No opacity here any more (2026-11-27). It muted twice - a muted colour AND
+   0.7 - which was a reasonable workaround while --text-muted resolved to a
+   near-black #172A3A and did no muting of its own. With Kelly's #656980 the
+   two stacked and "Rest Day" fell to 2.93:1 on white. One mechanism, 5.40:1. */
+.calendar-item-muted { font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); padding: var(--pad-box); display: block; }
 .calendar-item-check { position: absolute; top: 10px; right: 12px; font-size: var(--text-xs); font-weight: var(--weight-bold); color: white; }
 /* The corner badge is absolutely positioned, so the title ran straight under
    it. At 320 wide - an SE or a mini - that was nearly every card on the
@@ -5483,7 +5503,18 @@ h1, h2, h3 {
   font-size: var(--text-sm);
   font-weight: var(--weight-body);
   line-height: var(--leading-body);
-  color: var(--text-muted);
+  /* --text, not --text-muted (2026-11-27). This is the one piece of text that
+     sits DIRECTLY on the periwinkle card rather than on a white benchmark
+     card inside it, and on #6B8AF9 nothing muted can pass: Kelly's #656980
+     is 1.71:1 and white is 3.17:1. It only ever worked because --text-muted
+     used to resolve to a near-black.
+
+     Honest number: --text is 4.23:1 here, still short of the 4.5 that 13px
+     needs. The fill is the problem, not the token - this card is outside the
+     #tab-home outlined-card trial, and on a white card --text-muted would be
+     5.40:1. Extending that direction to Progress resolves this properly; it
+     is not worth a one-off colour in the meantime. */
+  color: var(--text);
 }
 
 /* Min : sec, side by side, matching the post-workout score prompt's row. */
