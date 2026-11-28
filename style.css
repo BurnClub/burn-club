@@ -1342,6 +1342,40 @@ h1, h2, h3 {
 #tab-home .home-section-card.card-green     { --card-outline: var(--green-dark); }
 #tab-home .home-section-card.card-habits    { --card-outline: var(--green-dark); }
 #tab-home .home-section-card.card-community { --card-outline: var(--pink-dark); }
+
+/* Cardio Log, 2026-11-27 (Chris): "with the white boxes I think I am
+   comfortable using them more instead of the free text, so can we add a card
+   around the cardio log? Use the blue as the outline."
+
+   It was a .home-plain-section - a title and some buttons sitting straight on
+   the page - and is now a card like the rest.
+
+   NOT scoped to #tab-home, unlike the three above, and that is deliberate:
+   app.js moves this one section into #home-cardio-slot for structured members
+   and #workouts-cardio-slot for everyone else, so it lives on a different tab
+   depending on the profile. Scoping it would give some members a card and
+   others loose text.
+
+   The blue is the one the section's own icon badge and its + Log Activity
+   button already use - the same rule the other three outlines follow. In
+   light that is #4F6BD0, 4.83:1 on white, next to Habits' 5.05 and
+   Community's 5.32. --blue-500, the lighter brand periwinkle, only reaches
+   3.17:1 and would read as a grey edge at 1px.
+
+   Written as --accent-text rather than --color-action, which is the same
+   #4F6BD0 in light but lightens to #98A6EC in dark. --color-action does not
+   lighten, and left as it was this outline measured 2.65:1 against the dark
+   card while Habits and Community sat at 6.38 and 6.15 - the one edge that
+   did not come up with the others. --accent-text puts it at 5.50:1.
+
+   The badge keeps --color-action in both schemes on purpose: it is a filled
+   circle with a white glyph and reads at any lightness, where a 1px line
+   does not. */
+.home-section-card.card-cardio {
+  background: var(--card-white);
+  border: var(--card-outline-width, 1px) solid var(--card-outline);
+  --card-outline: var(--accent-text);
+}
 /* White section card (Last Week's Workouts, 2026-08-07) — same wrapper as
    the colored sections so the title lines up with the others, but on a
    white page a plain white card needs its own edge: a faint navy-tinted
