@@ -1336,24 +1336,36 @@ h1, h2, h3 {
    "White cards, apart from the main blue one. Make the outline of each card
    the colour we originally filled it with, 2px to start."
 
-   Scoped to #tab-home on purpose: the same card classes are used on the
-   Program, Community, Progress and Profile tabs, so leaving those filled
-   gives a side-by-side against the old treatment. Lifting the trial is a
-   matter of deleting the #tab-home prefixes.
+   Was scoped to #tab-home while it was a trial, so the other tabs stood as a
+   control. Chris: "extend the outlined cards to the rest of the tabs"
+   (2026-11-27), so the prefixes are gone and this is now how a section card
+   looks everywhere.
 
-   .card-blue keeps its fill - it is the main blue one, and its watermark
-   only works on a solid card.
+   .card-blue keeps its fill - it is the main blue one, and its watermark only
+   works on a solid card. That is three cards in the app: Today on Home, This
+   Week's Workouts on Program, Benchmarks on Progress.
 
-   box-sizing is border-box globally, so the 2px border costs no outer size. */
-#tab-home .home-section-card.card-green,
-#tab-home .home-section-card.card-habits,
-#tab-home .home-section-card.card-community {
+   .card-last-week joins on the same reasoning as .card-community: its fill is
+   --turquoise, which despite the name is the Community pink, and its section
+   icon is already the matching #F1A07F.
+
+   The outline colour is each card's own icon-badge colour, not its old fill.
+   The fills are pale tints - #E3EEE6 and #FBEADC, both about 1.18:1 on white,
+   indistinguishable from a grey hairline - so the badge colour is what
+   carries identity at 1px. See the width knob below.
+
+   box-sizing is border-box globally, so the border costs no outer size. */
+.home-section-card.card-green,
+.home-section-card.card-habits,
+.home-section-card.card-community,
+.home-section-card.card-last-week {
   background: var(--card-white);
   border: var(--card-outline-width, 1px) solid var(--card-outline);
 }
-#tab-home .home-section-card.card-green     { --card-outline: var(--green-dark); }
-#tab-home .home-section-card.card-habits    { --card-outline: var(--green-dark); }
-#tab-home .home-section-card.card-community { --card-outline: var(--pink-dark); }
+.home-section-card.card-green     { --card-outline: var(--green-dark); }
+.home-section-card.card-habits    { --card-outline: var(--green-dark); }
+.home-section-card.card-community { --card-outline: var(--pink-dark); }
+.home-section-card.card-last-week { --card-outline: var(--pink-dark); }
 
 /* Cardio Log, 2026-11-27 (Chris): "with the white boxes I think I am
    comfortable using them more instead of the free text, so can we add a card
