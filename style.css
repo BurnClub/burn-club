@@ -1324,6 +1324,29 @@ h1, h2, h3 {
 .card-last-week .home-section-title::before { background: var(--deepblue); }
 /* Habits: same green as Stretch & Core Library (2026-08-09 pass #4c). */
 .home-section-card.card-habits { background: var(--chartreuse); }
+
+/* ---------- TRIAL 2026-11-27 (Chris): outlined cards on Home ----------
+   "White cards, apart from the main blue one. Make the outline of each card
+   the colour we originally filled it with, 2px to start."
+
+   Scoped to #tab-home on purpose: the same card classes are used on the
+   Program, Community, Progress and Profile tabs, so leaving those filled
+   gives a side-by-side against the old treatment. Lifting the trial is a
+   matter of deleting the #tab-home prefixes.
+
+   .card-blue keeps its fill - it is the main blue one, and its watermark
+   only works on a solid card.
+
+   box-sizing is border-box globally, so the 2px border costs no outer size. */
+#tab-home .home-section-card.card-green,
+#tab-home .home-section-card.card-habits,
+#tab-home .home-section-card.card-community {
+  background: var(--card-white);
+  border: 2px solid var(--card-outline);
+}
+#tab-home .home-section-card.card-green     { --card-outline: var(--green-dark); }
+#tab-home .home-section-card.card-habits    { --card-outline: var(--green-dark); }
+#tab-home .home-section-card.card-community { --card-outline: var(--pink-dark); }
 /* White section card (Last Week's Workouts, 2026-08-07) — same wrapper as
    the colored sections so the title lines up with the others, but on a
    white page a plain white card needs its own edge: a faint navy-tinted
