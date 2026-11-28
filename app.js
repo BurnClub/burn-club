@@ -1758,7 +1758,12 @@ function completionsByDate() {
   return map;
 }
 
-function renderDayCell(date, byDate, today) {
+// showName adds the three-letter weekday above the date (2026-11-27, Chris).
+// Only the WEEK strips ask for it - renderWeekGrid, which feeds both Home's
+// snapshot and the Progress tab's "This Week" range. The month grid leaves it
+// off: thirty-odd cells each labelled Mon/Tue/Wed is noise, and the column
+// position already says which day it is.
+function renderDayCell(date, byDate, today, showName) {
   const key = dateKey(date);
   const entries = byDate[key] || [];
   const hasWorkout = entries.some((c) => WORKOUT_CATEGORIES.includes(c.category));
@@ -1770,7 +1775,12 @@ function renderDayCell(date, byDate, today) {
   if (date > today) classes.push("future");
   if (key === dateKey(today)) classes.push("today");
   const title = entries.map((e) => e.title).join(", ");
-  return `<div class="${classes.join(" ")}" title="${title}">${date.getDate()}</div>`;
+  // Same toLocaleDateString idiom the rest of the file uses for short
+  // weekdays, rather than a hand-written array to drift out of step.
+  const name = showName
+    ? `<span class="cal-day-name">${date.toLocaleDateString("en-US", { weekday: "short" })}</span>`
+    : "";
+  return `<div class="${classes.join(" ")}" title="${title}">${name}<span class="cal-day-num">${date.getDate()}</span></div>`;
 }
 
 // Where a structured member is in their own program, all derived from their
@@ -1912,7 +1922,7 @@ function renderWeekGrid() {
   for (let i = 0; i < 7; i++) {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
-    html += renderDayCell(d, byDate, today);
+    html += renderDayCell(d, byDate, today, true);
   }
   return html;
 }
