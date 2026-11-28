@@ -826,8 +826,6 @@ h1, h2, h3 {
    slack. */
 .home-split-row .home-section-title { font-size: var(--text-md); line-height: var(--leading-tight); white-space: normal; }
 .home-split-row .section-head { gap: var(--gap-item); align-items: center; }
-.home-split-row .section-icon { width: 28px; height: 28px; }
-.home-split-row .section-icon svg { width: 16px; height: 16px; }
 .habit-streak-footer {
   position: relative;
   z-index: 1;
@@ -1225,17 +1223,22 @@ h1, h2, h3 {
    all 14 .has-icon titles are inside a .section-head and vice versa. The
    class stays in the markup as a description of what is there. */
 .section-head .home-section-title::before { display: none; }
+/* One badge size app-wide (2026-11-27). It was 34px beside a 28px title and
+   28px beside the 16px split-row titles; taking the full-width title to 20px
+   with a literal -25% badge would have put it at 25.5px - SMALLER than the
+   badge on the half-width cards beside it. 28 for both instead, so only the
+   text changes between a full-width card and a split one. */
 .section-icon {
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #FFFFFF;
 }
-.section-icon svg { width: 19px; height: 19px; display: block; }
+.section-icon svg { width: 16px; height: 16px; display: block; }
 /* The badge takes its colour from the card it sits on, not from what the
    section is about (Chris, 2026-10-01). A jade badge on a warm card looked
    like a mistake even when the icon was right. Two exceptions he kept: white
@@ -1455,14 +1458,25 @@ h1, h2, h3 {
   position: relative;
   z-index: 1;
 }
-/* Unified 24px/semibold/all-caps across every section title (2026-08-09,
-   Chris's "get them all on the same page" ask) — was 18px, mixed casing,
-   with all-caps previously a Community-only preview. */
+/* Unified across every section title (2026-08-09, Chris's "get them all on
+   the same page" ask) — was 18px, mixed casing, with all-caps previously a
+   Community-only preview.
+
+   --text-lg, down from --text-xl (2026-11-27). Chris wanted card titles
+   "down 25%"; 28 -> 21 is the literal answer but 21px is not on the scale,
+   and adding a seventh size to a six-size scale to save one pixel is the
+   wrong trade. --text-lg is 20px, a 29% drop, and it was already in use for
+   exactly this: #profile-habits-section carried a one-off --text-lg with the
+   comment "sized down 25% from the ... default (2026-08-12, Chris)". That
+   override is now the default and has been removed.
+
+   --text-xl now means the page title and nothing else. */
 .home-section-title {
   position: relative;
   margin: 0 0 14px;
   padding-left: 14px;
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
   font-weight: var(--title-weight);
   /* Sentence case as of the Nunito pass (2026-09-30): the rounded face is
      wider than the condensed one it replaced, and all-caps on top of that
@@ -3537,9 +3551,7 @@ h1, h2, h3 {
 #profile-habits-section .wearable-status { color: var(--text); }
 #profile-habits-section .habit-remove-btn { background: var(--card-white); color: var(--text-muted); }
 #profile-habits-section .habit-remove-btn:hover { background: rgba(255,255,255,0.7); }
-/* Title reworded to "Manage your daily habits" and sized down 25% from the
-   24px .home-section-title default (2026-08-12, Chris). */
-#profile-habits-section .home-section-title { font-size: var(--text-lg); }
+
 
 /* Pencil edit button next to Email (2026-08-12, Chris: "an edit button ...
    if they want to change their email"). Circular ghost button matching the
