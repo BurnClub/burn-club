@@ -1101,7 +1101,6 @@ h1, h2, h3 {
   gap: var(--gap-item);
   align-items: baseline;
 }
-.demo-card-reps { font-weight: var(--weight-bold); color: var(--text-muted); font-size: var(--text-sm); }
 
 .player-round-line {
   margin: 0 0 12px;
@@ -1165,12 +1164,6 @@ h1, h2, h3 {
   font-weight: var(--weight-bold);
   color: var(--danger);
 }
-
-/* ---------- SUPERSET ROWS (2026-10-02) ----------
-   Deliberately no per-exercise tick: the client moves straight from one lift
-   into the next, so there is no moment between them to tap anything. One
-   button at the end of the round, which starts the rest clock. */
-.amrap-row-right { display: flex; align-items: center; gap: var(--gap-item); }
 
 /* ---------- SECTION ICON BADGES (2026-10-01, Chris) ----------
    A pale card has nothing for the eye to catch, and the answer Kelly's mockup
@@ -1281,7 +1274,6 @@ h1, h2, h3 {
    Blue, still the same watermark shape, just the watermark's own color
    moved to --slate below. */
 .home-section-card.card-blue { background: var(--surface-blue); }
-.home-section-card.card-pink { background: var(--pink); }
 /* Community: turquoise #41D3BD (2026-08-08 pass #2 — was Dark Emerald).
    Title/name/message in --slate, but the time and dot stay White — see the
    buzz-text rules further down for the split. */
@@ -1383,14 +1375,13 @@ h1, h2, h3 {
   background: var(--deepblue);
 }
 .card-green .home-section-title::before { background: var(--green-dark); }
-.card-pink .home-section-title::before { background: var(--pink-dark); }
 /* All-caps used to be a Community-only preview; it's the default for every
    section title now (see the base .home-section-title rule above), so this
    per-card override is gone. */
 /* 2026-08-08 pass #2 text colors: Workouts keeps its White title (card
    background unchanged). Habits and Community both use --slate now — see
    the buzz-text rules further down for Community's title/name/message vs.
-   time/dot split. card-green/card-pink/card-white keep the original
+   time/dot split. card-green/card-white keep the original
    deepblue title color — not part of this pass. */
 /* White again (2026-10-01): the Workouts card went back to a solid fill, where
    white reads at 4.83:1. It was dark text only for the week the card was a pale
@@ -1401,12 +1392,6 @@ h1, h2, h3 {
 .card-community .home-section-title { color: var(--text); }
 .card-habits .home-section-title::before,
 .card-community .home-section-title::before { background: var(--slate); }
-.section-subtitle {
-  font-size: var(--text-sm);
-  font-weight: var(--subtitle-weight);
-  color: var(--subtitle-color);
-  margin: -8px 0 12px;
-}
 
 /* ---------- CIRCUIT CARDS ---------- */
 .circuit-list {
@@ -1700,14 +1685,6 @@ h1, h2, h3 {
 }
 .circuit-row-compact.completed { opacity: 0.6; }
 .circuit-row-compact.completed span:first-child { text-decoration: line-through; }
-.completed-note {
-  color: #ffffff;
-  background: rgba(23,36,63,0.55);
-  padding: var(--tag-lead);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-}
 
 /* ---------- CALENDAR (structured programs) ---------- */
 /* Title + "＋ Add" button on one row (2026-08-12). The title used to be a
@@ -2296,9 +2273,6 @@ h1, h2, h3 {
    exercise name ran off the card, off the phone, and shoved the row's video
    button off-screen entirely — the ellipsis below never got a chance to fire. */
 .amrap-row-left { display: flex; align-items: center; gap: var(--gap-item); min-width: 0; }
-/* Both lists lost their numbering circles on 2026-10-06 and both keep its
-   indent, so the rule covers the two of them rather than the superset alone. */
-.amrap-row-right { display: flex; align-items: center; gap: var(--gap-item); }
 
 /* Weight used, inline on superset rows (2026-08-18). Narrow on purpose — it
    holds two or three digits and shouldn't crowd the exercise name. */
@@ -2541,49 +2515,6 @@ h1, h2, h3 {
 .rest-timer-card .player-clock { margin: 4px 0 0; }
 .rest-timer-card .player-sub-pill { margin: 8px 0 0; }
 .rest-timer-card .btn-primary { margin-top: 20px; width: 100%; }
-/* Weight-used field inside the rest/last-set popup (2026-08-07) — member has
-   the whole rest period (or, on the last set, no rush at all) to fill it in
-   instead of typing under pressure right as they hit Done. */
-.rest-overlay-weight-field { margin-top: 16px; text-align: left; }
-.rest-overlay-weight-label {
-  display: block;
-  margin: 0 0 6px;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--track-label);
-  color: var(--text-muted);
-}
-.rest-overlay-weight-row { display: flex; gap: var(--gap-item); }
-.rest-overlay-weight-field input {
-  flex: 1;
-  min-width: 0;
-  border: 2px solid var(--periwinkle);
-  border-radius: var(--radius-sm);
-  padding: var(--pad-box) var(--pad-card);
-  font-size: var(--text-sm);
-  font-family: var(--font-body);
-  text-align: center;
-  outline: none;
-  box-sizing: border-box;
-}
-/* Save locks the typed weight into the row right away instead of only
-   applying it when rest ends (2026-08-07) — same value either way, this is
-   just visible confirmation it was captured. */
-.rest-overlay-weight-save-btn {
-  border: none;
-  border-radius: var(--radius-pill);
-  background: var(--blue);
-  color: white;
-  font-weight: var(--weight-bold);
-  font-size: var(--text-sm);
-  padding: var(--pill);
-  cursor: pointer;
-  flex-shrink: 0;
-  font-family: inherit;
-}
-.rest-overlay-weight-save-btn:disabled { background: var(--green-dark); cursor: default; }
-
 .exercise-video-overlay {
   display: none;
   position: absolute;
@@ -3494,7 +3425,6 @@ h1, h2, h3 {
 }
 .edit-field-btn:hover { background: rgba(120,140,227,0.12); }
 .edit-field-btn svg { width: 14px; height: 14px; }
-.profile-info-row .profile-info-value-group { display: flex; align-items: center; }
 
 .habit-remove-btn {
   width: 26px;
@@ -3750,26 +3680,6 @@ h1, h2, h3 {
 .checkin-axis-end { text-anchor: end; }
 /* Text wears text tokens; the coloured dot beside it carries identity. */
 .checkin-point-label { font-family: var(--font-body); font-size: var(--text-xs); font-weight: var(--weight-bold); fill: var(--text); }
-
-.checkin-entry-list { display: flex; flex-direction: column; gap: var(--gap-item); margin-top: 12px; }
-.checkin-entry { background: var(--field-bg); border-radius: var(--radius-sm); padding: var(--pad-box); }
-.checkin-entry-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-item); }
-.checkin-entry-date { font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text); }
-.checkin-entry-scores { display: flex; gap: var(--gap-item); }
-.checkin-score { display: flex; align-items: center; gap: var(--gap-part); font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text); }
-.checkin-entry-note { margin: 6px 0 0; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--subtext-color); line-height: var(--leading-body); }
-.checkin-share-btn {
-  margin-top: 8px;
-  background: none;
-  border: none;
-  padding: 0;
-  font-family: var(--font-body);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  color: var(--accent-text);
-  cursor: pointer;
-}
-.checkin-share-btn.shared { color: var(--positive); cursor: default; }
 
 .checkin-more-btn {
   display: flex;
@@ -4649,7 +4559,6 @@ h1, h2, h3 {
 .field select:focus-visible,
 .field textarea:focus-visible,
 .superset-weight-input:focus-visible,
-.rest-overlay-weight-field input:focus-visible,
 .benchmark-score-input-row input:focus-visible,
 .checkin-note-field textarea:focus-visible,
 .rpe-slider:focus-visible {
@@ -4806,12 +4715,6 @@ h1, h2, h3 {
 .nb-scores span { display: flex; align-items: center; gap: var(--gap-part); }
 .nb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .nb-action { font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--paper-label); background: none; border: none; padding: 0; cursor: pointer; text-align: left; }
-.nb-input {
-  width: 100%; background: transparent; border: none; outline: none;
-  font-family: var(--font-body); font-weight: var(--weight-body); font-size: var(--text-sm);
-  color: var(--paper-pen); resize: none; padding: 0;
-}
-.nb-input::placeholder { color: var(--paper-label); opacity: .8; }
 
 /* ---- Session note on the completion screen (2026-09-06) ---- */
 .session-note-section { margin: 18px 0 4px; text-align: left; }
