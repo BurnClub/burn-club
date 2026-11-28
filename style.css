@@ -1342,7 +1342,7 @@ h1, h2, h3 {
 #tab-home .home-section-card.card-habits,
 #tab-home .home-section-card.card-community {
   background: var(--card-white);
-  border: var(--card-outline-width, 1.5px) solid var(--card-outline);
+  border: var(--card-outline-width, 1px) solid var(--card-outline);
 }
 #tab-home .home-section-card.card-green     { --card-outline: var(--green-dark); }
 #tab-home .home-section-card.card-habits    { --card-outline: var(--green-dark); }
