@@ -313,6 +313,31 @@
      The prefers-reduced-motion overrides are untouched. */
   --ease-quick: 0.15s;
   --ease-move: 0.25s;
+
+  /* SHADOWS, 2026-11-27. 21 distinct values over 46 uses. Most of those
+     are distinct techniques rather than drift, so only three groups
+     moved - the ones where the same intent was spelled several ways:
+       --shadow-card  the card elevation, already consistent at 16 uses.
+                      Named so the next card does not invent its own.
+       --shadow-sm    a small control lifted off its background. Was
+                      0 2px 6px, 0 2px 8px and 0 4px 10px on --border.
+       --shadow-action  the periwinkle lift under an action. Was
+                      0 10px 20px/.3, 0 10px 24px/.28 and 0 10px 24px/.3
+                      - three spellings of one glow.
+
+     Deliberately left alone, because they are techniques and not an
+     elevation scale: .tour-spotlight's 0 0 0 9999px scrim,
+     .nutrition-dot.is-today's two-ring outline, .overview-block's inset
+     accent bar, and .phone-frame's three (a desktop device mock, meant
+     to be dramatic). The upward shadows on .bottom-nav and .notebook
+     stay separate - a nav hairline and a sheet are different weights.
+     So do .toast, .tour-card and .calendar-day-row, which are three
+     real elevations rather than one spelled three ways. And
+     .card-green .pr-row keeps --border-strong: it sits on the green
+     card, where --border has too little contrast. */
+  --shadow-card: 0 4px 12px var(--card-shadow);
+  --shadow-sm: 0 2px 8px var(--border);
+  --shadow-action: 0 10px 24px rgba(120, 140, 227, 0.3);
   --title-weight: var(--weight-bold);
   --title-color: var(--text-muted);
   --subtitle-weight: var(--weight-bold);
@@ -343,8 +368,6 @@
      nav bar and the overlays keep their own: none of them is a card. */
   --card-shadow: rgba(23, 36, 63, 0.10);
   --border-strong: rgba(23, 36, 63, 0.14);
-  --shadow: rgba(23, 36, 63, 0.05);
-  --shadow-lift: rgba(23, 36, 63, 0.12);
   --surface-blue: var(--card-workouts); /* the Workouts / Benchmarks card fill, split from
                               --blue so the card can recede in dark mode while
                               buttons and links keep the vivid brand blue */
@@ -393,8 +416,6 @@
   --border: rgba(255, 255, 255, 0.10);
   --card-shadow: rgba(255, 255, 255, 0.10);
   --border-strong: rgba(255, 255, 255, 0.18);
-  --shadow: rgba(0, 0, 0, 0.40);
-  --shadow-lift: rgba(0, 0, 0, 0.55);
 
   /* Same hues, lower lightness — the cards stay identifiable. */
   --green: rgba(157, 191, 168, 0.16);
@@ -462,8 +483,6 @@
     --border: rgba(255, 255, 255, 0.10);
     --card-shadow: rgba(255, 255, 255, 0.10);
     --border-strong: rgba(255, 255, 255, 0.18);
-    --shadow: rgba(0, 0, 0, 0.40);
-    --shadow-lift: rgba(0, 0, 0, 0.55);
 
     --green: rgba(157, 191, 168, 0.16);
     --green-dark: var(--jade-400);
@@ -643,7 +662,7 @@ h1, h2, h3 {
   font-weight: var(--weight-bold);
   font-family: var(--font-heading);
   cursor: pointer;
-  box-shadow: 0 10px 20px rgba(120,140,227,0.3);
+  box-shadow: var(--shadow-action);
 }
 .btn-primary:active { transform: scale(0.98); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
@@ -698,7 +717,7 @@ h1, h2, h3 {
   gap: var(--gap-item);
   color: white;
   margin-bottom: 24px;
-  box-shadow: 0 10px 24px rgba(120,140,227,0.28);
+  box-shadow: var(--shadow-action);
 }
 
 .streak-flame { font-size: var(--text-xl); }
@@ -829,7 +848,7 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   gap: var(--gap-item);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .today-stat-icon { display: flex; color: var(--text); }
 .today-stat-icon svg { width: 22px; height: 22px; display: block; }
@@ -1278,7 +1297,7 @@ h1, h2, h3 {
   
   padding: var(--pad-card);
   margin-bottom: 12px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 /* Flat colors instead of gradients across all card variants (2026-08-10,
@@ -1312,7 +1331,7 @@ h1, h2, h3 {
 .home-section-card.card-white {
   background: var(--card-white);
   border: 1px solid var(--border);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 /* Watermark icon behind the workout cards — was a line-art barbell (Chris's
    2026-08-06 request), then a hand-traced SVG outline of the melting-smiley
@@ -1431,7 +1450,7 @@ h1, h2, h3 {
      stay distinct from --white's other job as the tint for standalone cards
      sitting directly on the page background (today-stat tiles, feed items). */
   background: var(--card-white);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   position: relative;
   overflow: hidden;
 }
@@ -1691,7 +1710,7 @@ h1, h2, h3 {
   border-radius: var(--radius-sm);
   font-weight: var(--weight-bold);
   font-size: var(--text-sm);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   border: none;
   width: 100%;
   text-align: left;
@@ -1906,7 +1925,7 @@ h1, h2, h3 {
   border-radius: 50%;
   font-size: var(--text-lg);
   cursor: pointer;
-  box-shadow: 0 4px 10px var(--border);
+  box-shadow: var(--shadow-sm);
 }
 .detail-tag {
   background: var(--periwinkle);
@@ -1937,7 +1956,7 @@ h1, h2, h3 {
   border: 1px solid var(--blue);
   border-radius: var(--radius-lg);
   padding: var(--pad-card);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .block-card-top {
   display: flex;
@@ -2011,7 +2030,7 @@ h1, h2, h3 {
   border-radius: 50%;
   font-size: var(--text-md);
   cursor: pointer;
-  box-shadow: 0 4px 10px var(--border);
+  box-shadow: var(--shadow-sm);
 }
 /* Every .player-exit X, everywhere it's used (2026-08-11, widened from
    player-screen-only) — normal blue at 40% opacity background, black X
@@ -2398,7 +2417,7 @@ h1, h2, h3 {
   /* The 1pt outline was tried on 2026-10-05 and rejected the next day; the
      card is back to the shadow alone, a quarter darker than it was (0.08 to
      0.10 alpha) so it still holds an edge without a line drawn round it. */
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .set-card { display: flex; flex-direction: column; }
 /* A column header for the rows under it, not a title for the card — it names
@@ -3002,7 +3021,7 @@ h1, h2, h3 {
   align-items: center;
   justify-content: center;
   font-size: var(--text-xl);
-  box-shadow: 0 10px 24px rgba(120,140,227,0.3);
+  box-shadow: var(--shadow-action);
 }
 .workout-complete h1 { font-size: var(--text-xl); }
 .workout-complete p { color: var(--text-muted); font-size: var(--text-sm); max-width: 260px; line-height: var(--leading-body); }
@@ -3024,7 +3043,7 @@ h1, h2, h3 {
   background: var(--white);
   border-radius: var(--radius-md);
   padding: var(--pad-card);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   text-align: left;
 }
 .benchmark-score-label { margin: 0 0 12px; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text); }
@@ -3101,7 +3120,7 @@ h1, h2, h3 {
   background: var(--white);
   padding: var(--pad-box) var(--pad-card);
   border-radius: var(--radius-sm);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   font-weight: var(--weight-bold);
   font-size: var(--text-sm);
 }
@@ -3121,7 +3140,7 @@ h1, h2, h3 {
   padding: 4px;
   gap: var(--gap-part);
   margin-bottom: 16px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .range-btn {
   flex: 1;
@@ -3181,7 +3200,7 @@ h1, h2, h3 {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   color: var(--text);
-  box-shadow: 0 2px 6px var(--border);
+  box-shadow: var(--shadow-sm);
 }
 .cal-day.empty { box-shadow: none; background: transparent; }
 /* Future days get a faint outline too now (2026-08-11) — half the width of
@@ -3201,7 +3220,7 @@ h1, h2, h3 {
   border-radius: var(--radius-lg);
   padding: var(--pad-card);
   margin-bottom: 24px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .challenge-eyebrow { margin: 0; font-size: var(--text-xs); font-weight: var(--weight-bold); letter-spacing: var(--track-eyebrow); text-transform: uppercase; color: var(--text-muted); }
 /* +50% (2026-08-11) — was 20px. */
@@ -3278,7 +3297,7 @@ h1, h2, h3 {
   background: var(--card-white);
   border-radius: var(--radius-lg);
   padding: var(--pad-card);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3794,7 +3813,7 @@ h1, h2, h3 {
   color: white;
   font-family: inherit;
   cursor: pointer;
-  box-shadow: 0 2px 8px var(--border);
+  box-shadow: var(--shadow-sm);
 }
 .msg-icon svg { width: 19px; height: 19px; display: block; }
 .msg-unread-badge {
@@ -3894,7 +3913,7 @@ h1, h2, h3 {
   background: var(--bubble-in);
   border-radius: var(--radius-md);
   padding: var(--pad-box);
-  box-shadow: 0 2px 8px var(--border);
+  box-shadow: var(--shadow-sm);
 }
 .msg-bubble-row.from-me .msg-bubble { background: var(--blue); color: white; }
 .msg-bubble p { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-body); line-height: var(--leading-body); }
@@ -4064,7 +4083,7 @@ h1, h2, h3 {
   /* The divider does the separating now, so the inter-row gap goes; the rows'
      own 12px vertical padding is what spaces them. */
   gap: 0;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 /* The divider was periwinkle, which is now the colour of the card behind it —
    it would have vanished entirely. White keeps it, and matches the circles
@@ -4259,7 +4278,7 @@ h1, h2, h3 {
      this the card had a top margin and no bottom one, so the Activity Feed
      sat flush against it — a 0px gap between two differently-coloured cards. */
   margin-bottom: 24px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 /* The eyebrow and name are .challenge-eyebrow/.challenge-name, borrowed from
    the individual card so the two read as a pair (2026-08-27). Only the parts
@@ -5086,7 +5105,7 @@ h1, h2, h3 {
 .set-rows {
   background: var(--periwinkle);
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
   padding: var(--gap-part) var(--pad-card);
 }
 /* Absolute, not a flex child with a negative margin: the row's content box
@@ -5251,7 +5270,7 @@ h1, h2, h3 {
   
   padding: var(--pad-card);
   margin-bottom: 12px;
-  box-shadow: 0 4px 12px var(--card-shadow);
+  box-shadow: var(--shadow-card);
 }
 .nutrition-icon { background: var(--jade-700); color: #FFFFFF; }
 /* Four across on a phone, and they stay four — these are read as a set, and
