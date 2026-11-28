@@ -1217,7 +1217,14 @@ h1, h2, h3 {
   margin-bottom: 14px;
 }
 .section-head .home-section-title { margin: 0; padding-left: 0; }
-.home-section-title.has-icon::before { display: none; }
+/* A title inside a .section-head never shows the accent bar. Keyed on the
+   section head rather than on .has-icon (2026-11-27) because the line above
+   already zeroes this title's padding-left, so an absolutely positioned bar
+   at left:0 would sit on top of the first letter - it is the layout that
+   rules the bar out, not the presence of a badge. Behaviour is unchanged:
+   all 14 .has-icon titles are inside a .section-head and vice versa. The
+   class stays in the markup as a description of what is there. */
+.section-head .home-section-title::before { display: none; }
 .section-icon {
   flex-shrink: 0;
   width: 34px;
@@ -3270,6 +3277,13 @@ h1, h2, h3 {
    this padding (see .calendar-grid override below) — Chris wanted those
    specifically to line up with the cards' outer edge, not the inset title. */
 .home-week-snapshot { margin-bottom: 12px; padding: 0 var(--pad-card); }
+/* Chris, 2026-11-27: "it looks like we have two titles, the name and the
+   week". This one is a label over the week strip, not a second page title, so
+   it drops from --text-xl to --text-md - the same size the Daily Habits and
+   Community Buzz card titles use - and loses its icon badge. Scoped by id
+   rather than to .home-week-snapshot, which is also the Progress tab's range
+   container: those titles are a different job and are left alone. */
+#home-week-title { font-size: var(--text-md); line-height: var(--leading-tight); }
 .home-week-snapshot .calendar-grid { margin: 0 calc(-1 * var(--pad-card)); }
 .home-week-stats-row { margin-top: 14px; }
 .calendar-grid {
