@@ -1772,6 +1772,9 @@ function renderDayCell(date, byDate, today, showName) {
   if (hasWorkout && hasStretchCore) classes.push("done", "cal-both");
   else if (hasWorkout) classes.push("done", "cal-workout");
   else if (hasStretchCore) classes.push("done", "cal-stretch");
+  // The week strips are the only cells that stand tall; the month grid keeps
+  // its square so five or six rows of them stay a readable block.
+  if (showName) classes.push("cal-day-tall");
   if (date > today) classes.push("future");
   if (key === dateKey(today)) classes.push("today");
   const title = entries.map((e) => e.title).join(", ");

@@ -3341,6 +3341,21 @@ h1, h2, h3 {
    the mistake that put .calendar-item-muted at 2.93:1 earlier today. */
 .cal-day-name { font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--text-muted); line-height: var(--leading-tight); }
 .cal-day-num { line-height: var(--leading-tight); }
+/* Portrait, not square (2026-11-27, Chris, with a reference shot: "lets see
+   how they look as rectangles, elongate them downwards a bit and see if that
+   helps unclog them"). 5/7 gives 47x65 at 390 and 37x51 at 320.
+
+   Only the week strips. .cal-day is shared with the month grid, where five or
+   six rows of tall empty cells would make the block far longer for nothing -
+   those cells carry no weekday name, so they keep the square.
+
+   --radius-sm rather than the 8px the square used: at 65px tall an 8px corner
+   reads sharp, and 10px is the scale step rather than a new literal. */
+.cal-day-tall {
+  aspect-ratio: 5 / 7;
+  gap: var(--gap-part);
+  border-radius: var(--radius-sm);
+}
 .cal-day.empty { box-shadow: none; background: transparent; }
 /* Future days get a faint outline too now (2026-08-11) — half the width of
    today's (1px vs 2px), same color, so today still reads as the strongest
