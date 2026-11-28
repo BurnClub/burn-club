@@ -698,14 +698,6 @@ h1, h2, h3 {
   justify-content: space-between;
   margin-bottom: 20px;
 }
-.eyebrow {
-  margin: 0;
-  color: var(--subtitle-color);
-  font-weight: var(--subtitle-weight);
-  font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: var(--track-eyebrow);
-}
 .topbar-title {
   font-size: var(--text-xl);
   color: var(--title-color);

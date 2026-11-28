@@ -9191,7 +9191,6 @@ function applyMemberProgramMode() {
   if (cardio && slot && cardio.parentElement !== slot.parentElement) slot.after(cardio);
   renderCardioLog();
 
-  document.getElementById("calendar-program-label").textContent = CURRENT_MEMBER.program;
   if (isStructured) renderCalendarTab();
 }
 
