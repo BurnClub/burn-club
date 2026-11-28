@@ -106,6 +106,41 @@ and anything that would have is out of scope.
 
 ---
 
+## FOUND 2026-11-27: five pill buttons are under a 44px tap target
+
+Found while measuring for the pills pass. **Not fixed** - the pass only
+guaranteed nothing got *smaller*, and several grew, but five are still short.
+Making them hit 44 is a layout decision, not a cosmetic one, so it is Chris's
+call.
+
+Measured at 390px, after the pills pass:
+
+| button | height | where |
+|---|---|---|
+| `.detail-save-btn` | **32.5px** | the heart/Save on a workout detail |
+| `.range-btn` | 39.5px | Week / Month / Year on Progress |
+| `.resume-banner-btn` | 39.5px | "Pick up where you left off" on Home |
+| `.nutrition-choice` | 41.5px | Yes / Not today on the nutrition card |
+| `.pill-filter` | 42.5px | the library filters |
+
+Before the pass these were 32.5, 31.5, 37.5, 41.5 and 36.5, so the pass moved
+three of them up and `.btn-ghost-lg.small` across the line (37.5 -> 45.5).
+
+**What the number means.** These all pass WCAG 2.2 AA (2.5.8 asks 24x24 CSS
+px). They sit under Apple's HIG guidance of 44x44pt and under WCAG AAA
+(2.5.5), which is also 44x44. So this is not a compliance failure; it is a
+"members will mis-tap it on a phone" risk, and `.detail-save-btn` at 32.5px
+is the one worth looking at first.
+
+**If Chris wants them fixed,** the cheap version is a `min-height: 44px` on
+the pill buttons rather than more padding - padding would also widen them and
+`.range-btn` and `.checkin-quality-btn` are flex:1 in a row where width is
+already spoken for. That is a one-token change but it is a layout change, so
+it should be measured on the Progress segmented control and the nutrition
+row before it ships.
+
+---
+
 ## FOUND 2026-11-27: the type scale put one label 1px over its cell
 
 Caught by the tracking pass's 320px measurement, fixed in the same commit.
