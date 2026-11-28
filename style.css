@@ -1317,11 +1317,6 @@ h1, h2, h3 {
    (--turquoise, #F0A6CA — the var name is legacy, the value is the pink).
    Title in --slate to match how Community Buzz treats that same pink. */
 .home-section-card.card-last-week { background: var(--turquoise); }
-/* Title uses the default --deepblue (no color override) to match how
-   Stretch & Core Library's title reads on its own colored card, instead of
-   the darker --slate Community Buzz uses (2026-08-10: Chris wanted this
-   title/text to match the rest of the section, not stand apart). */
-.card-last-week .home-section-title::before { background: var(--deepblue); }
 /* Habits: same green as Stretch & Core Library (2026-08-09 pass #4c). */
 .home-section-card.card-habits { background: var(--chartreuse); }
 
@@ -1420,8 +1415,20 @@ h1, h2, h3 {
   color: var(--title-color);
 }
 /* Accent bar instead of a box/underline/stroke (Chris's 2026-08-06 ask for
-   more visual weight on section titles without those). Tinted per card so
-   it echoes that section's own color instead of one flat default. */
+   more visual weight on section titles without those).
+
+   It renders in exactly one place now: the Progress tab's range sections
+   ("This Week" / "This Month" / "This Year"), which are the only titles in
+   the app built without .has-icon. Everywhere else the section icon badge
+   does this job and the rule below switches the bar off - a badge and a bar
+   together is two marks for one job.
+
+   It used to be tinted per card. Those five overrides (card-green,
+   card-blue, card-habits, card-community, card-last-week) were removed on
+   2026-11-27: every title inside a .card-* carries .has-icon, so across six
+   tabs and all three Progress ranges they matched 90 elements and coloured
+   a bar on none of them. The one bar that does render takes the --deepblue
+   below. */
 .home-section-title::before {
   content: "";
   position: absolute;
@@ -1432,7 +1439,6 @@ h1, h2, h3 {
   border-radius: 2px;
   background: var(--deepblue);
 }
-.card-green .home-section-title::before { background: var(--green-dark); }
 /* All-caps used to be a Community-only preview; it's the default for every
    section title now (see the base .home-section-title rule above), so this
    per-card override is gone. */
@@ -1445,11 +1451,8 @@ h1, h2, h3 {
    white reads at 4.83:1. It was dark text only for the week the card was a pale
    tint — on that, white was 1.1:1 and effectively invisible. */
 .card-blue .home-section-title { color: white; }
-.card-blue .home-section-title::before { background: white; }
 .card-habits .home-section-title,
 .card-community .home-section-title { color: var(--text); }
-.card-habits .home-section-title::before,
-.card-community .home-section-title::before { background: var(--slate); }
 
 /* ---------- CIRCUIT CARDS ---------- */
 .circuit-list {
