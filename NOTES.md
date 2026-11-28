@@ -84,6 +84,20 @@ means concretely, when the colour pass runs:
 at his request: "just log this away in the notes for now until the audit and
 the rest of the list is done."
 
+**Two things the 2026-11-27 cleanup turned up that belong to this pass:**
+
+- **`--surface-2` does not exist.** It is referenced five times and never
+  defined, so what renders is always the fallback — and the five fallbacks
+  are three different greys (`rgba(127,127,127,0.08)` x2, `0.06`, `0.1` x2).
+  Nothing is broken, but three of those five surfaces are a different grey
+  from the others for no stated reason, and none of them adapts to dark mode
+  the way a real token would. Decide what `--surface-2` should be, define it
+  once, and the fallbacks go away.
+- **99 distinct colour literals across 187 uses** sit outside `palette.css` —
+  46 hex (including `#FFFFFF` 24 times and `#fff` 3 more, which are the same
+  colour spelled two ways) and 53 rgb/rgba. That is the raw material for
+  this pass. Deliberately not touched; it is colour, and colour is parked.
+
 **Watch out for:** the dark theme. Several of these cards keep their identity
 in dark mode by hue alone (`--card-habits`, `--card-community`), and a white
 card with an outline has to become a lifted dark card with an outline, not a
