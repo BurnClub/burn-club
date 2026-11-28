@@ -297,6 +297,22 @@
   --pill-sm: 7px 16px;
   --pill: var(--pill-y) 16px;
   --pill-lg: 15px;
+
+  /* MOTION, 2026-11-27. Ten transitions ran on five durations - 0.15s,
+     0.2s, 0.22s, 0.28s and 0.3s - for what are really two jobs. The
+     easing was already consistent (everything is `ease`), so only the
+     time moved.
+       --ease-quick  a control answering a tap: a caret rotating, a
+                     button changing colour under the finger.
+       --ease-move   something moving or revealing itself: a panel
+                     expanding, the toast arriving, the tour spotlight
+                     travelling, the progress bar filling.
+     The two @keyframes animations keep their own timing and are not on
+     this scale - clock-urgent is a 1s pulse that loops, and boot-note-in
+     is a staged entrance with a 1.2s delay. Neither is UI feedback.
+     The prefers-reduced-motion overrides are untouched. */
+  --ease-quick: 0.15s;
+  --ease-move: 0.25s;
   --title-weight: var(--weight-bold);
   --title-color: var(--text-muted);
   --subtitle-weight: var(--weight-bold);
@@ -2013,7 +2029,7 @@ h1, h2, h3 {
   height: 100%;
   background: var(--blue);
   border-radius: var(--radius-pill);
-  transition: width 0.3s ease;
+  transition: width var(--ease-move) ease;
 }
 
 .player-video {
@@ -2135,7 +2151,7 @@ h1, h2, h3 {
   letter-spacing: var(--track-label);
   cursor: pointer;
 }
-.player-technique-caret { display: inline-block; transition: transform 0.15s; }
+.player-technique-caret { display: inline-block; transition: transform var(--ease-quick); }
 .player-technique-toggle.expanded .player-technique-caret { transform: rotate(180deg); }
 .player-technique-body {
   max-height: 0;
@@ -2146,7 +2162,7 @@ h1, h2, h3 {
   color: var(--text);
   opacity: 0.85;
   text-align: center;
-  transition: max-height 0.2s ease;
+  transition: max-height var(--ease-move) ease;
 }
 .player-technique-body.expanded { max-height: 300px; margin-bottom: 14px; }
 
@@ -2651,7 +2667,7 @@ h1, h2, h3 {
   border: 1.5px solid var(--border, rgba(47, 63, 130, 0.22));
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--ease-quick) ease, color var(--ease-quick) ease, border-color var(--ease-quick) ease;
 }
 .detail-save-btn .detail-save-icon { font-size: var(--text-sm); line-height: var(--leading-flat); }
 .detail-save-btn.is-saved {
@@ -2815,7 +2831,7 @@ h1, h2, h3 {
   cursor: pointer;
   /* Only the colours move. Transitioning the border WIDTH would shift the
      row's layout by half a pixel on every tap. */
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background-color var(--ease-quick) ease, color var(--ease-quick) ease, border-color var(--ease-quick) ease;
 }
 .pill-filter:active { transform: scale(0.97); }
 .pill-filter.active {
@@ -3249,7 +3265,7 @@ h1, h2, h3 {
   color: var(--accent-text);
   cursor: pointer;
 }
-.challenge-leaderboard-caret { display: inline-block; transition: transform 0.15s; }
+.challenge-leaderboard-caret { display: inline-block; transition: transform var(--ease-quick); }
 .challenge-leaderboard-caret.expanded { transform: rotate(180deg); }
 #challenge-leaderboard.leaderboard { margin-top: 12px; }
 
@@ -4219,11 +4235,11 @@ h1, h2, h3 {
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  transition: opacity var(--ease-move) ease, transform var(--ease-move) ease;
 }
 .toast.visible { opacity: 1; transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) {
-  .toast { transition: opacity 0.22s ease; transform: none; }
+  .toast { transition: opacity var(--ease-move) ease; transform: none; }
   .toast.visible { transform: none; }
 }
 
@@ -4360,7 +4376,7 @@ h1, h2, h3 {
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 9999px rgba(23, 36, 63, 0.74);
   pointer-events: none;
-  transition: top 0.28s ease, left 0.28s ease, width 0.28s ease, height 0.28s ease;
+  transition: top var(--ease-move) ease, left var(--ease-move) ease, width var(--ease-move) ease, height var(--ease-move) ease;
 }
 
 .tour-card {
