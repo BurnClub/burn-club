@@ -1925,8 +1925,6 @@ h1, h2, h3 {
    "Cardio" pill reuses the variant tag's slot, which is free on a cardio item
    — there is no Home/Gym choice to make. */
 .calendar-item-cardio:disabled { cursor: default; }
-.calendar-day-row .calendar-item-cardio + .calendar-item-btn,
-.calendar-day-row .calendar-item-btn + .calendar-item-cardio { margin-top: 8px; }
 /* A reminder has nothing to open, so it is a line rather than a card — but a
    dashed edge keeps it visibly ON the day rather than floating beside it, and
    stops it reading as the muted "Rest Day" / "Program complete" text, which is
@@ -1941,8 +1939,6 @@ h1, h2, h3 {
   border-radius: var(--radius-sm);
   padding: var(--pad-box);
 }
-.calendar-day-row .calendar-item-reminder { margin-top: 8px; }
-.calendar-day-row .calendar-item-reminder:first-child { margin-top: 0; }
 
 /* The same two on Home's "Coming Up" list. A reminder is a div, not a button,
    so it needs the card's own padding back and must not look pressable. */
