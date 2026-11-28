@@ -35,8 +35,20 @@
      nothing else had to move. Note this is a tint, not a ground: at 1.03:1
      off pure white it does about half the card-lifting a darker grey would.
      Every surface that must match the page reads var(--bg), so changing it
-     again is a one-line edit. */
-  --bg: var(--cream);
+     again is a one-line edit.
+
+     2026-11-27: #F8F8F8, a neutral grey, replacing Kelly's cream #FAF7F2.
+     Chris, after the cards went white: "now that we have switched to a lot
+     more white on the page, I think I want to try a different colour
+     background. More of a grey tone than the cream." The cream was chosen
+     against coloured cards; against white outlined ones its warmth reads as
+     a tint rather than a ground.
+
+     It costs nothing and gains a little: card-on-page is 1.062:1 where the
+     cream was 1.069, and muted text on the page goes from 5.06:1 to 5.09:1.
+     Written as a literal rather than as --cream, which is Kelly's palette
+     value and still correct there. */
+  --bg: #F8F8F8;
   --danger: var(--team-red);
   --pink: var(--persimmon-100);
   --purple: var(--blue-500);
