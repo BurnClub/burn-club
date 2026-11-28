@@ -1831,11 +1831,22 @@ h1, h2, h3 {
   background: var(--card-white);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: var(--pad-card) var(--pad-card) var(--gap-part);
+  /* Symmetric again (2026-11-27). The spacing pass had made this
+     16px 16px 4px, applying the "last child pays the remainder" rule - a box
+     whose final child is a row with its own vertical padding takes only the
+     difference at that edge, so the inset still reads 16.
+
+     That rule is wrong here and this is the shape of the mistake: it holds
+     when the last child is TRANSPARENT, so its padding and the parent's read
+     as one inset. .calendar-item-btn is a filled blue card with its own
+     edge - its 12px sits inside its own box and contributes nothing to the
+     white card around it. The result measured 17px above the date and 5px
+     below the last workout. */
+  padding: var(--pad-box) var(--pad-card);
   box-shadow: 0 4px 20px 2px rgba(23,36,63,0.3);
 }
 .calendar-day-row.today { outline: 2px solid var(--blue); outline-offset: -2px; }
-.calendar-day-date { display: flex; align-items: center; gap: var(--gap-item); font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: var(--track-label); }
+.calendar-day-date { display: flex; align-items: center; gap: var(--gap-item); font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); margin-bottom: var(--gap-item); text-transform: uppercase; letter-spacing: var(--track-label); }
 .calendar-today-tag { background: var(--blue); color: white; font-size: var(--text-xs); font-weight: var(--weight-body); text-transform: uppercase; padding: var(--tag-pad); border-radius: var(--radius-pill); }
 .calendar-item-btn {
   display: flex;
@@ -5097,6 +5108,13 @@ h1, h2, h3 {
    moving it here is that tapping it answers "which day" without asking. */
 .calendar-day-add {
   margin-left: auto;
+  /* -4px top and bottom so a 24px button sits in a 16px text line without
+     stretching it (2026-11-27). The date row was 24px tall on days that have
+     this button and 16px on days that do not, so a day with an add button
+     carried 8px more above its first workout than the day under it. The tap
+     target stays 24px; only its contribution to the row height changes. */
+  margin-top: -4px;
+  margin-bottom: -4px;
   width: 24px;
   height: 24px;
   flex-shrink: 0;
