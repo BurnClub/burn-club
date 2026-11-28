@@ -1,13 +1,60 @@
 # Burn Club — open notes
 
-## PARKED: the visual overhaul (raised 2026-11-26, Chris)
-
-**Not started. Chris wants this done as a dedicated piece with nothing else
-running alongside it — "when we tackle this I want the focus to be on it
-entirely." He has more to say and more examples to show first. Do not start
-it off the back of another task.**
+## The visual overhaul — IN PROGRESS (raised 2026-11-26, run 2026-11-27)
 
 **Cosmetic only. None of it may change how the app behaves.**
+
+**Where it lives: the `cosmetics` worktree at
+`~/Desktop/Claude Projects/burn-club-cosmetics`, branch `cosmetics`,
+26 commits, LOCAL ONLY. `main` is untouched and still deployed at
+`burnclub-v122`. Nothing below is live.**
+
+### AWAITING KELLY
+
+- **The page background.** `--bg` is now `#F8F8F8`, a neutral grey, replacing
+  her cream `#FAF7F2`. Chris, 2026-11-27: "the grey is so much better than
+  the cream. Let's keep it for now and lock it in once I get approval from
+  Kelly." So it is in the branch but PROVISIONAL — it is her palette value
+  being overridden, which is why she gets a say. Reverting is one line.
+
+### Done on 2026-11-27
+
+Each of these was audited first, applied from a plan, measured in a real
+browser at 320 and 390 in both colour schemes, and committed with the
+numbers. In order: radii → type scale → spacing → leading → tracking →
+pills → motion → shadows → outlined cards → weight → background.
+
+- **Six scales, by role, replacing drift:** type (6 sizes, 2 weights),
+  spacing (3 insets, 3 gaps), leading (3), tracking (2 + none), pills
+  (3 tag + 4 button), motion (2 durations), shadows (3).
+- **Outlined cards.** White cards with a 1px edge in the section's own badge
+  colour, everywhere. `.card-blue` keeps its fill — three of those: Today,
+  This Week's Workouts, Benchmarks. Cardio Log became a card.
+- **Weight.** 126 declarations to 400. Bold kept for titles, numbers,
+  buttons and `<strong>`.
+- **Titles.** Card titles `--text-lg` (20px), one 28px badge size app-wide,
+  `--text-xl` now means the page title and nothing else. Page-header
+  eyebrows deleted.
+- **Two real bugs fixed, not cosmetic:** `--text-muted` was DARKER than
+  `--text` (a 2026-08-08 placeholder overriding Kelly's `--slate`), and a
+  reminder in a calendar day got 16px of gap where everything else got 8.
+- **Dead CSS:** 28 rules for markup that no longer exists, 5 accent-bar
+  tints that could never render, 2 dead calendar margins.
+
+### Still open on the branch
+
+- **The end-of-workout re-cut** — the screen that started all this. It now
+  has a scale, a rhythm, an inset, a leading, a tracking and a pill
+  vocabulary under it, plus one held `14px 32px` button waiting for it.
+- **Nested white rows on white cards.** Inside Last Week's Workouts and
+  Stretch & Core Library the rows are white on white, separated only by a
+  shadow. Flagged to Chris, not fixed — the fix is a design choice.
+- **The loose `10,185 / 1,923 / 69` stats row** on Home, the one block not
+  in a card. Chris looked at carding the week block and said no: "all of
+  those boxes inside a box is not the right approach."
+- **Five pill buttons under a 44px tap target** — see the entry below.
+- **The gradient background** Chris asked about and then skipped; the
+  reasons are in `2c01ce0`.
 
 ### What set it off
 
