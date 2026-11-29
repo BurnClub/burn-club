@@ -41,6 +41,39 @@ pills → motion → shadows → outlined cards → weight → background.
 - **Dead CSS:** 28 rules for markup that no longer exists, 5 accent-bar
   tints that could never render, 2 dead calendar margins.
 
+### TO COME BACK TO: the rest of the emoji job
+
+Chris removed the five true emoji on 2026-11-28 and chose to stop there
+("leave everything else as it is for now, but note it for later"). What is
+left, counted at that point:
+
+**Group B — text glyphs doing an icon's job (~70 uses).** These render in
+whatever the system font supplies, so they differ between an iPhone, an
+Android and a desktop, and they cannot be recoloured or sized the way the
+app's SVGs can. Chris named check marks specifically.
+
+| glyph | uses | job |
+|---|---|---|
+| `✓` | 27 | done ticks, "saved" confirmations |
+| `✕` | 24 | close buttons |
+| `▶` `❚❚` | 6 | video play / pause |
+| `⇄` | 4 | the swap handle |
+| `▲` `▼` | 3 | stat deltas |
+| `⌄` | 2 | the two older disclosure carets |
+| `✔` `♡` `●` `➤` | 4 | complete badge, save, connected dot, send |
+
+Each needs an SVG. `app.js` already holds `ICON_FLAME`, `ICON_STEPS`,
+`ICON_HEART` and `CONVERSATION_ICON_SVG` from the 2026-08-06 and 2026-08-11
+passes, so the pattern and some of the artwork exist.
+
+Worth doing the two `⌄` carets early: the Calendar's new "rest of this week"
+toggle already uses an SVG chevron, so those two are now the odd ones out.
+
+**Group C — typography, which Chris and I both read as NOT emoji.** Left
+deliberately, recorded so nobody "finishes the job" by mistake: `→ ← ↔` x21
+in button labels, `› ‹` x13 chevrons, `•` x8, `−` x8 (a proper minus in the
+"−1" button), `≥ ≤`.
+
 ### Still open on the branch
 
 - **The end-of-workout re-cut** — the screen that started all this. It now

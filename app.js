@@ -8953,6 +8953,10 @@ function wireStaticControls() {
       if (btn) openCalendarAddPopup(btn.dataset.addOn);
     });
   });
+  on("calendar-rest-label", "click", () => {
+    calendarRestExpanded = !calendarRestExpanded;
+    applyCalendarRestState();
+  });
   on("calendar-week-next", "click", () => shiftCalendarWeek(1));
   on("calendar-week-back", "click", resetCalendarWeek);
   on("move-workout-close-btn", "click", closeMoveWorkoutPopup);
@@ -9882,6 +9886,21 @@ function renderCalendarDayRow(date, member, template, isPast, lastDay, position)
   `;
 }
 
+// Whether "The rest of this week" is open. Module-level so it survives the
+// re-renders that follow completing, moving or scheduling a workout - a
+// member who opened the list does not want it shut again by their own tap.
+let calendarRestExpanded = false;
+
+function applyCalendarRestState() {
+  const label = document.getElementById("calendar-rest-label");
+  const list = document.getElementById("calendar-day-list");
+  if (!list) return;
+  // No label means no way to expand, so the list must not be hidden.
+  const open = !label || label.hidden || calendarRestExpanded;
+  list.style.display = open ? "" : "none";
+  if (label) label.setAttribute("aria-expanded", String(!label.hidden && calendarRestExpanded));
+}
+
 function renderCalendarTab() {
   const member = CURRENT_MEMBER;
   // Only structured members have a startDate to project a schedule from.
@@ -9933,7 +9952,17 @@ function renderCalendarTab() {
   // rest OF. On a previewed week the list is simply the week.
   const restLabel = document.getElementById("calendar-rest-label");
   if (restLabel) restLabel.hidden = !todayHtml;
-  document.getElementById("calendar-day-list").innerHTML = rows.join("");
+  const dayList = document.getElementById("calendar-day-list");
+  dayList.innerHTML = rows.join("");
+  // Collapsed by default (2026-11-28, Chris) - today is the thing a member
+  // opens this tab for, and six more day cards under it is a lot of screen to
+  // scroll past to reach anything else.
+  //
+  // The visibility is driven by whether the LABEL is showing, not by the flag
+  // alone. With no pinned today there is no button, so an honoured flag would
+  // leave a previewed week collapsed behind a control that is not on screen -
+  // the list would simply be missing with no way to get it back.
+  applyCalendarRestState();
   // Both containers, not just the list. Today's row moved out of
   // #calendar-day-list, so a selector scoped to that id alone would leave the
   // one day a member actually taps with no handlers on it — the whole point

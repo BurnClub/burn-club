@@ -5529,6 +5529,19 @@ h1, h2, h3 {
    "Today" label above a row that says Today is the same word twice. */
 .calendar-today { margin-bottom: 14px; }
 /* The label for what follows. Quiet — it separates, it does not announce. */
+/* A disclosure button since 2026-11-28 (Chris: "make the rest of the week
+   section collapsable so if the user wants to see everything they can hit a
+   caret"). It keeps every one of the label's type values - this is the same
+   line it always was, it just does something now.
+
+   The caret is an SVG, not the U+2304 the two older toggles use. Chris is
+   removing the text glyphs that stand in for icons, so adding another would
+   have been work to undo.
+
+   display:none on the list rather than the max-height trick
+   .player-technique-body uses: that needs a cap, and a week of day cards has
+   no sensible one - six cards plus gaps runs well past 800px, so a cap big
+   enough would animate nothing and one small enough would clip. */
 .calendar-rest-label {
   margin: 18px 0 8px;
   font-family: var(--font-heading);
@@ -5538,6 +5551,24 @@ h1, h2, h3 {
   letter-spacing: var(--track-eyebrow);
   color: var(--text-muted);
 }
+.calendar-rest-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-part);
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.calendar-rest-caret {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transition: transform var(--ease-quick);
+}
+.calendar-rest-toggle[aria-expanded="true"] .calendar-rest-caret { transform: rotate(180deg); }
 
 /* ---------- THE FEEL CUE (2026-10-19) ----------
    A coach's "you'll know it's right when it feels like..." line, under the
