@@ -784,9 +784,22 @@ h1, h2, h3 {
   .today-stats-row.home-stats-plain { gap: 4px; }
 }
 .home-stats-plain .today-stat { background: none; box-shadow: none; padding: 0; }
+/* Same treatment as the week stats directly above them (2026-11-28, Chris:
+   "the text in the stats feels darker than the text we see in the calendar
+   section at the top ... blue for the stat, and grey for the label").
+
+   They were right that it was not a trick of the light: this block forced
+   BOTH the number and the label to --text, near-black, where .stat-num and
+   .stat-label in the week row use --accent-text and --text-muted. The
+   override carried no comment and predates the row being uncarded - it
+   reads like a leftover from when these sat on a coloured card and needed
+   dark text to hold up.
+
+   The icon takes the number's colour rather than the label's: it belongs to
+   the figure, not to the caption. */
 .home-stats-plain .today-stat-icon,
-.home-stats-plain .today-stat-num,
-.home-stats-plain .today-stat-label { color: var(--text); }
+.home-stats-plain .today-stat-num { color: var(--accent-text); }
+.home-stats-plain .today-stat-label { color: var(--text-muted); }
 .home-split-row { display: flex; align-items: stretch; gap: var(--gap-block); margin-bottom: 12px; }
 .home-split-row .home-section-card { flex: 1; min-width: 0; margin-bottom: 0; }
 /* No-background split-row section (2026-08-10: Last Week / Cardio Log) —
