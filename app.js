@@ -2999,7 +2999,7 @@ function renderChallengeCard() {
         <span><strong>${breakdown.cardio}</strong> from Cardio</span>
       </div>
 
-      <p class="challenge-reward ${reached ? "reached" : ""}">${reached ? "🎉 You've hit the threshold — " + challenge.reward : `Reach ${challenge.thresholdPoints} points — ${challenge.reward}`}</p>
+      <p class="challenge-reward ${reached ? "reached" : ""}">${reached ? "You've hit the threshold — " + challenge.reward : `Reach ${challenge.thresholdPoints} points — ${challenge.reward}`}</p>
 
       <p class="challenge-levels-title">Levels (every ${APP_SETTINGS.scoring.levelSize} pts)</p>
       <div class="challenge-levels">
@@ -6061,13 +6061,13 @@ function completionSentence(circuit, blocksDone) {
   // skipped, with the app's own warning still fresh ("This skips the whole
   // EMOM block, not just part of it") — tester T-73.
   if (Number.isFinite(blocksDone) && blocksDone >= 0 && blocksDone < blocks) {
-    return `You finished ${blocksDone} of ${blocks} blocks of ${title}. 🔥`;
+    return `You finished ${blocksDone} of ${blocks} blocks of ${title}.`;
   }
   // A one-block workout names the workout instead of counting to one.
   // "all 1 block" is grammatical and still reads like a bug, so the count
   // only appears when there is more than one thing to count.
-  if (blocks < 2) return `You completed ${title}. 🔥`;
-  return `You completed all ${blocks} blocks of ${title}. 🔥`;
+  if (blocks < 2) return `You completed ${title}.`;
+  return `You completed all ${blocks} blocks of ${title}.`;
 }
 
 // The heaviest number the app will take for a single set. The column behind

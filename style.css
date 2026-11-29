@@ -736,7 +736,14 @@ h1, h2, h3 {
   box-shadow: var(--shadow-action);
 }
 
+/* An SVG now, not the fire emoji (2026-11-28, Chris: no emoji anywhere).
+   It reuses ICON_FLAME, the flame app.js already draws for Calories Today,
+   so the app has one flame rather than two. Sized in em so the --text-xl
+   above still controls it - an svg ignores font-size unless you ask it to
+   care, and dropping to a px literal here would have lost the link to the
+   type scale. */
 .streak-flame { font-size: var(--text-xl); }
+.streak-flame svg { width: 1em; height: 1em; display: block; }
 .streak-num { margin: 0; font-weight: var(--weight-bold); font-family: var(--font-heading); font-size: var(--text-md); }
 .streak-sub { margin: 2px 0 0; font-size: var(--text-sm); opacity: 0.9; }
 
@@ -862,6 +869,7 @@ h1, h2, h3 {
   gap: var(--gap-item);
 }
 .habit-streak-icon { font-size: var(--text-lg); line-height: var(--leading-flat); }
+.habit-streak-icon svg { width: 1em; height: 1em; display: block; }
 .habit-streak-text { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text); }
 .habit-streak-text span { font-family: var(--font-heading); font-size: var(--text-md); }
 

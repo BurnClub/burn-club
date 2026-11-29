@@ -92,15 +92,15 @@ check(blocksWorked(null, null) === 0, "and nothing at all does not throw");
 
 // ---------------- what the screen then says ----------------
 
-check(completionSentence(circuit, 3) === "You finished 3 of 4 blocks of SHOULDERS/ABS. \u{1F525}",
+check(completionSentence(circuit, 3) === "You finished 3 of 4 blocks of SHOULDERS/ABS.",
   "a skipped block is named rather than counted as done");
-check(completionSentence(circuit, 4) === "You completed all 4 blocks of SHOULDERS/ABS. \u{1F525}",
+check(completionSentence(circuit, 4) === "You completed all 4 blocks of SHOULDERS/ABS.",
   "a full session reads exactly as it did before");
-check(completionSentence(circuit) === "You completed all 4 blocks of SHOULDERS/ABS. \u{1F525}",
+check(completionSentence(circuit) === "You completed all 4 blocks of SHOULDERS/ABS.",
   "and so does one that does not say how many blocks were worked");
-check(completionSentence({ title: "Week 7 Circuit", blocks: [1] }, 1) === "You completed Week 7 Circuit. \u{1F525}",
+check(completionSentence({ title: "Week 7 Circuit", blocks: [1] }, 1) === "You completed Week 7 Circuit.",
   "the one-block wording from T-56 is untouched");
-check(completionSentence({ title: "Week 7 Circuit", blocks: [1] }, 0) === "You finished 0 of 1 blocks of Week 7 Circuit. \u{1F525}",
+check(completionSentence({ title: "Week 7 Circuit", blocks: [1] }, 0) === "You finished 0 of 1 blocks of Week 7 Circuit.",
   "a one-block workout skipped entirely says so");
 
 // ---------------- the player's half of it ----------------

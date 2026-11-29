@@ -45,31 +45,37 @@ print("  one block  -> " + one);
 check(one.indexOf("1 blocks") === -1, "a one-block workout never says \"1 blocks\"");
 check(one.indexOf("all 1") === -1, "and does not say \"all 1\" either");
 check(one.indexOf("Week 7 Circuit") !== -1, "it still names the workout");
-check(one === "You completed Week 7 Circuit. \u{1F525}", "the whole sentence reads: You completed Week 7 Circuit. \u{1F525}");
+check(one === "You completed Week 7 Circuit.", "the whole sentence reads: You completed Week 7 Circuit.");
 
 // ---------------- more than one block is unchanged ----------------
 
 var three = completionSentence({ title: "Superset", blocks: [{}, {}, {}] });
 print("  three blocks -> " + three);
-check(three === "You completed all 3 blocks of Superset. \u{1F525}",
-  "three blocks still reads: You completed all 3 blocks of Superset. \u{1F525}");
+check(three === "You completed all 3 blocks of Superset.",
+  "three blocks still reads: You completed all 3 blocks of Superset.");
 check(completionSentence({ title: "Push Day", blocks: [{}, {}] })
-  === "You completed all 2 blocks of Push Day. \u{1F525}", "two blocks is the smallest plural");
+  === "You completed all 2 blocks of Push Day.", "two blocks is the smallest plural");
 check(completionSentence({ title: "Long One", blocks: [{},{},{},{},{},{}] }).indexOf("all 6 blocks") !== -1,
   "six blocks counts to six");
 
-// The emoji is part of the screen; losing it silently would be a regression
-// no plural check would notice.
-check(one.indexOf("\u{1F525}") !== -1 && three.indexOf("\u{1F525}") !== -1,
-  "both wordings keep the fire");
+// This check used to read "both wordings keep the fire" and asserted the
+// emoji was PRESENT, because losing it silently would have been a regression
+// no plural check would notice. Chris removed every emoji from the app on
+// 2026-11-28, so the same check now guards the opposite: the fire must not
+// come back by accident. The point of it is unchanged - pin the ending so it
+// cannot drift without someone deciding to.
+check(one.indexOf("\u{1F525}") === -1 && three.indexOf("\u{1F525}") === -1,
+  "neither wording carries an emoji");
+check(one.endsWith(".") && three.endsWith("."),
+  "both wordings end on the full stop, with no trailing space left behind");
 
 // ---------------- nothing readable to say it with ----------------
 // Not reachable from the player today (finish() returns early without a
 // circuit), but this function is now the only thing that writes that line.
 
-check(completionSentence(null) === "You completed your workout. \u{1F525}",
+check(completionSentence(null) === "You completed your workout.",
   "no circuit at all still reads as a sentence, not \"undefined\" or \"null\"");
-check(completionSentence({}) === "You completed your workout. \u{1F525}",
+check(completionSentence({}) === "You completed your workout.",
   "a circuit with no title does the same");
 check(completionSentence({ title: "Empty", blocks: [] }).indexOf("0 blocks") === -1,
   "a workout with no blocks does not say \"0 blocks\"");

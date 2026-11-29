@@ -7125,12 +7125,12 @@ const SCHEDULE_TEMPLATES = {
 // Same seeded-and-fake caveat as the rest of the social data: these aren't
 // real other members, and nothing here syncs across the three apps.
 const FEED = [
-  { programId: "burn-club", name: "Jamie R.", action: "completed Core Crusher", time: "12m ago", emoji: "🔥" },
-  { programId: "burn-club", name: "Priya K.", action: "hit a 10-day streak", time: "1h ago", emoji: "🏆" },
-  { programId: "burn-club", name: "Marcus T.", action: "completed Full Body Burn", time: "3h ago", emoji: "💪" },
-  { programId: "fit-functional", name: "Dana W.", action: "completed Week 2 Chest and Tris", time: "24m ago", emoji: "🔥" },
-  { programId: "fit-functional", name: "Luis M.", action: "finished Week 2 — halfway through the program", time: "2h ago", emoji: "🏆" },
-  { programId: "fit-functional", name: "Priya K.", action: "completed Week 2 Quads and Glutes", time: "5h ago", emoji: "💪" },
+  { programId: "burn-club", name: "Jamie R.", action: "completed Core Crusher", time: "12m ago" },
+  { programId: "burn-club", name: "Priya K.", action: "hit a 10-day streak", time: "1h ago" },
+  { programId: "burn-club", name: "Marcus T.", action: "completed Full Body Burn", time: "3h ago" },
+  { programId: "fit-functional", name: "Dana W.", action: "completed Week 2 Chest and Tris", time: "24m ago" },
+  { programId: "fit-functional", name: "Luis M.", action: "finished Week 2 — halfway through the program", time: "2h ago" },
+  { programId: "fit-functional", name: "Priya K.", action: "completed Week 2 Quads and Glutes", time: "5h ago" },
 ];
 
 
@@ -7250,19 +7250,19 @@ const MESSAGES = [
   { id: "msg-1", conversationId: "dm-chris-v", senderId: "staff", senderName: "Staff", isStaff: true, text: "Hey Chris! Welcome to Burn Club — let us know if you need anything.", time: "Mon 9:02 AM", read: true },
   { id: "msg-2", conversationId: "dm-chris-v", senderId: "chris-v", senderName: "Chris", isStaff: false, text: "Thanks! Quick question — is Sweat & Sculpt okay to do two days in a row?", time: "Mon 6:47 PM", read: true },
   { id: "msg-3", conversationId: "dm-chris-v", senderId: "staff", senderName: "Staff", isStaff: true, text: "Totally fine, just listen to your body on the cardio finisher. Swap in extra rest if you need it.", time: "Mon 7:15 PM", read: false },
-  { id: "msg-4", conversationId: "group-burn-club", senderId: "staff", senderName: "Staff", isStaff: true, text: "New circuits are up for the week — 3 fresh ones plus a new stretch session! 🔥", time: "Sun 8:00 AM", read: true },
-  { id: "msg-5", conversationId: "group-burn-club", senderId: "priya-k", senderName: "Priya K.", isStaff: false, text: "Sweat & Sculpt kicked my butt today 😅", time: "Sun 5:30 PM", read: true },
+  { id: "msg-4", conversationId: "group-burn-club", senderId: "staff", senderName: "Staff", isStaff: true, text: "New circuits are up for the week — 3 fresh ones plus a new stretch session!", time: "Sun 8:00 AM", read: true },
+  { id: "msg-5", conversationId: "group-burn-club", senderId: "priya-k", senderName: "Priya K.", isStaff: false, text: "Sweat & Sculpt kicked my butt today", time: "Sun 5:30 PM", read: true },
   { id: "msg-6", conversationId: "group-burn-club", senderId: "marcus-t", senderName: "Marcus T.", isStaff: false, text: "Same! Worth it though", time: "Sun 5:41 PM", read: false },
   // Team chats. Hand-duplicated from admin/data.js like every other shared
   // shape, ids included — the live-message bridge dedupes on id, so the two
   // copies have to agree or a bridged message would arrive as a second row.
-  { id: "msg-team-red-1", conversationId: "group-team-t-red", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Red is set — say hi and get after it. 🔥", time: "Sat 9:00 AM", read: true },
+  { id: "msg-team-red-1", conversationId: "group-team-t-red", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Red is set — say hi and get after it.", time: "Sat 9:00 AM", read: true },
   { id: "msg-team-red-2", conversationId: "group-team-t-red", senderId: "priya-k", senderName: "Priya K.", isStaff: false, text: "Let's go! I'm in for a double this week.", time: "Sat 10:12 AM", read: true },
   { id: "msg-team-red-3", conversationId: "group-team-t-red", senderId: "marcus-t", senderName: "Marcus T.", isStaff: false, text: "Same here. What's everyone doing Monday?", time: "Sat 11:40 AM", read: false },
-  { id: "msg-team-blue-1", conversationId: "group-team-t-blue", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Blue is set — say hi and get after it. 🔥", time: "Sat 9:00 AM", read: true },
+  { id: "msg-team-blue-1", conversationId: "group-team-t-blue", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Blue is set — say hi and get after it.", time: "Sat 9:00 AM", read: true },
   { id: "msg-team-blue-2", conversationId: "group-team-t-blue", senderId: "jamie-r", senderName: "Jamie R.", isStaff: false, text: "First team challenge for me — what counts for points again?", time: "Sat 2:05 PM", read: false },
-  { id: "msg-team-green-1", conversationId: "group-team-t-green", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Green is set — say hi and get after it. 🔥", time: "Sat 9:00 AM", read: true },
-  { id: "msg-team-gold-1", conversationId: "group-team-t-gold", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Gold is set — say hi and get after it. 🔥", time: "Sat 9:00 AM", read: true },
+  { id: "msg-team-green-1", conversationId: "group-team-t-green", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Green is set — say hi and get after it.", time: "Sat 9:00 AM", read: true },
+  { id: "msg-team-gold-1", conversationId: "group-team-t-gold", senderId: "staff", senderName: "Staff", isStaff: true, text: "Team Gold is set — say hi and get after it.", time: "Sat 9:00 AM", read: true },
 ];
 
 // Messages sent live (from here, admin, or staff) get bridged the same way
