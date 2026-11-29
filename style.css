@@ -50,6 +50,11 @@
      value and still correct there. */
   --bg: #F8F8F8;
   --danger: var(--team-red);
+  /* --danger is a FILL - it backs the unread and settings badges, where it
+     carries white text. As TEXT on the page it is #D9776B at 2.91:1, so the
+     four places that write an error message in it need their own value
+     (2026-11-28). Dark gets the lighter persimmon; neither flips on its own. */
+  --danger-text: var(--persimmon-700);
   --pink: var(--persimmon-100);
   --purple: var(--blue-500);
   --green: var(--card-habits);
@@ -453,6 +458,7 @@
   --card-community: rgba(241, 161, 127, 0.16);
   --green: rgba(157, 191, 168, 0.16);
   --green-dark: var(--jade-400);
+  --danger-text: var(--persimmon-400);
   --chartreuse: rgba(157, 191, 168, 0.16);
   --chartreuse-dark: var(--jade-400);
   --turquoise: rgba(241, 161, 127, 0.16);      /* the Community/Activity pink */
@@ -522,6 +528,7 @@
     --card-community: rgba(241, 161, 127, 0.16);
     --green: rgba(157, 191, 168, 0.16);
     --green-dark: var(--jade-400);
+    --danger-text: var(--persimmon-400);
     --chartreuse: rgba(157, 191, 168, 0.16);
     --chartreuse-dark: var(--jade-400);
     --turquoise: rgba(241, 161, 127, 0.16);
@@ -1237,8 +1244,11 @@ h1, h2, h3 {
 .weight-log-input.is-bad,
 .superset-weight-input.is-bad,
 .amrap-row-line2 .superset-weight-input.is-bad {
-  border-color: var(--danger);
-  color: var(--danger);
+  /* The border takes --danger-text too, not just the message. The refused
+     box and the reason under it should be the same red, and --danger does
+     not flip - it would have left a salmon border on a dark field. */
+  border-color: var(--danger-text);
+  color: var(--danger-text);
 }
 .weight-log-warn {
   /* Sits under three different rows now (the checklist row, an AMRAP row and
@@ -1250,7 +1260,7 @@ h1, h2, h3 {
   padding-top: 4px;
   font-size: var(--text-sm);
   font-weight: var(--weight-body);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ---------- SECTION ICON BADGES (2026-10-01, Chris) ----------
@@ -2902,7 +2912,10 @@ h1, h2, h3 {
   border-radius: 10px;
   cursor: pointer;
 }
-.swap-row-name { font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--deepblue); }
+/* --text, not --deepblue: the swap sheet's surface flips and --deepblue does
+   not, so an exercise name sat at 1.32:1 on it in dark. --text IS --deepblue's
+   near-equivalent in light, so nothing moves there. */
+.swap-row-name { font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text); }
 .swap-row-tags { font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--text-muted); }
 .swap-row:active { transform: scale(0.99); }
 /* The coach's own exercise, pinned to the top: this is the undo. */
@@ -2930,7 +2943,10 @@ h1, h2, h3 {
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
-  color: var(--deepblue);
+  /* --accent-text, not --deepblue: a light-mode navy on a surface that goes
+     dark measured 1.32:1. Note --surface-2 below is undefined app-wide, so
+     the fallback is what actually renders - that is logged separately. */
+  color: var(--accent-text);
   background: var(--surface-2, rgba(127, 127, 127, 0.1));
   border: none;
   border-radius: var(--radius-pill);
@@ -2948,7 +2964,10 @@ h1, h2, h3 {
   height: 26px;
   font-size: var(--text-sm);
   line-height: var(--leading-flat);
-  color: var(--deepblue);
+  /* --accent-text, not --deepblue: a light-mode navy on a surface that goes
+     dark measured 1.32:1. Note --surface-2 below is undefined app-wide, so
+     the fallback is what actually renders - that is logged separately. */
+  color: var(--accent-text);
   background: var(--surface-2, rgba(127, 127, 127, 0.1));
   border: none;
   border-radius: var(--radius-pill);
@@ -3719,7 +3738,7 @@ h1, h2, h3 {
   display: inline-flex;
   vertical-align: -2px;
   margin-left: 5px;
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .field-flag svg {
   width: 13px;
@@ -5012,14 +5031,17 @@ h1, h2, h3 {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-body);
-  color: var(--danger);
+  color: var(--danger-text);
   text-align: center;
   line-height: var(--leading-body);
 }
 /* Same element, good news. "A reset link is on its way" in red error type
    reads as a failure, which is half of what made T-12 confusing. */
 .login-error--ok {
-  color: var(--ink);
+  /* --text, not --ink. --ink is #2A2E42 in both schemes, so the one message
+     that tells a member things went RIGHT was 1.04:1 on a dark sign-in
+     screen. --text is the same colour in light and flips in dark. */
+  color: var(--text);
   font-weight: var(--weight-body);
 }
 /* The diagnostics panel. Deliberately plain, monospaced and selectable: its
