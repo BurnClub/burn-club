@@ -6088,6 +6088,14 @@ h1, h2, h3 {
     background: var(--card-white);
     border: 1px solid var(--border-strong);
   }
+  /* .card-blue keeps its own fill but takes the same edge (2026-11-28,
+     Chris: "the Today card has too much of a glow in dark mode and no
+     outline"). Every card carries the same --card-shadow, which in dark is
+     rgba(255,255,255,0.10) - a white glow. On the others the hairline
+     contains it; on this one the glow WAS the edge, so it read as a halo. */
+  :root:not([data-theme="light"]) .home-section-card.card-blue {
+    border: 1px solid var(--border-strong);
+  }
 }
 :root[data-theme="dark"] .home-section-card.card-green,
 :root[data-theme="dark"] .home-section-card.card-habits,
@@ -6095,5 +6103,8 @@ h1, h2, h3 {
 :root[data-theme="dark"] .home-section-card.card-last-week,
 :root[data-theme="dark"] .home-section-card.card-white {
   background: var(--card-white);
+  border: 1px solid var(--border-strong);
+}
+:root[data-theme="dark"] .home-section-card.card-blue {
   border: 1px solid var(--border-strong);
 }
