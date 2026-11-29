@@ -3659,13 +3659,24 @@ h1, h2, h3 {
   left: 0;
   right: 0;
   z-index: 10;
-  /* Forces its own compositing layer so it stays fully opaque while the
-     .screen sibling behind it scrolls — without this, some browsers let
-     scrolled content flicker/bleed through during fast scroll (Chris's
-     2026-08-06 report of the bar looking "partially transparent"). */
-  transform: translateZ(0);
+  /* Frosted glass (2026-11-28, Chris). The bar is 55% of the card surface
+     with the content behind it blurred, so it picks up the colour of
+     whatever is scrolling under it.
+
+     There is history here worth not losing: this rule used to carry
+     transform: translateZ(0) to force its own compositing layer, added
+     because Chris reported the bar looking "partially transparent" during
+     fast scroll on 2026-08-06. That transparency is now the point, and
+     backdrop-filter makes its own compositing layer anyway, so the
+     translateZ is both unnecessary and works against the effect.
+
+     color-mix rather than a literal rgba so one declaration covers both
+     schemes - --card-white is #FFFFFF in light and the dark surface in
+     dark. */
   display: none;
-  background: var(--card-white);
+  background: color-mix(in srgb, var(--card-white) 55%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   border-top: 1px solid var(--border);
   padding: 12px 6px 18px;
   justify-content: space-around;
