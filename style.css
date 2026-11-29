@@ -5954,3 +5954,37 @@ h1, h2, h3 {
 .move-day-btn:disabled { opacity: 0.55; cursor: default; }
 .move-day-btn.is-current { border-color: var(--blue); }
 .move-day-tag { font-size: var(--text-xs); font-weight: var(--weight-body); text-transform: uppercase; color: var(--text-muted); }
+
+/* ---------- TODAY, INVERTED (2026-11-28, Chris) ----------
+   "Change the today card to be inverted. I want the card background to be
+   blue, and the workout cards to be white."
+
+   Scoped to #calendar-today, which is the container today's day card is
+   pinned into - every other day keeps the white-card-with-blue-workouts
+   arrangement, so this reads as emphasis rather than as a second style.
+
+   Eight things flip, not two: everything inside that card was coloured for
+   the opposite arrangement, so leaving any of them would have put white text
+   on a white workout card or a blue pill on a blue ground. */
+#calendar-today .calendar-day-row {
+  background: var(--blue);
+  border-color: transparent;
+  /* The 2px blue outline that marked today draws nothing on a blue card, and
+     the fill is now doing that job. */
+  outline: none;
+}
+#calendar-today .calendar-day-date { color: #FFFFFF; }
+/* The two chips invert with it: white ground, blue mark. */
+#calendar-today .calendar-today-tag,
+#calendar-today .calendar-day-add { background: var(--card-white); color: var(--blue); }
+#calendar-today .calendar-item-btn { background: var(--card-white); }
+/* A finished workout recedes by sitting back into the card rather than by
+   going a darker blue, which is what --deepblue did when the item was the
+   coloured thing. Same idea the .is-past rows already use. */
+#calendar-today .calendar-item-btn.done { background: var(--card-white); opacity: 0.68; }
+#calendar-today .calendar-item-label { color: var(--text); }
+#calendar-today .calendar-item-meta { color: var(--text-muted); }
+#calendar-today .calendar-item-check { color: var(--text); }
+/* HOME / GYM were white-on-blue inside a blue button; inside a white one
+   they take the card's blue. */
+#calendar-today .calendar-variant-tag { background: var(--blue); color: #FFFFFF; }
