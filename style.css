@@ -6012,3 +6012,41 @@ h1, h2, h3 {
 /* HOME / GYM were white-on-blue inside a blue button; inside a white one
    they take the card's blue. */
 #calendar-today .calendar-variant-tag { background: var(--blue); color: #FFFFFF; }
+
+/* ---------- DARK: ONE CARD SURFACE, ONE EDGE (2026-11-28, Chris) ----------
+   "When we had the cards white, I really liked how dark mode looked. Can we
+   have that be the default in dark mode? All of the cards the same colour,
+   and the white outline looked really good too."
+
+   So the outlined-card direction Kelly turned down for LIGHT lives on in
+   dark, where it behaves differently: the tints there are 16% alpha washes
+   over the dark surface, which read as murk rather than as colour, where in
+   light they are proper pastel fills Kelly chose.
+
+   Dark only. Light keeps the tinted fills exactly as they are.
+
+   The edge is --border-strong, the app's existing stronger hairline, rather
+   than a new rgba literal - 0.18 in dark against the 0.10 of --border.
+   .card-white is included so every card really is the same: it already had
+   this surface and differed only in carrying the fainter --border.
+
+   .card-blue is left out. It keeps its own fill in both schemes by design,
+   and in dark its #26314F is within a few points of this surface anyway. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .home-section-card.card-green,
+  :root:not([data-theme="light"]) .home-section-card.card-habits,
+  :root:not([data-theme="light"]) .home-section-card.card-community,
+  :root:not([data-theme="light"]) .home-section-card.card-last-week,
+  :root:not([data-theme="light"]) .home-section-card.card-white {
+    background: var(--card-white);
+    border: 1px solid var(--border-strong);
+  }
+}
+:root[data-theme="dark"] .home-section-card.card-green,
+:root[data-theme="dark"] .home-section-card.card-habits,
+:root[data-theme="dark"] .home-section-card.card-community,
+:root[data-theme="dark"] .home-section-card.card-last-week,
+:root[data-theme="dark"] .home-section-card.card-white {
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
+}
