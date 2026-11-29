@@ -3736,7 +3736,18 @@ h1, h2, h3 {
   border: 2px solid var(--card-white);
 }
 .nav-icon svg { width: 23px; height: 23px; display: block; }
+/* The active tab is marked by WEIGHT as well as colour (2026-11-28).
+   Measured against each other rather than against the bar, the two states
+   were 1.12:1 apart in light and 1.00:1 in dark - the same lightness, so
+   which tab you are on was carried by hue alone. That fails anyone with a
+   colour vision deficiency, and in dark it is not a subtle failure: the
+   periwinkle #98A6EC and the grey-lavender #A3A9C4 are identical in value.
+
+   The icons are SVG strokes, so a heavier stroke is the cheapest cue that
+   is not a colour. CSS beats the inline stroke-width="2" presentation
+   attribute without touching the markup. */
 .nav-btn.active { color: var(--accent-text); }
+.nav-btn.active .nav-icon svg { stroke-width: 2.75; }
 
 /* ---------- DAILY CHECK-IN (2026-08-19) ---------- */
 .checkin-card { text-align: left; }
