@@ -1346,74 +1346,24 @@ h1, h2, h3 {
 /* Habits: same green as Stretch & Core Library (2026-08-09 pass #4c). */
 .home-section-card.card-habits { background: var(--chartreuse); }
 
-/* ---------- TRIAL 2026-11-27 (Chris): outlined cards on Home ----------
-   "White cards, apart from the main blue one. Make the outline of each card
-   the colour we originally filled it with, 2px to start."
+/* The outlined-card trial of 2026-11-27 is REVERTED (2026-11-28). Kelly saw
+   it on a phone and did not like the white boxes for Daily Habits and
+   Community Buzz; Chris took all four section cards back to their fills.
+   The fills were never removed - the trial only overrode them from here - so
+   the revert is this block going away. The trial itself is in 8b373f2,
+   3e2a507, 9e9f59f and 6fd59ea if it is ever wanted back.
 
-   Was scoped to #tab-home while it was a trial, so the other tabs stood as a
-   control. Chris: "extend the outlined cards to the rest of the tabs"
-   (2026-11-27), so the prefixes are gone and this is now how a section card
-   looks everywhere.
+   What the trial DID leave behind, and is worth keeping: the outlines made
+   two real bugs visible that had nothing to do with them. --text-muted being
+   darker than --text (cc5f8ee) and the calendar day card's 17px/5px padding
+   (2970a18) were both fixed on their own merits and stay fixed. */
 
-   .card-blue keeps its fill - it is the main blue one, and its watermark only
-   works on a solid card. That is three cards in the app: Today on Home, This
-   Week's Workouts on Program, Benchmarks on Progress.
-
-   .card-last-week joins on the same reasoning as .card-community: its fill is
-   --turquoise, which despite the name is the Community pink, and its section
-   icon is already the matching #F1A07F.
-
-   The outline colour is each card's own icon-badge colour, not its old fill.
-   The fills are pale tints - #E3EEE6 and #FBEADC, both about 1.18:1 on white,
-   indistinguishable from a grey hairline - so the badge colour is what
-   carries identity at 1px. See the width knob below.
-
-   box-sizing is border-box globally, so the border costs no outer size. */
-.home-section-card.card-green,
-.home-section-card.card-habits,
-.home-section-card.card-community,
-.home-section-card.card-last-week {
-  background: var(--card-white);
-  border: var(--card-outline-width, 1px) solid var(--card-outline);
-}
-.home-section-card.card-green     { --card-outline: var(--green-dark); }
-.home-section-card.card-habits    { --card-outline: var(--green-dark); }
-.home-section-card.card-community { --card-outline: var(--pink-dark); }
-.home-section-card.card-last-week { --card-outline: var(--pink-dark); }
-
-/* Cardio Log, 2026-11-27 (Chris): "with the white boxes I think I am
-   comfortable using them more instead of the free text, so can we add a card
-   around the cardio log? Use the blue as the outline."
-
-   It was a .home-plain-section - a title and some buttons sitting straight on
-   the page - and is now a card like the rest.
-
-   NOT scoped to #tab-home, unlike the three above, and that is deliberate:
-   app.js moves this one section into #home-cardio-slot for structured members
-   and #workouts-cardio-slot for everyone else, so it lives on a different tab
-   depending on the profile. Scoping it would give some members a card and
-   others loose text.
-
-   The blue is the one the section's own icon badge and its + Log Activity
-   button already use - the same rule the other three outlines follow. In
-   light that is #4F6BD0, 4.83:1 on white, next to Habits' 5.05 and
-   Community's 5.32. --blue-500, the lighter brand periwinkle, only reaches
-   3.17:1 and would read as a grey edge at 1px.
-
-   Written as --accent-text rather than --color-action, which is the same
-   #4F6BD0 in light but lightens to #98A6EC in dark. --color-action does not
-   lighten, and left as it was this outline measured 2.65:1 against the dark
-   card while Habits and Community sat at 6.38 and 6.15 - the one edge that
-   did not come up with the others. --accent-text puts it at 5.50:1.
-
-   The badge keeps --color-action in both schemes on purpose: it is a filled
-   circle with a white glyph and reads at any lightness, where a 1px line
-   does not. */
-.home-section-card.card-cardio {
-  background: var(--card-white);
-  border: var(--card-outline-width, 1px) solid var(--card-outline);
-  --card-outline: var(--accent-text);
-}
+/* Cardio Log was a .home-plain-section - a title and two buttons straight on
+   the page - until Chris asked for a card around it on 2026-11-27. It keeps
+   the card and now takes .card-white, the uncoloured section-card variant
+   that already existed for Workout Mix and Check-Ins on Progress, rather
+   than the blue outline it briefly carried. Reusing a pattern Kelly has
+   already seen rather than inventing a colour for it. */
 /* White section card (Last Week's Workouts, 2026-08-07) — same wrapper as
    the colored sections so the title lines up with the others, but on a
    white page a plain white card needs its own edge: a faint navy-tinted
