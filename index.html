@@ -209,10 +209,6 @@
           </div>
         </div>
 
-        <!-- Stats: no card, one full-width row, evenly split (2026-08-09
-             layout pass) — was paired narrow-column next to Habits. -->
-        <div class="today-stats-row home-stats-plain" id="today-stats-row"></div>
-
         <!-- Habits + Community side by side, split screen (2026-08-09). -->
         <div class="home-split-row">
           <div class="home-section-card card-habits home-habits-compact">
@@ -244,6 +240,16 @@
             <div class="buzz-list" id="home-community-feed"></div>
           </div>
         </div>
+
+        <!-- Stats: no card, one full-width row, evenly split (2026-08-09
+             layout pass) — was paired narrow-column next to Habits.
+             Moved BELOW Habits/Community Buzz on 2026-11-28 (Chris). It used
+             to sit between the Today card and those two, which broke up the
+             run of training content at the top of the page — week strip,
+             week progress, today's session — with body metrics that are a
+             different thought. Cost of the move: it is now below the fold on
+             a phone, where it used to be visible on load. -->
+        <div class="today-stats-row home-stats-plain" id="today-stats-row"></div>
 
         <!-- Structured members' Cardio Log lands here — see the note beside
              the block itself in the Workouts tab. -->
