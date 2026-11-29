@@ -442,6 +442,15 @@
   --border-strong: rgba(255, 255, 255, 0.18);
 
   /* Same hues, lower lightness — the cards stay identifiable. */
+  /* --card-habits and --card-community are here because five rules read them
+     DIRECTLY rather than through the wrappers below, and palette.css defines
+     them once with no dark value. In dark that gave a light mint or peach
+     card with --warm-white text on it: the coach's week note measured 1.06:1
+     and the Progress motivation quote 1.04:1 - invisible, not just low.
+     Fixed at the token rather than at the five call sites, so the next rule
+     that reaches for the raw tint is right by default (2026-11-28). */
+  --card-habits: rgba(157, 191, 168, 0.16);
+  --card-community: rgba(241, 161, 127, 0.16);
   --green: rgba(157, 191, 168, 0.16);
   --green-dark: var(--jade-400);
   --chartreuse: rgba(157, 191, 168, 0.16);
@@ -508,6 +517,9 @@
     --card-shadow: rgba(255, 255, 255, 0.10);
     --border-strong: rgba(255, 255, 255, 0.18);
 
+    /* See the note on the same two in the [data-theme="dark"] block above. */
+    --card-habits: rgba(157, 191, 168, 0.16);
+    --card-community: rgba(241, 161, 127, 0.16);
     --green: rgba(157, 191, 168, 0.16);
     --green-dark: var(--jade-400);
     --chartreuse: rgba(157, 191, 168, 0.16);
@@ -5974,9 +5986,21 @@ h1, h2, h3 {
   outline: none;
 }
 #calendar-today .calendar-day-date { color: #FFFFFF; }
-/* The two chips invert with it: white ground, blue mark. */
+/* The two chips invert with it: white ground, blue mark.
+
+   A LITERAL white, not --card-white, and that distinction is the whole bug I
+   shipped an hour ago. --card-white flips to the dark surface in dark mode,
+   but --blue does NOT flip - the card stays the same blue in both schemes. So
+   a chip built from --card-white turned into dark-blue-on-dark-blue the
+   moment the scheme changed: 2.65:1, caught by sweeping dark rather than by
+   looking at the two elements I had just edited.
+
+   Anything sitting ON this card has to hold still the way the card does. */
 #calendar-today .calendar-today-tag,
-#calendar-today .calendar-day-add { background: var(--card-white); color: var(--blue); }
+#calendar-today .calendar-day-add { background: #FFFFFF; color: var(--blue); }
+/* Same reasoning for the swap handle, which inherits --card-white from its
+   base rule and carries blue text. */
+#calendar-today .calendar-item-move { background: #FFFFFF; color: var(--blue); }
 #calendar-today .calendar-item-btn { background: var(--card-white); }
 /* A finished workout recedes by sitting back into the card rather than by
    going a darker blue, which is what --deepblue did when the item was the
