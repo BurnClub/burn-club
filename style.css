@@ -55,6 +55,16 @@
      four places that write an error message in it need their own value
      (2026-11-28). Dark gets the lighter persimmon; neither flips on its own. */
   --danger-text: var(--persimmon-700);
+  /* --accent-text on a PERIWINKLE TINT. The same shape of problem as
+     --danger-text: --accent-text (--blue-600) is fine on the page (4.55:1)
+     and on a white card (4.83:1), but on --periwinkle / --field-bg
+     (#E8EDFD) it is 4.13:1, under the 4.5 its small text needs. Rather
+     than darken --accent-text everywhere and lose the tuning it already
+     has, this names the one surface where it does not hold. --blue-800 is
+     the palette's existing "headings, dark accents" and measures 8.34:1
+     there. Dark keeps --accent-text, which already passes on the dark
+     field (#2A3050). */
+  --accent-on-tint: var(--blue-800);
   --pink: var(--persimmon-100);
   --purple: var(--blue-500);
   --green: var(--card-habits);
@@ -459,6 +469,7 @@
   --green: rgba(157, 191, 168, 0.16);
   --green-dark: var(--jade-400);
   --danger-text: var(--persimmon-400);
+  --accent-on-tint: var(--accent-text);
   --chartreuse: rgba(157, 191, 168, 0.16);
   --chartreuse-dark: var(--jade-400);
   --turquoise: rgba(241, 161, 127, 0.16);      /* the Community/Activity pink */
@@ -529,6 +540,7 @@
     --green: rgba(157, 191, 168, 0.16);
     --green-dark: var(--jade-400);
     --danger-text: var(--persimmon-400);
+    --accent-on-tint: var(--accent-text);
     --chartreuse: rgba(157, 191, 168, 0.16);
     --chartreuse-dark: var(--jade-400);
     --turquoise: rgba(241, 161, 127, 0.16);
@@ -2065,7 +2077,7 @@ h1, h2, h3 {
 }
 .detail-tag {
   background: var(--periwinkle);
-  color: var(--accent-text);
+  color: var(--accent-on-tint);
   font-weight: var(--weight-body);
   font-size: var(--text-xs);
   text-transform: uppercase;
@@ -3170,14 +3182,9 @@ h1, h2, h3 {
 
 /* ---------- WORKOUT COMPLETE ---------- */
 .workout-complete {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
   gap: var(--gap-block);
-  padding-bottom: 60px;
 }
 .complete-badge {
   width: 72px; height: 72px;
@@ -3187,30 +3194,34 @@ h1, h2, h3 {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-xl);
+  flex-shrink: 0;
   box-shadow: var(--shadow-action);
 }
+.complete-badge svg { width: 34px; height: 34px; display: block; }
+.back-btn svg { width: 17px; height: 17px; display: block; }
 .workout-complete h1 { font-size: var(--text-xl); }
-.workout-complete p { color: var(--text-muted); font-size: var(--text-sm); max-width: 260px; line-height: var(--leading-body); }
-.workout-complete .btn-primary { margin-top: 8px; padding: 14px 32px; }
+.complete-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--gap-item);
+  margin-bottom: var(--gap-part);
+}
+.complete-hero p { color: var(--text-muted); font-size: var(--text-sm); max-width: 28ch; line-height: var(--leading-body); margin: 0; }
+.workout-complete .btn-primary { padding: var(--pill-lg); align-self: center; min-width: 200px; }
 /* Total Time stat, 2026-08-11 pass: no card (was the cream --white tile),
    number 200% bigger and black (was 18px --ink), and the row widened to
    260px — same max-width as the "You crushed the workout" text right above
    it — so it lines up with that box instead of shrinking to its own
    content width. */
 #workout-complete-stats {
-  width: 260px;
-  margin: 0 auto;
+  margin: 0;
 }
 #workout-complete-stats .today-stat { background: none; box-shadow: none; padding: 0; justify-content: center; }
-#workout-complete-stats .today-stat-num { font-size: var(--text-display); color: black; }
+#workout-complete-stats .today-stat-num { font-size: var(--text-display); color: var(--accent-text); }
 
 .benchmark-score-section {
-  width: 260px;
-  background: var(--white);
-  border-radius: var(--radius-md);
-  padding: var(--pad-card);
-  box-shadow: var(--shadow-card);
   text-align: left;
 }
 .benchmark-score-label { margin: 0 0 12px; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--text); }
@@ -3218,6 +3229,14 @@ h1, h2, h3 {
 .benchmark-score-input-row input {
   flex: 1;
   min-width: 0;
+  /* This rule set no background, so in dark the browser's own stylesheet
+     filled the field with its default rgb(59,59,59) - a warm grey that read
+     as brown against the app's blue-greys. It was never an app colour.
+     Pre-existing, and invisible in light, where the UA default is white and
+     looks deliberate. Now the same pairing the session-note textarea has
+     used all along, which is the other input on this screen. */
+  background: var(--field-bg);
+  color: var(--text);
   border: 2px solid var(--periwinkle);
   border-radius: var(--radius-sm);
   padding: var(--pad-box) var(--pad-card);
@@ -3225,13 +3244,13 @@ h1, h2, h3 {
   font-family: var(--font-body);
   outline: none;
 }
+.benchmark-score-input-row input::placeholder { color: var(--text-muted); }
 .benchmark-score-input-row input:focus { border-color: var(--accent-text); }
 .benchmark-score-colon { font-weight: var(--weight-bold); color: var(--text-muted); }
 .benchmark-score-saved { margin: 10px 0 0; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--accent-text); }
 
 /* No card (2026-08-11) — was the cream --white tile. */
 .rpe-section {
-  width: 240px;
   background: none;
   box-shadow: none;
   padding: 0;
@@ -3907,7 +3926,6 @@ h1, h2, h3 {
 .checkin-nudge {
   display: block;
   width: 100%;
-  margin: 4px 0 14px;
   padding: var(--pad-box);
   background: var(--field-bg);
   border: none;
@@ -3918,7 +3936,7 @@ h1, h2, h3 {
   color: var(--text);
   cursor: pointer;
 }
-.checkin-nudge span { color: var(--accent-text); font-weight: var(--weight-body); }
+.checkin-nudge span { color: var(--accent-on-tint); font-weight: var(--weight-body); }
 
 /* ---- read-back ---- */
 .checkin-insight {
@@ -4014,7 +4032,6 @@ h1, h2, h3 {
   background: var(--lime);
   border-radius: var(--radius-md);
   padding: var(--pad-box);
-  margin-bottom: 14px;
   text-align: left;
 }
 .pr-banner-title {
@@ -4027,7 +4044,7 @@ h1, h2, h3 {
   letter-spacing: var(--track-label);
 }
 .pr-banner-line { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text); line-height: var(--leading-body); }
-.pr-banner-line span { font-weight: var(--weight-body); opacity: 0.65; }
+.pr-banner-line span { font-weight: var(--weight-body); color: var(--text-muted); }
 
 /* ---------- MESSAGING ---------- */
 .topbar-actions { display: flex; align-items: center; gap: var(--gap-item); }
@@ -4785,8 +4802,7 @@ h1, h2, h3 {
   font-size: var(--text-xs);
   font-weight: var(--weight-body);
   line-height: var(--leading-body);
-  color: var(--text);
-  opacity: 0.75;
+  color: var(--text-muted);
 }
 .pr-picker-note {
   margin: 0 0 12px;
@@ -4986,7 +5002,7 @@ h1, h2, h3 {
 .nb-action { font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--paper-label); background: none; border: none; padding: 0; cursor: pointer; text-align: left; }
 
 /* ---- Session note on the completion screen (2026-09-06) ---- */
-.session-note-section { margin: 18px 0 4px; text-align: left; }
+.session-note-section { margin: 0; text-align: left; }
 .session-note-section .rpe-label { display: block; margin-bottom: 8px; }
 .session-note-section em { font-style: normal; font-weight: var(--weight-bold); opacity: .7; }
 .session-note-input {
@@ -6174,7 +6190,6 @@ h1, h2, h3 {
     :root:not([data-theme="light"]) .set-card,
   :root:not([data-theme="light"]) .set-rows,
   :root:not([data-theme="light"]) .player-amrap-list,
-  :root:not([data-theme="light"]) .benchmark-score-section,
   :root:not([data-theme="light"]) .benchmark-card,
   :root:not([data-theme="light"]) .leader-row,
   :root:not([data-theme="light"]) .challenge-card,
@@ -6196,12 +6211,17 @@ h1, h2, h3 {
 :root[data-theme="dark"] {
   --card-shadow: transparent;
 }
+/* .benchmark-score-section was dropped from the dark card-edge list above
+   on 2026-12-01. It took that edge on 11-30 because it was then a card in
+   its own right, sitting loose on the page; the end-of-workout re-cut put
+   it INSIDE "What happened", where the edge drew a second, square-cornered
+   box around it - its own border-radius had gone with its card chrome. It
+   renders nowhere else, so removing it from the list is enough. */
 :root[data-theme="dark"] .circuit-card,
 :root[data-theme="dark"] .circuit-row-compact,
 :root[data-theme="dark"] .set-card,
 :root[data-theme="dark"] .set-rows,
 :root[data-theme="dark"] .player-amrap-list,
-:root[data-theme="dark"] .benchmark-score-section,
 :root[data-theme="dark"] .benchmark-card,
 :root[data-theme="dark"] .leader-row,
 :root[data-theme="dark"] .challenge-card,
@@ -6357,3 +6377,109 @@ h1, h2, h3 {
   opacity: 1;
 }
 
+
+/* ---------- END OF WORKOUT, re-cut 2026-12-01 ----------
+   The screen that started the overhaul on 11-26 — "so clunky and
+   disorganised". Measured before touching it, and it was not a matter of
+   taste:
+
+   - Ten elements at one level, at SEVEN different widths: 72 / 136 / 224 /
+     260 / 203 / 200 / 240 / 350 / 173. Every other screen in the app is
+     350 (390 less the .screen gutter of 20 a side). Only the check-in
+     nudge happened to match.
+   - The container said `gap: 12px`; the real gaps were 12 / 25 / 25 / 12 /
+     44 / 16 / 16 / 34, because every child added its own margins on top.
+     The 44 was 12 + 14 + 18 from three separate sources. Same
+     double-spacing class as the calendar day rows.
+   - Alignment alternated centre / centre / centre / centre / left / left /
+     centre / centre / centre.
+
+   Three of the findings were live bugs rather than drift:
+
+   1. `#workout-complete-stats .today-stat-num` was `color: black`,
+      hardcoded. On the dark `#1E2237` page that measured 1.34:1 — the
+      single most important number on the screen, the time just worked,
+      effectively invisible. Now --accent-text with a muted label, the
+      blue/grey pairing Chris chose for the daily stats row (11-29).
+   2. `.complete-badge` is 72x72 in CSS and rendered 72x34 — an ellipse.
+      It is a flex child of a column, so `flex-shrink: 1` crushed its
+      height. `flex-shrink: 0`.
+   3. `height: 100%` plus `justify-content: center` meant that on a
+      benchmark or AMRAP workout — where the score section also shows, and
+      content reaches 781px in an 844 viewport — the stack overflowed BOTH
+      ends. The badge measured at -43px: the badge and "Nice work!" sat
+      above the top edge, with no way to scroll to them. The container is
+      now ordinary top-aligned flow inside `.screen`, which already brings
+      `padding: 28px 20px 100px` and `overflow-y: auto`.
+
+   The root cause of several of the widths was one over-broad selector:
+   `.workout-complete p { max-width: 260px }` applied to EVERY paragraph on
+   the screen, not just the hero sentence it was written for — including
+   the PR lines, which is why that banner shrink-wrapped to 203px. Scoped
+   to `.complete-hero p`, and changed to 28ch so the measure follows the
+   type rather than a pixel count.
+
+   Structure is now three zones instead of ten peers (Chris's call,
+   12-01): a centred hero, then "What happened" (the time, plus the PR and
+   the benchmark score, which only sometimes exist), then "How it went"
+   (the note and the RPE), then the way out. The two cards are plain
+   `.home-section-card.card-white`, so they inherit the light fill, the
+   light hairline, and the dark one-surface-one-edge treatment from 11-30
+   without a single new colour rule. */
+.complete-card {
+  /* A flex column with ONE gap, so the children space themselves. Stripping
+     their individual margins (above) without this left the benchmark label
+     flush against the PR banner's bottom edge - caught in the pane, not in
+     the plan. .home-section-card's own margin-bottom is zeroed because the
+     outer container's gap already separates the two cards, and stacking
+     those is the bug this pass exists to remove. */
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-block);
+  margin-bottom: 0;
+  text-align: left;
+}
+.complete-card .section-head {
+  margin-bottom: 0;
+}
+/* Inside "What happened" the time is the hero, so it keeps the stats row's
+   own centring while the card around it stays left-aligned. */
+.complete-card #workout-complete-stats {
+  text-align: center;
+}
+/* The last child of either card must not add trailing space under itself -
+   .home-section-card already carries --pad-card all round. */
+.complete-card > :last-child {
+  margin-bottom: 0;
+}
+
+/* The PR banner, dark. Replacing its opacity stacking with --text-muted
+   (above) fixed the double muting but moved the problem: the banner's fill
+   is --lime, a 16% jade wash, which over the card surface composites to
+   #3C475E - lighter than the card. --text-muted is tuned for the page and
+   the card, and on that lighter block it measured 4.00:1 for both the
+   "was 60 lb" span and the foot note, under the 4.5 they need.
+
+   Rather than invent a third muted value, the banner takes the same
+   surface and edge as every other card in dark (11-30), and the jade that
+   made it feel like a win moves to the title. --text-muted then sits on
+   #2A3050 where it belongs, at 5.52:1.
+
+   Light is untouched: there the mint fill is Kelly's, it reads as a
+   celebration, and --text-muted on it already passes. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pr-banner {
+    background: var(--card-white);
+    border: 1px solid var(--border-strong);
+  }
+  :root:not([data-theme="light"]) .pr-banner-title {
+    color: var(--lime-dark);
+  }
+}
+:root[data-theme="dark"] .pr-banner {
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
+}
+:root[data-theme="dark"] .pr-banner-title {
+  color: var(--lime-dark);
+}
