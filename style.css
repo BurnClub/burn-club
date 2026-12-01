@@ -6239,3 +6239,121 @@ h1, h2, h3 {
 :root[data-theme="dark"] .calendar-item-btn {
   border: 1px solid var(--border-strong);
 }
+
+/* ---------- DARK: THE LAST THREE NON-UNIFORM SURFACES (2026-11-30) ----------
+   Chris, after the card pass: "let's do the bubbles and buttons too. The
+   Progress circles look out of place. For dark mode, let's add a border,
+   and make them similar to the rest. Perhaps fill them with slightly
+   different shades to differentiate, but that's it. I want the dark mode
+   to be pretty uniform."
+
+   1. --shadow-sm is switched off at the token rather than per rule, the way
+      --card-shadow was. In dark it is 0 2px 8px var(--border), and --border
+      there is rgba(255,255,255,0.10): the same white halo. Its five users
+      are .back-btn, .player-exit, .msg-icon-btn, .msg-bubble and .cal-day -
+      all five are edged below or were edged in the card pass, so nothing is
+      left floating. The .cal-day box-shadow:none from that pass is now
+      redundant but harmless, and is left where its comment explains it.
+
+   2. The Progress circles were the odd pair: .stat-bubble-minutes was a
+      solid --jade-700 and .stat-bubble-calories a 16% wash of the SAME
+      hue, so they read as one control in two states rather than as two
+      stats. In dark both now sit on the card surface with an 8% wash of
+      their own accent - jade for minutes, persimmon for calories, which is
+      the app's existing accent pair - plus the standard hairline.
+
+      8% and not more: the wash lightens the fill, and --text-muted on the
+      unit label is the first thing to fail as it does. Measured on the two
+      mixed fills, --text-muted lands at 4.71:1 and 4.79:1, over the 4.5:1
+      the 12px label needs. A 15% wash put both under 4.2:1.
+
+      The text is restated because it was written for the old fills: the
+      number was #FFFFFF on jade and --text-muted on the mint, which on one
+      neutral surface would have made the two circles disagree. Both now
+      read number in --text, unit in --text-muted, the same pairing the
+      daily stats row uses. The deltas keep their up/down meaning but share
+      one vocabulary: --positive up (5.61:1), --text-muted otherwise. The
+      0.7 opacity on .neutral is dropped - it stacked on an already-muted
+      token, the double-muting that measured 2.89:1 here in the contrast
+      pass.
+
+   3. The bubbles take the hairline but their CSS tails do not. Bordering
+      .msg-bubble::before was tried and is worse: the ::after mask swallows
+      it on an incoming bubble and it leaves a stray dash above an outgoing
+      one. The tail is 18px wide and the edge is white at 0.18, so the line
+      simply stops at the tail.
+
+   Light is untouched throughout. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --shadow-sm: none;
+  }
+  :root:not([data-theme="light"]) .back-btn,
+  :root:not([data-theme="light"]) .player-exit,
+  :root:not([data-theme="light"]) .msg-icon-btn,
+  :root:not([data-theme="light"]) .msg-bubble {
+    border: 1px solid var(--border-strong);
+  }
+  :root:not([data-theme="light"]) .stat-bubble {
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+  }
+  :root:not([data-theme="light"]) .stat-bubble-minutes {
+    background: color-mix(in srgb, var(--card-white) 92%, var(--jade-400));
+    color: var(--text);
+  }
+  :root:not([data-theme="light"]) .stat-bubble-calories {
+    background: color-mix(in srgb, var(--card-white) 92%, var(--persimmon-400));
+    color: var(--text);
+  }
+  :root:not([data-theme="light"]) .stat-bubble-unit {
+    color: var(--text-muted);
+  }
+  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.up,
+  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.up {
+    color: var(--positive);
+  }
+  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.down,
+  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.neutral,
+  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.down,
+  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.neutral {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+}
+:root[data-theme="dark"] {
+  --shadow-sm: none;
+}
+:root[data-theme="dark"] .back-btn,
+:root[data-theme="dark"] .player-exit,
+:root[data-theme="dark"] .msg-icon-btn,
+:root[data-theme="dark"] .msg-bubble {
+  border: 1px solid var(--border-strong);
+}
+:root[data-theme="dark"] .stat-bubble {
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+:root[data-theme="dark"] .stat-bubble-minutes {
+  background: color-mix(in srgb, var(--card-white) 92%, var(--jade-400));
+  color: var(--text);
+}
+:root[data-theme="dark"] .stat-bubble-calories {
+  background: color-mix(in srgb, var(--card-white) 92%, var(--persimmon-400));
+  color: var(--text);
+}
+:root[data-theme="dark"] .stat-bubble-unit {
+  color: var(--text-muted);
+}
+:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.up,
+:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.up {
+  color: var(--positive);
+}
+:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.down,
+:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.neutral,
+:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.down,
+:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.neutral {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
