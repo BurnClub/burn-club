@@ -1,21 +1,19 @@
 # Burn Club — open notes
 
-## The visual overhaul — IN PROGRESS (raised 2026-11-26, run 2026-11-27)
+## The visual overhaul — SHIPPED (raised 2026-11-26, run 2026-11-27 to 11-30)
 
 **Cosmetic only. None of it may change how the app behaves.**
 
-**Where it lives: the `cosmetics` worktree at
+**Built on the `cosmetics` worktree at
 `~/Desktop/Claude Projects/burn-club-cosmetics`, branch `cosmetics`,
-26 commits, LOCAL ONLY. `main` is untouched and still deployed at
-`burnclub-v122`. Nothing below is live.**
+46 commits, merged to `main` and deployed 2026-11-30 as `burnclub-v123`.**
 
-### AWAITING KELLY
+### Settled
 
-- **The page background.** `--bg` is now `#F8F8F8`, a neutral grey, replacing
-  her cream `#FAF7F2`. Chris, 2026-11-27: "the grey is so much better than
-  the cream. Let's keep it for now and lock it in once I get approval from
-  Kelly." So it is in the branch but PROVISIONAL — it is her palette value
-  being overridden, which is why she gets a say. Reverting is one line.
+- **The page background.** `--bg` is `#F8F8F8`, a neutral grey, replacing
+  Kelly's cream `#FAF7F2`. It was provisional from 2026-11-27 because it
+  overrode a palette value of hers; **Kelly approved it on 2026-11-30** and
+  it shipped in that deploy. No longer awaiting anyone.
 
 ### Done on 2026-11-27
 
