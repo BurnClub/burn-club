@@ -1,13 +1,91 @@
 # Burn Club — open notes
 
-## PARKED: the visual overhaul (raised 2026-11-26, Chris)
-
-**Not started. Chris wants this done as a dedicated piece with nothing else
-running alongside it — "when we tackle this I want the focus to be on it
-entirely." He has more to say and more examples to show first. Do not start
-it off the back of another task.**
+## The visual overhaul — SHIPPED (raised 2026-11-26, run 2026-11-27 to 11-30)
 
 **Cosmetic only. None of it may change how the app behaves.**
+
+**Built on the `cosmetics` worktree at
+`~/Desktop/Claude Projects/burn-club-cosmetics`, branch `cosmetics`,
+46 commits, merged to `main` and deployed 2026-11-30 as `burnclub-v123`.**
+
+### Settled
+
+- **The page background.** `--bg` is `#F8F8F8`, a neutral grey, replacing
+  Kelly's cream `#FAF7F2`. It was provisional from 2026-11-27 because it
+  overrode a palette value of hers; **Kelly approved it on 2026-11-30** and
+  it shipped in that deploy. No longer awaiting anyone.
+
+### Done on 2026-11-27
+
+Each of these was audited first, applied from a plan, measured in a real
+browser at 320 and 390 in both colour schemes, and committed with the
+numbers. In order: radii → type scale → spacing → leading → tracking →
+pills → motion → shadows → outlined cards → weight → background.
+
+- **Six scales, by role, replacing drift:** type (6 sizes, 2 weights),
+  spacing (3 insets, 3 gaps), leading (3), tracking (2 + none), pills
+  (3 tag + 4 button), motion (2 durations), shadows (3).
+- **Outlined cards.** White cards with a 1px edge in the section's own badge
+  colour, everywhere. `.card-blue` keeps its fill — three of those: Today,
+  This Week's Workouts, Benchmarks. Cardio Log became a card.
+- **Weight.** 126 declarations to 400. Bold kept for titles, numbers,
+  buttons and `<strong>`.
+- **Titles.** Card titles `--text-lg` (20px), one 28px badge size app-wide,
+  `--text-xl` now means the page title and nothing else. Page-header
+  eyebrows deleted.
+- **Two real bugs fixed, not cosmetic:** `--text-muted` was DARKER than
+  `--text` (a 2026-08-08 placeholder overriding Kelly's `--slate`), and a
+  reminder in a calendar day got 16px of gap where everything else got 8.
+- **Dead CSS:** 28 rules for markup that no longer exists, 5 accent-bar
+  tints that could never render, 2 dead calendar margins.
+
+### TO COME BACK TO: the rest of the emoji job
+
+Chris removed the five true emoji on 2026-11-28 and chose to stop there
+("leave everything else as it is for now, but note it for later"). What is
+left, counted at that point:
+
+**Group B — text glyphs doing an icon's job (~70 uses).** These render in
+whatever the system font supplies, so they differ between an iPhone, an
+Android and a desktop, and they cannot be recoloured or sized the way the
+app's SVGs can. Chris named check marks specifically.
+
+| glyph | uses | job |
+|---|---|---|
+| `✓` | 27 | done ticks, "saved" confirmations |
+| `✕` | 24 | close buttons |
+| `▶` `❚❚` | 6 | video play / pause |
+| `⇄` | 4 | the swap handle |
+| `▲` `▼` | 3 | stat deltas |
+| `⌄` | 2 | the two older disclosure carets |
+| `✔` `♡` `●` `➤` | 4 | complete badge, save, connected dot, send |
+
+Each needs an SVG. `app.js` already holds `ICON_FLAME`, `ICON_STEPS`,
+`ICON_HEART` and `CONVERSATION_ICON_SVG` from the 2026-08-06 and 2026-08-11
+passes, so the pattern and some of the artwork exist.
+
+Worth doing the two `⌄` carets early: the Calendar's new "rest of this week"
+toggle already uses an SVG chevron, so those two are now the odd ones out.
+
+**Group C — typography, which Chris and I both read as NOT emoji.** Left
+deliberately, recorded so nobody "finishes the job" by mistake: `→ ← ↔` x21
+in button labels, `› ‹` x13 chevrons, `•` x8, `−` x8 (a proper minus in the
+"−1" button), `≥ ≤`.
+
+### Still open on the branch
+
+- **The end-of-workout re-cut** — the screen that started all this. It now
+  has a scale, a rhythm, an inset, a leading, a tracking and a pill
+  vocabulary under it, plus one held `14px 32px` button waiting for it.
+- **Nested white rows on white cards.** Inside Last Week's Workouts and
+  Stretch & Core Library the rows are white on white, separated only by a
+  shadow. Flagged to Chris, not fixed — the fix is a design choice.
+- **The loose `10,185 / 1,923 / 69` stats row** on Home, the one block not
+  in a card. Chris looked at carding the week block and said no: "all of
+  those boxes inside a box is not the right approach."
+- **Five pill buttons under a 44px tap target** — see the entry below.
+- **The gradient background** Chris asked about and then skipped; the
+  reasons are in `2c01ce0`.
 
 ### What set it off
 
@@ -51,6 +129,59 @@ He showed two: a lavender fitness dashboard and a blue task app.
 density from a workout player mid-session, and some of its labels are
 nonsense ("Neutrinos Targets"). Take the patterns, not the layout.
 
+### Colour, decided 2026-11-27 (Chris, third reference image)
+
+A medical-records app: a near-white page, **white cards with a thin outline**,
+and one saturated indigo used only for the hero panel at the top of a detail
+screen. Everything else carries its colour in small things — a tinted icon
+glyph, a coloured number, a tiny status pill ("In range", "High", "Below"),
+a sparkline. No full-bleed coloured card in a list.
+
+His call, in his words: "we are to the point we are moving against the
+coloured boxes, maybe just for the main ones, and going to white with an
+outline, and using the colour as accents, or text, or numbers etc."
+
+This is point 5 above, now a decision rather than an observation. What it
+means concretely, when the colour pass runs:
+
+- **The default card becomes white with a 1px outline.** `.block-card`
+  already is exactly that and can be the model for the rest.
+- **Keep the fill for the one hero surface per screen**, the way the
+  reference keeps indigo for the Lab Detail panel only. Candidates: the
+  Today card on Home, the program-complete card. "Maybe just for the main
+  ones" is his hedge and his to settle when he sees it.
+- **The cards that are currently a coloured fill become white**: the Home
+  split pair (Daily Habits green, Community Buzz peach), `.challenge-card`,
+  `.motivation-card`, `.nutrition-card`, `.team-challenge`, and the
+  periwinkle `.set-card` / `.player-sets-list`. Their hue moves into the
+  icon, the number, or a small pill.
+- **The tinted icon square survives** — the reference uses one on every row,
+  and we already have them on the Home split cards.
+
+**Not started, and not to be started inside the spacing pass.** Logged here
+at his request: "just log this away in the notes for now until the audit and
+the rest of the list is done."
+
+**Two things the 2026-11-27 cleanup turned up that belong to this pass:**
+
+- **`--surface-2` does not exist.** It is referenced five times and never
+  defined, so what renders is always the fallback — and the five fallbacks
+  are three different greys (`rgba(127,127,127,0.08)` x2, `0.06`, `0.1` x2).
+  Nothing is broken, but three of those five surfaces are a different grey
+  from the others for no stated reason, and none of them adapts to dark mode
+  the way a real token would. Decide what `--surface-2` should be, define it
+  once, and the fallbacks go away.
+- **99 distinct colour literals across 187 uses** sit outside `palette.css` —
+  46 hex (including `#FFFFFF` 24 times and `#fff` 3 more, which are the same
+  colour spelled two ways) and 53 rgb/rgba. That is the raw material for
+  this pass. Deliberately not touched; it is colour, and colour is parked.
+
+**Watch out for:** the dark theme. Several of these cards keep their identity
+in dark mode by hue alone (`--card-habits`, `--card-community`), and a white
+card with an outline has to become a lifted dark card with an outline, not a
+grey one. That is the part of this pass most likely to need real work rather
+than a value change.
+
 ### Chris's own first ask, and the suggested order
 
 He asked specifically to **audit every card and button for a consistent corner
@@ -64,6 +195,125 @@ radius**. Suggested order when it starts:
 
 All of it is CSS and class names. Nothing in this section changes behaviour,
 and anything that would have is out of scope.
+
+---
+
+## FOUND 2026-11-27: five pill buttons are under a 44px tap target
+
+Found while measuring for the pills pass. **Not fixed** - the pass only
+guaranteed nothing got *smaller*, and several grew, but five are still short.
+Making them hit 44 is a layout decision, not a cosmetic one, so it is Chris's
+call.
+
+Measured at 390px, after the pills pass:
+
+| button | height | where |
+|---|---|---|
+| `.detail-save-btn` | **32.5px** | the heart/Save on a workout detail |
+| `.range-btn` | 39.5px | Week / Month / Year on Progress |
+| `.resume-banner-btn` | 39.5px | "Pick up where you left off" on Home |
+| `.nutrition-choice` | 41.5px | Yes / Not today on the nutrition card |
+| `.pill-filter` | 42.5px | the library filters |
+
+Before the pass these were 32.5, 31.5, 37.5, 41.5 and 36.5, so the pass moved
+three of them up and `.btn-ghost-lg.small` across the line (37.5 -> 45.5).
+
+**What the number means.** These all pass WCAG 2.2 AA (2.5.8 asks 24x24 CSS
+px). They sit under Apple's HIG guidance of 44x44pt and under WCAG AAA
+(2.5.5), which is also 44x44. So this is not a compliance failure; it is a
+"members will mis-tap it on a phone" risk, and `.detail-save-btn` at 32.5px
+is the one worth looking at first.
+
+**If Chris wants them fixed,** the cheap version is a `min-height: 44px` on
+the pill buttons rather than more padding - padding would also widen them and
+`.range-btn` and `.checkin-quality-btn` are flex:1 in a row where width is
+already spoken for. That is a one-token change but it is a layout change, so
+it should be measured on the Progress segmented control and the nutrition
+row before it ships.
+
+---
+
+## FOUND 2026-11-27: the type scale put one label 1px over its cell
+
+Caught by the tracking pass's 320px measurement, fixed in the same commit.
+Worth recording because of *how* it got in, not because of the pixel.
+
+`.nutrition-macro-label` was `10px` on main. The type scale has no 10px step,
+so it was mapped up to `--text-xs` (11px). "CALORIES" — the longest of the
+four fixed labels in `nutritionCardHtml()` — then needed 57px in a 56px cell
+at 320px. One pixel over, invisible, and nothing in the 320px sweep I ran for
+that pass reported it, because that sweep looked for elements overflowing
+their *scroll* box and this one is an unbreakable word spilling a flex cell
+that has `min-width: 0`. The tracking pass added a second pixel and the
+measurement that found it was a different one: text-run width (a `Range`
+rect) against `clientWidth`, which is the check that actually catches this.
+
+Fixed by taking `.nutrition-macros` from `--gap-item` to `--gap-part`, which
+is what that row should have had anyway — its own comment says the four
+"are read as a set", and that is the definition of `--gap-part`. Each cell
+goes 56px → 59px for 58px of text.
+
+**The lesson for the rest of the pass:** measure the text run, not the box.
+Any step of the type scale that rounded a size *upward* can have done this
+somewhere else, and the remaining items (pills, the finish-screen re-cut)
+all touch small uppercase labels in tight cells. The pills in particular were
+held back from the spacing pass and sit inside a text line.
+
+---
+
+## FOUND 2026-11-27: the player heading shrinks names that already fit
+
+**A real bug on the workout player, found while doing the line-height pass.
+It is NOT a cosmetics-branch problem and the fix belongs on main.** Nothing
+has been changed for it; `.player-exercise-name` is deliberately the one
+line-height left off the new scale so that this stays exactly as it ships.
+
+**What happens.** `fitPlayerHeading()` shrinks the exercise name until it
+fits two lines. Its test is
+
+```
+const twoLines = () => Math.ceil(size * PLAYER_NAME_LINE_RATIO * 2) + 1;
+while (size > PLAYER_NAME_MIN_PX && el.scrollHeight > twoLines()) { size -= 1; ... }
+```
+
+`PLAYER_NAME_LINE_RATIO` is 1.12 and must match `line-height: 1.12` on
+`.player-exercise-name`. But **Nunito's own line box is about 1.3x its font
+size**, so at a leading of 1.12 the glyphs overflow their line boxes and
+`scrollHeight` comes back 2-4px larger than the box actually is. Measured on
+the real element at 28px: `clientHeight` 63, two lines of 31.36 = 62.72, the
+model 64 - and `scrollHeight` **66**. So the loop never satisfies its own
+test and runs all the way to the 20px floor.
+
+**How big it is.** Driven over the real `EXERCISE_LIBRARY` (688 names) with
+the shipped function on the real element at 320px wide:
+
+| leading | names at the 20px floor | names needing 3 lines |
+|---|---|---|
+| 1.12, as shipped | **215 of 688** | 0 |
+| 1.2 | 0 | 0 |
+
+Not one of those 215 needed to shrink at all - none of them takes three lines
+even at the full 28px. "Alternating Reverse DB Lunge" renders at 20px when it
+fits two lines at 26. The size spread at 1.12 is 215 at 20px and 267 at 28px,
+with a thin scatter between; at 1.2 it is 267 at 28 and 379 at 26, which is
+what the code was written to do.
+
+**The comment in app.js says the opposite**, and in good faith: "on the
+narrowest phone worth supporting exactly two of the 636 library names need to
+go under 22px". That was true of the width arithmetic. It was never checked
+against `scrollHeight`, which is the number the loop actually reads.
+
+**The fix, when it is taken on main:** move `line-height` on
+`.player-exercise-name` and `PLAYER_NAME_LINE_RATIO` together to 1.3, which
+is Nunito's own box - at or above it `scrollHeight` equals `clientHeight` and
+the model is honest. 1.2 also measures clean but sits under the font's box,
+so it is one rounding change away from the same bug. Re-run the 688-name
+measurement afterwards rather than trusting the arithmetic; the whole point
+of this finding is that the arithmetic was trusted once already.
+
+**Where it shows:** every exercise with a two-line name, which is 421 of 688
+at some size and 215 at the floor. The workout flow is the pre-tester
+priority, so this is worth doing before testers see it again.
 
 ---
 

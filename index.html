@@ -11,7 +11,7 @@
      400 up, so asking for "normal" or "light" anywhere in the CSS quietly
      rendered as the nearest weight that WAS loaded — the rule would look
      correct and change nothing on screen. -->
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
 <!-- Tokens first (Kelly's palette), then the stylesheet that maps the app's own
      names onto them. Order matters: style.css reads these variables. -->
 <link rel="stylesheet" href="palette.css" />
@@ -102,7 +102,6 @@
       <section class="screen tab-screen" id="tab-home" data-tab>
         <header class="topbar">
           <div>
-            <p class="eyebrow">Welcome back</p>
             <h1 class="topbar-title" id="home-greeting-name">Chris</h1>
           </div>
           <div class="topbar-actions">
@@ -156,7 +155,7 @@
         </div>
 
         <div class="home-week-snapshot" id="home-week-snapshot">
-          <div class="section-head"><span class="section-icon section-icon-workouts" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span><h2 class="home-section-title has-icon" id="home-week-title">This Week</h2></div>
+          <div class="section-head"><h2 class="home-section-title" id="home-week-title">This Week</h2></div>
           <div class="calendar-grid" id="home-week-grid"></div>
           <div class="stats-plain-grid home-week-stats-row">
             <div class="stat-item">
@@ -210,10 +209,6 @@
           </div>
         </div>
 
-        <!-- Stats: no card, one full-width row, evenly split (2026-08-09
-             layout pass) — was paired narrow-column next to Habits. -->
-        <div class="today-stats-row home-stats-plain" id="today-stats-row"></div>
-
         <!-- Habits + Community side by side, split screen (2026-08-09). -->
         <div class="home-split-row">
           <div class="home-section-card card-habits home-habits-compact">
@@ -230,7 +225,7 @@
             <!-- Fills the leftover space at the bottom now that this card
                  stretches to match Community Buzz's height (2026-08-09). -->
             <div class="habit-streak-footer">
-              <span class="habit-streak-icon">🔥</span>
+              <span class="habit-streak-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.2 3-2.6 4.3-2.6 7.8a2.6 2.6 0 0 0 5.2 0c0-.9-.5-1.6-.9-2.4 2 1.3 3.8 4 3.8 6.9a5.5 5.5 0 0 1-11 0C6.5 9 9.5 6.5 12 2z"/></svg></span>
               <p class="habit-streak-text"><span id="habit-streak-num">0</span> Day Streak</p>
             </div>
           </div>
@@ -246,6 +241,16 @@
           </div>
         </div>
 
+        <!-- Stats: no card, one full-width row, evenly split (2026-08-09
+             layout pass) — was paired narrow-column next to Habits.
+             Moved BELOW Habits/Community Buzz on 2026-11-28 (Chris). It used
+             to sit between the Today card and those two, which broke up the
+             run of training content at the top of the page — week strip,
+             week progress, today's session — with body metrics that are a
+             different thought. Cost of the move: it is now below the fold on
+             a phone, where it used to be visible on load. -->
+        <div class="today-stats-row home-stats-plain" id="today-stats-row"></div>
+
         <!-- Structured members' Cardio Log lands here — see the note beside
              the block itself in the Workouts tab. -->
         <div id="home-cardio-slot"></div>
@@ -260,7 +265,6 @@
                  landed on it: it is now everything the programme asks of you,
                  training and otherwise. The section inside keeps the name
                  "This Week's Workouts", so nothing is lost. -->
-            <p class="eyebrow">This week</p>
             <h1 class="topbar-title">Program</h1>
           </div>
           <div class="topbar-actions"><button class="msg-icon-btn" data-action="open-notebook" aria-label="Notebook" title="Notebook"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 4v16"/></svg></span><span class="checkin-done-dot" data-role="checkin-done-dot" style="display:none;"></span></button><button class="msg-icon-btn" data-action="open-messages" aria-label="Messages"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><span class="msg-unread-badge" data-role="msg-unread-badge"></span></button></div>
@@ -320,7 +324,7 @@
              between the workout list and the libraries, interrupting the
              browse. -->
         <div id="workouts-cardio-slot"></div>
-        <div class="home-plain-section" id="cardio-log-section">
+        <div class="home-section-card card-white" id="cardio-log-section">
           <div class="section-head"><span class="section-icon section-icon-workouts" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5 5 0 0 0-7.1 0L12 7.3l-1.7-1.7a5 5 0 1 0-7.1 7.1L12 21l8.8-8.3a5 5 0 0 0 0-7.1z"/></svg></span><h2 class="home-section-title has-icon">Cardio Log</h2></div>
           <div class="cardio-log-list" id="cardio-log-list"></div>
           <div class="cardio-log-actions">
@@ -340,7 +344,6 @@
       <section class="screen tab-screen" id="tab-calendar" data-tab>
         <header class="topbar">
           <div>
-            <p class="eyebrow" id="calendar-program-label">Your program</p>
             <h1 class="topbar-title">Calendar</h1>
           </div>
           <div class="topbar-actions"><button class="msg-icon-btn" data-action="open-notebook" aria-label="Notebook" title="Notebook"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 4v16"/></svg></span><span class="checkin-done-dot" data-role="checkin-done-dot" style="display:none;"></span></button><button class="msg-icon-btn" data-action="open-messages" aria-label="Messages"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><span class="msg-unread-badge" data-role="msg-unread-badge"></span></button></div>
@@ -386,7 +389,7 @@
         <div class="calendar-week-note" id="calendar-week-note" hidden><span class="section-icon section-icon-habits" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11.6a7.9 7.9 0 0 1-8.5 7.9 9 9 0 0 1-2.7-.4L4.5 20.5l1.3-3.8a7.6 7.6 0 0 1-2.3-5.1A7.9 7.9 0 0 1 12 3.7a7.9 7.9 0 0 1 8.5 7.9z"/><path d="M8.8 9.9h6.4M8.8 13.2h3.8"/></svg></span><p id="calendar-week-note-text"></p></div>
         <div class="calendar-today" id="calendar-today" hidden></div>
         <div class="nutrition-card" id="nutrition-card-calendar" hidden></div>
-        <p class="calendar-rest-label" id="calendar-rest-label" hidden>The rest of this week</p>
+        <button type="button" class="calendar-rest-label calendar-rest-toggle" id="calendar-rest-label" aria-expanded="false" aria-controls="calendar-day-list" hidden><span>The rest of this week</span><svg class="calendar-rest-caret" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="calendar-day-list" id="calendar-day-list"></div>
       </section>
 
@@ -917,7 +920,6 @@
       <section class="screen tab-screen" id="tab-community" data-tab>
         <header class="topbar">
           <div>
-            <p class="eyebrow">Burn Club</p>
             <h1 class="topbar-title">Community</h1>
           </div>
           <div class="topbar-actions"><button class="msg-icon-btn" data-action="open-notebook" aria-label="Notebook" title="Notebook"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 4v16"/></svg></span><span class="checkin-done-dot" data-role="checkin-done-dot" style="display:none;"></span></button><button class="msg-icon-btn" data-action="open-messages" aria-label="Messages"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><span class="msg-unread-badge" data-role="msg-unread-badge"></span></button></div>
@@ -940,7 +942,6 @@
       <section class="screen tab-screen" id="tab-progress" data-tab>
         <header class="topbar">
           <div>
-            <p class="eyebrow">Your stats</p>
             <h1 class="topbar-title">Progress</h1>
           </div>
           <div class="topbar-actions"><button class="msg-icon-btn" data-action="open-notebook" aria-label="Notebook" title="Notebook"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 4v16"/></svg></span><span class="checkin-done-dot" data-role="checkin-done-dot" style="display:none;"></span></button><button class="msg-icon-btn" data-action="open-messages" aria-label="Messages"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><span class="msg-unread-badge" data-role="msg-unread-badge"></span></button></div>
@@ -953,7 +954,7 @@
         </div>
 
         <div class="streak-banner">
-          <div class="streak-flame">🔥</div>
+          <div class="streak-flame"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.2 3-2.6 4.3-2.6 7.8a2.6 2.6 0 0 0 5.2 0c0-.9-.5-1.6-.9-2.4 2 1.3 3.8 4 3.8 6.9a5.5 5.5 0 0 1-11 0C6.5 9 9.5 6.5 12 2z"/></svg></div>
           <div>
             <p class="streak-num" id="progress-streak-num">0 Day Streak</p>
             <p class="streak-sub" id="progress-streak-sub">Complete a workout today to start a streak</p>
@@ -1035,7 +1036,6 @@
       <section class="screen tab-screen" id="tab-profile" data-tab>
         <header class="topbar">
           <div>
-            <p class="eyebrow">Account</p>
             <h1 class="topbar-title">Profile</h1>
           </div>
           <div class="topbar-actions"><button class="msg-icon-btn" data-action="open-notebook" aria-label="Notebook" title="Notebook"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 4v16"/></svg></span><span class="checkin-done-dot" data-role="checkin-done-dot" style="display:none;"></span></button><button class="msg-icon-btn" data-action="open-messages" aria-label="Messages"><span class="msg-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></span><span class="msg-unread-badge" data-role="msg-unread-badge"></span></button></div>

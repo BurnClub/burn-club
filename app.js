@@ -1758,7 +1758,12 @@ function completionsByDate() {
   return map;
 }
 
-function renderDayCell(date, byDate, today) {
+// showName adds the three-letter weekday above the date (2026-11-27, Chris).
+// Only the WEEK strips ask for it - renderWeekGrid, which feeds both Home's
+// snapshot and the Progress tab's "This Week" range. The month grid leaves it
+// off: thirty-odd cells each labelled Mon/Tue/Wed is noise, and the column
+// position already says which day it is.
+function renderDayCell(date, byDate, today, showName) {
   const key = dateKey(date);
   const entries = byDate[key] || [];
   const hasWorkout = entries.some((c) => WORKOUT_CATEGORIES.includes(c.category));
@@ -1767,10 +1772,18 @@ function renderDayCell(date, byDate, today) {
   if (hasWorkout && hasStretchCore) classes.push("done", "cal-both");
   else if (hasWorkout) classes.push("done", "cal-workout");
   else if (hasStretchCore) classes.push("done", "cal-stretch");
+  // The week strips are the only cells that stand tall; the month grid keeps
+  // its square so five or six rows of them stay a readable block.
+  if (showName) classes.push("cal-day-tall");
   if (date > today) classes.push("future");
   if (key === dateKey(today)) classes.push("today");
   const title = entries.map((e) => e.title).join(", ");
-  return `<div class="${classes.join(" ")}" title="${title}">${date.getDate()}</div>`;
+  // Same toLocaleDateString idiom the rest of the file uses for short
+  // weekdays, rather than a hand-written array to drift out of step.
+  const name = showName
+    ? `<span class="cal-day-name">${date.toLocaleDateString("en-US", { weekday: "short" })}</span>`
+    : "";
+  return `<div class="${classes.join(" ")}" title="${title}">${name}<span class="cal-day-num">${date.getDate()}</span></div>`;
 }
 
 // Where a structured member is in their own program, all derived from their
@@ -1912,7 +1925,7 @@ function renderWeekGrid() {
   for (let i = 0; i < 7; i++) {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
-    html += renderDayCell(d, byDate, today);
+    html += renderDayCell(d, byDate, today, true);
   }
   return html;
 }
@@ -2986,7 +2999,7 @@ function renderChallengeCard() {
         <span><strong>${breakdown.cardio}</strong> from Cardio</span>
       </div>
 
-      <p class="challenge-reward ${reached ? "reached" : ""}">${reached ? "🎉 You've hit the threshold — " + challenge.reward : `Reach ${challenge.thresholdPoints} points — ${challenge.reward}`}</p>
+      <p class="challenge-reward ${reached ? "reached" : ""}">${reached ? "You've hit the threshold — " + challenge.reward : `Reach ${challenge.thresholdPoints} points — ${challenge.reward}`}</p>
 
       <p class="challenge-levels-title">Levels (every ${APP_SETTINGS.scoring.levelSize} pts)</p>
       <div class="challenge-levels">
@@ -4059,9 +4072,15 @@ function rowLabelFor(e, sharedName) {
 // applies to every heading the player shows, cued or not.
 //
 // Shrink-to-fit rather than truncation or a smaller fixed size: the short
-// names keep the full 39px they have always had, and only a name that needs
-// the room gives any up.
-const PLAYER_NAME_MAX_PX = 39;
+// names keep the full size, and only a name that needs the room gives any up.
+//
+// 28 is --text-xl, the type scale's title step (2026-11-27). It was 39, which
+// was on no scale at all and made the exercise name the second biggest thing
+// in the app after the clock. This is the one type size that lives in
+// JavaScript rather than CSS - fitPlayerHeading() writes an inline font-size,
+// so the value in .player-exercise-name is only a starting point and THIS is
+// what governs. Keep the two in step.
+const PLAYER_NAME_MAX_PX = 28;
 // Below this it is no longer a heading you can read at arm's length mid-set,
 // so a name long enough to hit the floor takes a third line rather than
 // shrinking into illegibility.
@@ -4095,7 +4114,9 @@ function fitPlayerHeading() {
   // tall, eating a sixth of it (2026-10-23). Height is the dimension actually
   // in short supply there, so the ceiling comes down with it. The resize
   // listener below already re-runs this on rotation.
-  let size = window.innerHeight < 500 ? 26 : PLAYER_NAME_MAX_PX;
+  // 20 is --text-lg, one step below the ceiling. It was 26, which sat between
+  // two steps and, now the ceiling is 28, was barely a reduction at all.
+  let size = window.innerHeight < 500 ? 20 : PLAYER_NAME_MAX_PX;
   el.style.fontSize = size + "px";
   // offsetParent is null while the player screen is hidden, and every
   // measurement then reads 0 — the loop would exit immediately and leave a
@@ -6040,13 +6061,13 @@ function completionSentence(circuit, blocksDone) {
   // skipped, with the app's own warning still fresh ("This skips the whole
   // EMOM block, not just part of it") — tester T-73.
   if (Number.isFinite(blocksDone) && blocksDone >= 0 && blocksDone < blocks) {
-    return `You finished ${blocksDone} of ${blocks} blocks of ${title}. 🔥`;
+    return `You finished ${blocksDone} of ${blocks} blocks of ${title}.`;
   }
   // A one-block workout names the workout instead of counting to one.
   // "all 1 block" is grammatical and still reads like a bug, so the count
   // only appears when there is more than one thing to count.
-  if (blocks < 2) return `You completed ${title}. 🔥`;
-  return `You completed all ${blocks} blocks of ${title}. 🔥`;
+  if (blocks < 2) return `You completed ${title}.`;
+  return `You completed all ${blocks} blocks of ${title}.`;
 }
 
 // The heaviest number the app will take for a single set. The column behind
@@ -8932,6 +8953,10 @@ function wireStaticControls() {
       if (btn) openCalendarAddPopup(btn.dataset.addOn);
     });
   });
+  on("calendar-rest-label", "click", () => {
+    calendarRestExpanded = !calendarRestExpanded;
+    applyCalendarRestState();
+  });
   on("calendar-week-next", "click", () => shiftCalendarWeek(1));
   on("calendar-week-back", "click", resetCalendarWeek);
   on("move-workout-close-btn", "click", closeMoveWorkoutPopup);
@@ -9183,7 +9208,6 @@ function applyMemberProgramMode() {
   if (cardio && slot && cardio.parentElement !== slot.parentElement) slot.after(cardio);
   renderCardioLog();
 
-  document.getElementById("calendar-program-label").textContent = CURRENT_MEMBER.program;
   if (isStructured) renderCalendarTab();
 }
 
@@ -9862,6 +9886,21 @@ function renderCalendarDayRow(date, member, template, isPast, lastDay, position)
   `;
 }
 
+// Whether "The rest of this week" is open. Module-level so it survives the
+// re-renders that follow completing, moving or scheduling a workout - a
+// member who opened the list does not want it shut again by their own tap.
+let calendarRestExpanded = false;
+
+function applyCalendarRestState() {
+  const label = document.getElementById("calendar-rest-label");
+  const list = document.getElementById("calendar-day-list");
+  if (!list) return;
+  // No label means no way to expand, so the list must not be hidden.
+  const open = !label || label.hidden || calendarRestExpanded;
+  list.style.display = open ? "" : "none";
+  if (label) label.setAttribute("aria-expanded", String(!label.hidden && calendarRestExpanded));
+}
+
 function renderCalendarTab() {
   const member = CURRENT_MEMBER;
   // Only structured members have a startDate to project a schedule from.
@@ -9913,7 +9952,17 @@ function renderCalendarTab() {
   // rest OF. On a previewed week the list is simply the week.
   const restLabel = document.getElementById("calendar-rest-label");
   if (restLabel) restLabel.hidden = !todayHtml;
-  document.getElementById("calendar-day-list").innerHTML = rows.join("");
+  const dayList = document.getElementById("calendar-day-list");
+  dayList.innerHTML = rows.join("");
+  // Collapsed by default (2026-11-28, Chris) - today is the thing a member
+  // opens this tab for, and six more day cards under it is a lot of screen to
+  // scroll past to reach anything else.
+  //
+  // The visibility is driven by whether the LABEL is showing, not by the flag
+  // alone. With no pinned today there is no button, so an honoured flag would
+  // leave a previewed week collapsed behind a control that is not on screen -
+  // the list would simply be missing with no way to get it back.
+  applyCalendarRestState();
   // Both containers, not just the list. Today's row moved out of
   // #calendar-day-list, so a selector scoped to that id alone would leave the
   // one day a member actually taps with no handlers on it — the whole point
