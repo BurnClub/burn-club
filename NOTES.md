@@ -6,7 +6,11 @@
 
 **Built on the `cosmetics` worktree at
 `~/Desktop/Claude Projects/burn-club-cosmetics`, branch `cosmetics`,
-46 commits, merged to `main` and deployed 2026-11-30 as `burnclub-v123`.**
+48 commits, merged to `main` and deployed 2026-11-30 as `burnclub-v123`.**
+
+**The end-of-workout re-cut followed on 2026-12-01 as `burnclub-v124`** —
+the screen that set the whole overhaul off, and the last item that was
+still open on the branch.
 
 ### Settled
 
@@ -74,9 +78,6 @@ in button labels, `› ‹` x13 chevrons, `•` x8, `−` x8 (a proper minus in 
 
 ### Still open on the branch
 
-- **The end-of-workout re-cut** — the screen that started all this. It now
-  has a scale, a rhythm, an inset, a leading, a tracking and a pill
-  vocabulary under it, plus one held `14px 32px` button waiting for it.
 - **Nested white rows on white cards.** Inside Last Week's Workouts and
   Stretch & Core Library the rows are white on white, separated only by a
   shadow. Flagged to Chris, not fixed — the fix is a design choice.
