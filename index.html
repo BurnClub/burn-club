@@ -999,12 +999,19 @@
           <div id="workout-mix-donut"></div>
         </div>
 
-        <!-- Circle "bubble" stats (2026-08-11) — replaces the 6-tile stats
-             card. Burn Minutes + Calories Burned only; the other 4 (session
-             counts) are in the Workout Mix donut above. Each bubble also
-             shows %-change vs the full prior week/month/year. Moved below
-             the donut per Chris's follow-up. -->
-        <div id="stat-bubbles"></div>
+        <!-- Burn totals (2026-12-01) — was two 132px circles, the only data
+             block on this tab with no card and no heading. Now the app's one
+             stat vocabulary inside the same card as every sibling section.
+             The stats carry no chrome of their own: boxes inside a box is not
+             the approach (Chris, 2026-10-01).
+             section-icon-workouts, not a new variant — the badge takes its
+             colour from the card it sits on, and this is the second white
+             card on the page. Heading is filled by JS because it follows the
+             range toggle. -->
+        <div class="home-section-card card-white">
+          <div class="section-head"><span class="section-icon section-icon-workouts" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg></span><h2 class="home-section-title has-icon" id="burn-totals-title">This Week</h2></div>
+          <div id="burn-totals"></div>
+        </div>
 
         <!-- PLACEMENT IS PROVISIONAL (2026-08-19). Chris wants Personal Bests
              somewhere other than Progress but hasn't decided where — it sits

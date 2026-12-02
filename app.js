@@ -9,6 +9,7 @@ const ICON_MSG = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 const ICON_STEPS = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><ellipse cx="8" cy="15" rx="3" ry="5" transform="rotate(-15 8 15)"/><circle cx="10.8" cy="8.2" r="1.4"/><ellipse cx="16" cy="9" rx="3" ry="5" transform="rotate(15 16 9)"/><circle cx="13.2" cy="15.8" r="1.4"/></svg>`;
 const ICON_FLAME = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1.2 3-2.6 4.3-2.6 7.8a2.6 2.6 0 0 0 5.2 0c0-.9-.5-1.6-.9-2.4 2 1.3 3.8 4 3.8 6.9a5.5 5.5 0 0 1-11 0C6.5 9 9.5 6.5 12 2z"/></svg>`;
 const ICON_HEART = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12,21.35L10.55,20.03C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z"/></svg>`;
+const ICON_CLOCK = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>`;
 const ICON_LINK = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6"/><path d="M13 6l1-1a3 3 0 1 1 4 4l-1 1"/><path d="M11 18l-1 1a3 3 0 1 1-4-4l1-1"/></svg>`;
 
 // ---------------- Home / Circuits / Community / Progress rendering ----------------
@@ -2188,26 +2189,44 @@ function renderWorkoutMixDonut(counts) {
   `;
 }
 
-// Circle "bubble" stat treatment (2026-08-11) — replaces the 6-tile stats
-// card. The donut above now covers the 4 session-count stats (Workouts/
-// Stretch/Core-Burn/Cardio); these two bubbles cover the remaining two
-// (Burn Minutes, Calories Burned), each now also showing %-change vs the
-// full prior period. Calories bubble keeps the existing wearable-gated
-// visibility the old stat-calories-card tile had.
+// Burn totals (2026-12-01) — was two 132px circles. They were the only data
+// block on the Progress tab with no card and no heading, and the only place in
+// the app using a circle stat, so they read as a foreign object between two
+// cards. Now they use the app's one stat vocabulary (.today-stat, as on Home
+// and the end-of-workout screen) inside the same card as every sibling
+// section. Covers Burn Minutes + Calories Burned; the 4 session counts are in
+// the Workout Mix donut above. Calories keeps the wearable gate the old
+// stat-calories-card tile had.
+//
+// The heading follows the range toggle, which the circles never did: a member
+// looking at the two numbers had no way to tell whether they were a week or a
+// year without scrolling back up to the toggle.
 function statPercentChange(current, previous) {
   if (previous === 0) return current === 0 ? null : Infinity; // Infinity = "new" (no prior baseline to compare)
   return Math.round(((current - previous) / previous) * 100);
 }
 
-function renderStatDelta(pct) {
-  if (pct === null) return `<span class="stat-bubble-delta neutral">No prior data</span>`;
-  if (pct === Infinity) return `<span class="stat-bubble-delta up">▲ New</span>`;
-  if (pct === 0) return `<span class="stat-bubble-delta neutral">No change</span>`;
-  const up = pct > 0;
-  return `<span class="stat-bubble-delta ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${Math.abs(pct)}%</span>`;
+// Home's delta vocabulary, not the circles' own (2026-12-01): "+12%", "-8%",
+// "even", riding alongside the number rather than under it. Drops two of the
+// ▲▼ glyphs on the way — the sign already says the direction.
+//
+// No baseline at all renders nothing. The circles said "No prior data", but
+// that is a sentence where a number should be, and it was the widest thing in
+// the bubble; absence reads as absence.
+function renderStatDelta(pct, periodLabel) {
+  if (pct === null) return "";
+  const title = ` title="vs ${periodLabel}"`;
+  if (pct === Infinity) return `<span class="today-stat-delta tone-up"${title}>new</span>`;
+  if (pct === 0) return `<span class="today-stat-delta tone-flat"${title}>even</span>`;
+  const sign = pct > 0 ? "+" : "";
+  return `<span class="today-stat-delta tone-${pct > 0 ? "up" : "down"}"${title}>${sign}${pct}%</span>`;
 }
 
-function renderStatBubbles(minutes, calories) {
+function burnTotalsHeading(range) {
+  return range === "week" ? "This Week" : range === "month" ? "This Month" : "This Year";
+}
+
+function renderBurnTotals(minutes, calories) {
   const prevItems = completionsInPreviousRange(progressRange);
   let prevMinutes = 0, prevCalories = 0;
   prevItems.forEach((c) => {
@@ -2218,21 +2237,13 @@ function renderStatBubbles(minutes, calories) {
   const periodLabel = progressRange === "week" ? "last week" : progressRange === "month" ? "last month" : "last year";
 
   return `
-    <div class="stat-bubbles-row">
-      <div class="stat-bubble stat-bubble-minutes">
-        <p class="stat-bubble-num">${minutes}</p>
-        <p class="stat-bubble-unit">min</p>
-        ${renderStatDelta(statPercentChange(minutes, prevMinutes))}
-      </div>
+    <div class="today-stats-row burn-totals-row">
+      <div class="today-stat"><span class="today-stat-icon">${ICON_CLOCK}</span><div><p class="today-stat-num">${minutes}${renderStatDelta(statPercentChange(minutes, prevMinutes), periodLabel)}</p><p class="today-stat-label">Burn Minutes</p></div></div>
       ${showCalories ? `
-        <div class="stat-bubble stat-bubble-calories">
-          <p class="stat-bubble-num">${calories.toLocaleString()}</p>
-          <p class="stat-bubble-unit">kcal</p>
-          ${renderStatDelta(statPercentChange(calories, prevCalories))}
-        </div>
+        <div class="today-stat"><span class="today-stat-icon">${ICON_FLAME}</span><div><p class="today-stat-num">${calories.toLocaleString()}${renderStatDelta(statPercentChange(calories, prevCalories), periodLabel)}</p><p class="today-stat-label">Calories Burned</p></div></div>
       ` : ""}
     </div>
-    <p class="stat-bubbles-caption">vs ${periodLabel}</p>
+    <p class="burn-totals-caption">vs ${periodLabel}</p>
   `;
 }
 
@@ -2413,7 +2424,8 @@ function renderProgressTab() {
     calories += c.caloriesBurned || 0;
   });
   document.getElementById("workout-mix-donut").innerHTML = renderWorkoutMixDonut(counts);
-  document.getElementById("stat-bubbles").innerHTML = renderStatBubbles(minutes, calories);
+  document.getElementById("burn-totals").innerHTML = renderBurnTotals(minutes, calories);
+  document.getElementById("burn-totals-title").textContent = burnTotalsHeading(progressRange);
 
   // Rendered from settings rather than left in the markup (2026-10-17): it is
   // the closing line of the page and the one bit of member-facing copy that

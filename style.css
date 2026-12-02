@@ -1726,78 +1726,43 @@ h1, h2, h3 {
 :root[data-theme="dark"] .card-community .buzz-text p.buzz-time { color: var(--text-muted); }
 
 /* ---------- ARCHIVE ---------- */
-/* ---------- STAT BUBBLES (2026-08-11) ---------- */
-/* Replaces the 6-tile stats card — proportional-circle stat treatment per
-   Chris's reference image. Each bubble is its own independent metric
-   (minutes vs. calories, different units), so size isn't magnitude-encoded
-   between them the way the reference's 3 same-unit circles were — this is a
-   "hero number in a circle" style choice, not a comparative chart. */
-/* Caption moved below the circles (2026-08-11) — was above the row. Tight
-   gap to the row above (6px) so it visually belongs to the circles, and its
-   own bottom margin (was on the row) keeps the *next* section from crowding
-   it — otherwise the caption reads like it's floating between two sections
-   instead of captioning the one above it. */
-.stat-bubbles-caption { margin: 6px 0 24px; text-align: center; font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--track-label); }
-/* Wraps rather than shrinking (2026-10-18, Chris). Three bubbles at 132px
-   need 428px and a phone gives 335, so a third metric has to go somewhere.
-   The choice was smaller bubbles on one line or full-size ones on two, and
-   two lines won: the number is the thing being read, and dropping it from
-   38px to 28px to save a row is paying in the wrong currency.
-   justify-content: center was already here, so the odd one out centres under
-   the pair on its own — no extra rule, and it works the same for four. */
-.stat-bubbles-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--gap-block);
-  margin-bottom: 0;
+/* ---------- BURN TOTALS (2026-12-01) ---------- */
+/* Was two 132px circles (2026-08-11 to 2026-12-01). They were the only data
+   block on the Progress tab with no card and no heading, between four
+   sections that all had both, and the only circle stat in the app - a third
+   stat vocabulary beside .today-stat and the donut. Chris: "they are just too
+   different from everything else."
+
+   So this is .today-stat, the unit already used on Home and the
+   end-of-workout screen, inside the same card as its siblings. That removed
+   ~30 rules including two dark-mode blocks, and it dissolved the 1.01:1 fill
+   problem rather than trading it: there are no two fills left to tell apart.
+
+   No chrome on the stats themselves - "all of those boxes inside a box is not
+   the right approach" (Chris, 2026-10-01). Same stripping as
+   .home-stats-plain, and the same blue-icon/blue-number/muted-label reading
+   as that row, which is the one Chris pointed at. */
+.burn-totals-row { margin-bottom: 0; }
+.burn-totals-row .today-stat { background: none; box-shadow: none; padding: 0; }
+.burn-totals-row .today-stat-icon,
+.burn-totals-row .today-stat-num { color: var(--accent-text); }
+/* 28px, between Home's 20px and the circles' 44px. These are period totals,
+   so they outrank Steps Today - but --text-display is documented as "the
+   clock, the one hero number", and two hero numbers side by side cancel. */
+.burn-totals-row .today-stat-num { font-size: var(--text-xl); }
+.burn-totals-row .today-stat-label { color: var(--text-muted); }
+/* Captions the row above it, so it stays tight to it and takes no bottom
+   margin - the card's own padding closes the section. Left-aligned now: it
+   sits under a left-aligned heading inside a card, and centring it was a
+   property of the floating circles. */
+.burn-totals-caption {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
 }
-.stat-bubble {
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-part);
-}
-/* Minutes: purple bg, white text (was --ink). Calories: green bg, text
-   matches the same --deepblue used in the Workouts tab's green Stretch &
-   Core Library card (was --ink) (2026-08-11). */
-/* DEEP JADE, and the reasoning matters more than the colour (2026-10-18).
-   The palette is three hues — blue, jade, and persimmon, which palette.css
-   calls "the one warm accent". There is no fourth to reach for, and the page
-   was already carrying blue three times (the donut, Benchmarks, the streak
-   banner) and persimmon twice (the quote card and its badge).
-   So the minutes bubble takes the DARK end of the hue its neighbour already
-   uses. The two bubbles are one pair — minutes and calories, the same
-   measurement, side by side — and light/dark of one hue says they belong
-   together in a way two unrelated colours cannot. Same argument as the
-   bracket on the superset card.
-   White on jade-700 is 5.05:1, so the 11px "min" label passes AA and not
-   just the 38px number. jade-500 was the first choice and came to 3.59:1,
-   which the big number survives and the label does not. */
-.stat-bubble-minutes { background: var(--jade-700); color: #FFFFFF; }
-.stat-bubble-calories { background: var(--green); color: var(--text-muted); }
-/* +25% (2026-08-11) — was 30px. */
-.stat-bubble-num { margin: 0; font-family: var(--font-heading); font-size: var(--text-display); font-weight: var(--weight-bold); line-height: var(--leading-flat); }
-/* Same as .calendar-item-muted: the 0.75 was compensating for a --text-muted
-   that did not mute. It stacked on the calories bubble (2.89:1) and it was
-   already failing on the minutes bubble before that - white at 0.75 on
-   --jade-700 is 3.62:1. At full opacity: 4.54:1 and 5.05:1. */
-.stat-bubble-unit { margin: 2px 0 0; font-size: var(--text-xs); font-weight: var(--weight-bold); }
-.stat-bubble-delta { margin-top: 6px; font-size: var(--text-xs); font-weight: var(--weight-bold); }
-/* Back to white-on-fill, now that the fill is dark again. */
-.stat-bubble-minutes .stat-bubble-delta.up { color: #FFFFFF; }
-/* Solid white. On --jade-700 these were 3.63:1 at 0.75 and 2.91:1 at 0.6 -
-   the fade WAS the problem, and up/down/neutral is already carried by the
-   glyph and the wording. */
-.stat-bubble-minutes .stat-bubble-delta.down { color: #FFFFFF; }
-.stat-bubble-minutes .stat-bubble-delta.neutral { color: #FFFFFF; }
-.stat-bubble-calories .stat-bubble-delta.up { color: var(--green-dark); }
-.stat-bubble-calories .stat-bubble-delta.down { color: var(--text-muted); }
-.stat-bubble-calories .stat-bubble-delta.neutral { color: var(--text-muted); opacity: 0.7; }
 
 /* ---------- WORKOUT MIX DONUT (2026-08-11) ---------- */
 /* Fixed hue order, one color per category, never reassigned by rank/filter. */
@@ -6244,9 +6209,9 @@ h1, h2, h3 {
    three more cards with no edge, none of which carries a card shadow, so
    the list above had missed them: the coach's week note and the Progress
    quote (both 16% tints), and the workout rows inside the inverted Today
-   card. The two .stat-bubble circles and .btn-primary.small also came back
-   edgeless and are deliberately left so - a circle and a button are not
-   cards. */
+   card. The two Progress circles and .btn-primary.small also came back
+   edgeless and were deliberately left so - a circle and a button are not
+   cards. (The circles are gone as of 2026-12-01; see BURN TOTALS.) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .calendar-week-note,
   :root:not([data-theme="light"]) .motivation-card,
@@ -6275,27 +6240,13 @@ h1, h2, h3 {
       left floating. The .cal-day box-shadow:none from that pass is now
       redundant but harmless, and is left where its comment explains it.
 
-   2. The Progress circles were the odd pair: .stat-bubble-minutes was a
-      solid --jade-700 and .stat-bubble-calories a 16% wash of the SAME
-      hue, so they read as one control in two states rather than as two
-      stats. In dark both now sit on the card surface with an 8% wash of
-      their own accent - jade for minutes, persimmon for calories, which is
-      the app's existing accent pair - plus the standard hairline.
-
-      8% and not more: the wash lightens the fill, and --text-muted on the
-      unit label is the first thing to fail as it does. Measured on the two
-      mixed fills, --text-muted lands at 4.71:1 and 4.79:1, over the 4.5:1
-      the 12px label needs. A 15% wash put both under 4.2:1.
-
-      The text is restated because it was written for the old fills: the
-      number was #FFFFFF on jade and --text-muted on the mint, which on one
-      neutral surface would have made the two circles disagree. Both now
-      read number in --text, unit in --text-muted, the same pairing the
-      daily stats row uses. The deltas keep their up/down meaning but share
-      one vocabulary: --positive up (5.61:1), --text-muted otherwise. The
-      0.7 opacity on .neutral is dropped - it stacked on an already-muted
-      token, the double-muting that measured 2.89:1 here in the contrast
-      pass.
+   2. The Progress circles were washed to two near-identical fills here and
+      given the standard hairline. SUPERSEDED 2026-12-01: the two shades
+      only ever came to 1.01:1 apart, and the wash that would have separated
+      them dropped the unit label under 4.5:1 - the fix had no room in it.
+      The circles were replaced by a card instead, so all of those rules are
+      deleted; see BURN TOTALS. Kept here only to explain why the next
+      person should not reintroduce a two-tone fill.
 
    3. The bubbles take the hairline but their CSS tails do not. Bordering
       .msg-bubble::before was tried and is worse: the ::after mask swallows
@@ -6314,32 +6265,6 @@ h1, h2, h3 {
   :root:not([data-theme="light"]) .msg-bubble {
     border: 1px solid var(--border-strong);
   }
-  :root:not([data-theme="light"]) .stat-bubble {
-    border: 1px solid var(--border-strong);
-    color: var(--text);
-  }
-  :root:not([data-theme="light"]) .stat-bubble-minutes {
-    background: color-mix(in srgb, var(--card-white) 92%, var(--jade-400));
-    color: var(--text);
-  }
-  :root:not([data-theme="light"]) .stat-bubble-calories {
-    background: color-mix(in srgb, var(--card-white) 92%, var(--persimmon-400));
-    color: var(--text);
-  }
-  :root:not([data-theme="light"]) .stat-bubble-unit {
-    color: var(--text-muted);
-  }
-  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.up,
-  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.up {
-    color: var(--positive);
-  }
-  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.down,
-  :root:not([data-theme="light"]) .stat-bubble-minutes .stat-bubble-delta.neutral,
-  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.down,
-  :root:not([data-theme="light"]) .stat-bubble-calories .stat-bubble-delta.neutral {
-    color: var(--text-muted);
-    opacity: 1;
-  }
 }
 :root[data-theme="dark"] {
   --shadow-sm: none;
@@ -6349,32 +6274,6 @@ h1, h2, h3 {
 :root[data-theme="dark"] .msg-icon-btn,
 :root[data-theme="dark"] .msg-bubble {
   border: 1px solid var(--border-strong);
-}
-:root[data-theme="dark"] .stat-bubble {
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-}
-:root[data-theme="dark"] .stat-bubble-minutes {
-  background: color-mix(in srgb, var(--card-white) 92%, var(--jade-400));
-  color: var(--text);
-}
-:root[data-theme="dark"] .stat-bubble-calories {
-  background: color-mix(in srgb, var(--card-white) 92%, var(--persimmon-400));
-  color: var(--text);
-}
-:root[data-theme="dark"] .stat-bubble-unit {
-  color: var(--text-muted);
-}
-:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.up,
-:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.up {
-  color: var(--positive);
-}
-:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.down,
-:root[data-theme="dark"] .stat-bubble-minutes .stat-bubble-delta.neutral,
-:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.down,
-:root[data-theme="dark"] .stat-bubble-calories .stat-bubble-delta.neutral {
-  color: var(--text-muted);
-  opacity: 1;
 }
 
 
