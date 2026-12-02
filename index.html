@@ -1013,13 +1013,33 @@
           <div id="burn-totals"></div>
         </div>
 
-        <!-- PLACEMENT IS PROVISIONAL (2026-08-19). Chris wants Personal Bests
-             somewhere other than Progress but hasn't decided where — it sits
-             here for now. Swapped above Check-Ins on 2026-08-27, which also
-             puts the green card between two white ones. Moving it is
-             markup-only: renderPersonalBests() just fills #pr-list, and the
-             section derives everything from COMPLETIONS, so it has no
-             dependency on the tab it lives in. -->
+        <!-- PERSONAL BESTS IS NOT ON THIS PAGE, OR ANY PAGE (noticed
+             2026-12-01). It used to sit here. Its mount point, the element
+             with id="pr-list", was dropped from this file on 2026-09-06 in
+             109af2a ("The Notebook, and sleep in the daily check-in") and
+             never put back, so there is nothing in the markup for the
+             section to render into.
+
+             None of the code went away. renderPersonalBests() still runs on
+             every open of this tab (app.js, in the tab-progress branch) and
+             on every PR change, does getElementById("pr-list"), gets null
+             and returns on the next line. It fails silently and always has,
+             which is why this went three months without being spotted.
+
+             So it is not a placement question any more, it is a missing
+             element. Putting a <div id="pr-list"></div> back on a tab brings
+             the whole section back with it — the renderer, both empty
+             states, the pin picker and the show-more row are all still
+             there and still correct. Flagged to Chris, not restored:
+             deciding it should reappear, and where, is his call, and the
+             change that removed it was deliberate enough to be worth
+             asking about first.
+
+             The old note, kept because the reasoning still holds if it does
+             come back: Chris wanted it somewhere other than Progress but
+             hadn't decided where. Moving it is markup-only — the section
+             derives everything from COMPLETIONS, so it has no dependency on
+             the tab it lives in. -->
         <!-- Check-in history (2026-08-19). Lives in Progress because this is
              longitudinal data, same shelf as benchmarks and the mix donut —
              Profile is settings. -->
