@@ -4014,17 +4014,10 @@ function holdLabel(seconds) {
 // to start, and — the point — the reps and the hold are now ONE row rather
 // than the same exercise listed twice. Completion is the tap that was always
 // going to happen anyway: Done on a straight set, Finish set on a superset.
-// One place that knows what a finished row looks like, because two call it:
-// the tap itself, and the resume path that re-applies ticks after a render.
-function markSetRowDone(setIndex) {
-  const row = document.querySelector(`.set-row[data-set-index="${setIndex}"]`);
-  if (!row) return;
-  row.classList.add("done");
-  row.setAttribute("aria-pressed", "true");
-  row.disabled = true;
-  const done = row.querySelector(".set-row-done");
-  if (done) done.textContent = "✓ Done";
-}
+// (markSetRowDone lived here until 2026-12-03. The set rows are re-rendered
+// as a list now rather than patched one at a time, because `is-next` and the
+// logged weight both change rows OTHER than the one just ticked — see
+// Player.renderSetRows().)
 
 // The hold under the reps rather than beside them (2026-10-06, Chris: "can we
 // make it so the hold button/test is subtext of the rep. I want to
@@ -4207,6 +4200,133 @@ function blockExerciseNames(block) {
   if (block.exercise) return [exerciseDisplayName(block.exercise) + suffix(block.hold)];
   if (block.exercises) return block.exercises.map((e) => exerciseDisplayName(e) + (e.reps ? ` (${repsLabel(e.reps)})` : "") + suffix(e.hold) + dropTag(e));
   return [];
+}
+
+// ---------------- Block transition helpers (2026-12-04) ----------------
+
+// The block's movements, whatever shape the block stores them in. Straight
+// sets and ladders hold ONE exercise on `block.exercise`; everything else
+// holds a list on `block.exercises`. blockExerciseNames() already has to know
+// this; so does the transition screen, so it is said once here instead.
+function blockMoves(block) {
+  if (block.exercises) return block.exercises;
+  if (block.exercise) return [block.exercise];
+  return [];
+}
+
+// What to carry to the mat. Derived, because the library holds equipment per
+// EXERCISE and nothing holds it per block.
+//
+// "Bodyweight" is dropped, and that is not a tidy-up: it is a tag for what an
+// exercise NEEDS, and bodyweight is the absence of a need. A block of eight
+// moves where one happens to be a push-up should read "DB · Bench", not
+// "Bodyweight · DB · Bench" — the member cannot go and fetch a bodyweight.
+// When nothing is left, the screen says so in words instead of showing an
+// empty row.
+//
+// Ordered by EQUIPMENT_TAGS rather than by first appearance, so the same
+// block reads the same way every time and two blocks needing the same kit
+// look alike.
+function blockEquipment(block) {
+  const needed = new Set();
+  blockMoves(block).forEach((e) => {
+    const lib = EXERCISE_LIBRARY.find((x) => x.name === e.name);
+    (lib && lib.equipment ? lib.equipment : []).forEach((t) => needed.add(t));
+  });
+  needed.delete("Bodyweight");
+  return EQUIPMENT_TAGS.filter((t) => needed.has(t));
+}
+
+// Start <what>. AMRAP and EMOM are acronyms — lower-casing them the way
+// "Start superset" works turns them into words — so they keep their capitals,
+// and cardio drops its "— Your Choice" because the choice is the thing the
+// member is standing on that screen making.
+function startBlockLabel(block) {
+  if (block.type === "cardio-choice") return "Start cardio";
+  const label = blockTypeLabel(block.type);
+  return `Start ${block.type === "amrap" || block.type === "emom" ? label : label.toLowerCase()}`;
+}
+
+// One row per movement: what it is called, what you lifted last time, and
+// what this block asks of it.
+//
+// NO THUMBNAIL, and that is a deliberate departure from the mockup, taken
+// after building it and looking at it (2026-12-04). Two measurements killed
+// it, both of them things the mockup could not have known:
+//
+//   1. The clips do not have a usable first frame yet. Every one of them opens
+//      on the Burn Club "K" title card, which is what the intro-trimming
+//      workstream exists to remove — so six rows came out as six identical
+//      logo boxes that told the member nothing about the movement.
+//   2. They are not cheap to show. preload="metadata" was supposed to cost a
+//      header; the browser took every clip to readyState 4 (fully buffered)
+//      instead. renderDemoStrip goes out of its way to avoid exactly that —
+//      "a paused video downloads nothing more" — and this screen sits in
+//      front of EVERY block, so it would have been the most expensive video
+//      surface in the app, for a picture of a logo.
+//
+// The demo strip already answers "show me the movement", on the rest screen,
+// where there is time to watch it. Worth revisiting here once the intros are
+// trimmed and a real poster frame exists.
+// The name every row shares, or null. rowLabelFor() drops a shared name from
+// the rows themselves — Chris's Left Leg / Right Leg EMOM would otherwise be
+// two identical lines — which works on a work screen because the big heading
+// above is already that name. This screen's heading is the BLOCK ("EMOM"), so
+// unless someone puts it back the list reads "Left Leg / Right Leg" with no
+// subject anywhere on the page.
+function sharedMoveName(moves) {
+  if (moves.length < 2) return null;
+  return moves.every((m) => m.name === moves[0].name) ? moves[0].name : null;
+}
+
+function renderTransitionMoves(block, moves) {
+  const sharedName = !!sharedMoveName(moves);
+  // An ordinal means "do these in this order", which is not something a
+  // single movement can be told.
+  const numbered = moves.length > 1;
+  return moves.map((e, i) => {
+    const tracks = exerciseTracksWeight(e.name);
+    const last = tracks ? lastWeightFor(e.name) : null;
+    const sub = !tracks ? "Bodyweight"
+      : last ? `Last time ${last} lb`
+      : "No weight logged yet";
+    return `
+      <div class="transition-move">
+        ${numbered ? `<span class="transition-move-num">${i + 1}</span>` : ""}
+        <div class="transition-move-main">
+          <p class="transition-move-name">${esc(rowLabelFor(e, sharedName))}</p>
+          <p class="transition-move-sub">${esc(sub)}</p>
+        </div>
+        <span class="transition-move-presc">${esc(transitionPresc(block, e))}</span>
+      </div>`;
+  }).join("");
+}
+
+// What this block asks of one movement. Where the number lives depends on the
+// block: a circuit prescribes on the BLOCK (every station works the same
+// seconds), a straight block holds its reps and any hold on the block, and
+// the list shapes prescribe per exercise.
+//
+// `scheme` is the one that is easy to miss. A rep ladder carries it on the
+// block, but a SUPERSET row can carry its own — 18 rows across the library
+// are programmed "10-8-8-6", a different count each set. Everywhere else in
+// the app that is already resolved by the time it is read: buildPhaseQueue
+// does `Array.isArray(e.scheme) ? e.scheme[round - 1] : e.reps`, so a work
+// screen only ever sees the one number for the round it is on. This screen
+// reads the RAW block, before any round exists, so it has to show the whole
+// ladder — and a row that only had `scheme` came out blank until it did.
+function transitionPresc(block, e) {
+  if (block.type === "interval") return `${block.work}s`;
+  // Straight sets and rep ladders hold the prescription on the block.
+  const onBlock = block.type === "straight" || block.type === "ladder";
+  const src = onBlock ? block : e;
+  const reps = Array.isArray(src.scheme) ? `${src.scheme.join("-")} reps`
+    : src.reps ? repsLabel(src.reps)
+    : "";
+  // Both, where a movement is reps AND a hold — blockExerciseNames() prints
+  // the pair the same way, and dropping either one misstates the set.
+  const hold = src.hold ? holdLabel(src.hold) : "";
+  return [reps, hold].filter(Boolean).join(" + ");
 }
 
 // What a block is called, and whether its label is worth printing at all
@@ -4960,53 +5080,21 @@ function bindTour() {
 // Since 2026-10-03 a hold is a line on the row rather than a second row, so
 // reps-then-hold no longer reaches this at all — it stays a plain set.
 
-// ---------------- Weight logging, once per block (2026-10-02, Chris) ----------------
-// Weight used to be typed mid-set — inline on a superset row, in the rest
-// popup on straight sets. Chris's call: get it off the working screen
-// entirely. One screen at the end of each block, every set listed, every
-// field already carrying a number.
+// ---------------- Where weight is logged (2026-12-03) ----------------
+// It used to be one screen at the end of each block, built by
+// weightEntriesForBlock() and rendered as a `log-weights` phase. Both are
+// gone. The weight is asked for in the rest card now, one set at a time,
+// and the box arrives holding the number from the set before — which is what
+// makes asking repeatedly honest rather than nagging.
 //
-// Pre-filling is the part that makes this honest rather than lossy. A member
-// asked to remember four rounds of a descending scheme will round it off or
-// skip it; a member shown "135, 135, 135, 135" and asked to correct the one
-// that was 115 will get it right. The numbers come from last session, and
-// from the earlier rounds of this one as they are filled in.
-function weightEntriesForBlock(block, blockIndex) {
-  const entries = [];
-  // `name` stays the library name and the cue rides beside it, because the
-  // name is what the setWeights key carries into sync.js as the exercise (see
-  // exerciseDisplayName). The cue goes into the label instead, which sync
-  // stores as set_label — "what the member saw" — so two cued slots of one
-  // lift get distinct keys without inventing a second exercise.
-  const add = (name, cue, label, reps) => {
-    if (!exerciseTracksWeight(name)) return;
-    entries.push({ name, cue, label: cue ? `${label} · ${cue}` : label, reps, blockIndex });
-  };
-  if (block.type === "straight" && block.exercise) {
-    for (let i = 1; i <= block.sets; i++) add(block.exercise.name, block.exercise.cue, `Set ${i}`, block.reps);
-  } else if (block.type === "ladder" && block.exercise) {
-    block.scheme.forEach((reps, i) => add(block.exercise.name, block.exercise.cue, `Set ${i + 1}`, reps));
-  } else if (block.type === "superset" && block.exercises) {
-    for (let round = 1; round <= block.rounds; round++) {
-      block.exercises.forEach((e) => {
-        // A hold is held at whatever the lift was done at, and a drop is
-        // lighter than the set before by definition — neither takes a number
-        // of its own (Chris, 2026-08-23).
-        if (e.hold || e.drop) return;
-        // "Set", like the player now says (2026-10-16). This label is
-        // persisted as set_label — "what the member saw" — so changing it
-        // means a record written before today reads "Round 1" and one written
-        // after reads "Set 1" for the same thing. Worth doing NOW, while the
-        // only weight history on the database is Jordan's demo account, and
-        // much worse to do once six testers have a month of it.
-        add(e.name, e.cue, `Set ${round}`, Array.isArray(e.scheme) ? e.scheme[round - 1] : e.reps);
-      });
-    }
-  }
-  // AMRAP and EMOM deliberately keep their inline fields: the number of rounds
-  // isn't known until the clock stops, so there is no set list to pre-fill.
-  return entries;
-}
+// The 2026-10-02 reasoning that put it on one screen still holds and is still
+// met: a member asked to remember four sets of a descending scheme will round
+// it off, so nothing is ever asked for cold. The pre-fill simply moved from
+// a column of boxes to a single box that follows them down the block.
+//
+// See Player.restLogSlotsFor() for the KEY FORMAT, which did not change:
+// `blockIndex|Exercise Name|Set N`, because sync.js splits that key to
+// recover set_label.
 
 function pushSetPhases(phases, blockMeta, block, sets) {
   // Reps-then-hold used to be rewritten as a superset here: two rows, the
@@ -5062,25 +5150,34 @@ function buildPhaseQueue(circuit) {
     if (block.type === "interval" && !isRepBased) {
       for (let round = 1; round <= block.rounds; round++) {
         block.exercises.forEach((ex, exIndex) => {
+          // The rest between stations is NOT a phase any more (2026-12-03,
+          // the player redesign) — it is a card floating over the station you
+          // are walking to, with that station already on screen behind it.
+          // Same move the superset had: the length rides on the phase, so the
+          // queue needs no position for it. See Player.showStationRest().
+          const isLastOfBlock = round === block.rounds && exIndex === block.exercises.length - 1;
+          const nextEx = block.exercises[exIndex + 1] || block.exercises[0];
           phases.push({
             ...blockMeta,
             kind: "work",
             exerciseName: ex.name,
             exerciseCue: ex.cue,
             duration: block.work,
+            // 0 on the last station of the block, where the block simply ends.
+            restAfter: isLastOfBlock ? 0 : block.rest,
+            // Structured, not just inside progressLabel, because the station
+            // pips need to count them (2026-12-03).
+            round,
+            rounds: block.rounds,
+            stationIndex: exIndex,
+            stationCount: block.exercises.length,
+            // Resolved here rather than at render time for the same reason
+            // the programmed rest block resolves its own: by the time the
+            // card is up, what the member wants is the thing they are resting
+            // FOR, and the phase that knows it is this one.
+            nextStationName: isLastOfBlock ? "" : exerciseDisplayName(nextEx),
             progressLabel: `Round ${round} of ${block.rounds} · Station ${exIndex + 1} of ${block.exercises.length}`,
           });
-          const isLastOfBlock = round === block.rounds && exIndex === block.exercises.length - 1;
-          if (!isLastOfBlock) {
-            const nextEx = block.exercises[exIndex + 1] || block.exercises[0];
-            phases.push({
-              ...blockMeta,
-              kind: "rest",
-              duration: block.rest,
-              upNext: exerciseDisplayName(nextEx),
-              progressLabel: `Round ${round} of ${block.rounds}`,
-            });
-          }
         });
       }
     }
@@ -5116,15 +5213,12 @@ function buildPhaseQueue(circuit) {
           // pushed below and the block simply ends.
           restAfter: round !== block.rounds ? block.rest : 0,
         });
-        if (round !== block.rounds) {
-          phases.push({
-            ...blockMeta,
-            kind: "rest",
-            duration: block.rest,
-            upNext: exerciseDisplayName(block.exercises[0]),
-            progressLabel: `Set ${round} of ${block.rounds}`,
-          });
-        }
+        // The rest between sets is NOT a phase any more (2026-12-03, the
+        // player redesign). It is a card floating over the set you are about
+        // to do, exactly as straight sets has always worked — the length is
+        // already carried on the phase as `restAfter`, so the queue does not
+        // need a position for it. Player.showSupersetRest() opens it and
+        // dismissing it is what advances.
       }
     }
 
@@ -5186,17 +5280,11 @@ function buildPhaseQueue(circuit) {
       });
     }
 
-    // One logging screen per block, and only where there is something to log:
-    // a bodyweight block never asks.
-    const weightEntries = weightEntriesForBlock(block, blockIndex);
-    if (weightEntries.length) {
-      phases.push({
-        ...blockMeta,
-        kind: "log-weights",
-        entries: weightEntries,
-        progressLabel: "Log your weights",
-      });
-    }
+    // The end-of-block logging screen is gone (2026-12-03). Every block that
+    // ever asked for a weight — straight, ladder, superset — now asks for it
+    // in the rest card, one set at a time, pre-filled from the set before.
+    // AMRAP and EMOM never came here: their rounds are not known until the
+    // clock stops, so they keep their inline fields.
   });
 
   return phases;
@@ -5214,12 +5302,12 @@ function buildPhaseQueue(circuit) {
 // disagree with the screen it is predicting.
 
 // Rests are skipped: "up next: rest" is not news. The button says the rest is
-// starting, and the rest screen carries its own Up next line. log-weights is
-// skipped for the same reason — it is bookkeeping, not the next thing you do.
+// starting, and the rest screen carries its own Up next line. (It also
+// skipped `log-weights`, which stopped being a phase kind on 2026-12-03.)
 function nextWorkingPhase(phases, index) {
   for (let i = index + 1; i < phases.length; i++) {
     const p = phases[i];
-    if (p.kind !== "rest" && p.kind !== "log-weights") return p;
+    if (p.kind !== "rest") return p;
   }
   return null;
 }
@@ -5266,7 +5354,7 @@ function renderNextUp(phases, index) {
   const el = document.getElementById("player-next-set");
   if (!el) return;
   const current = phases[index];
-  const next = current && current.kind !== "rest" && current.kind !== "log-weights"
+  const next = current && current.kind !== "rest"
     ? nextWorkingPhase(phases, index)
     : null;
   const lines = next ? previewLinesFor(next) : [];
@@ -5987,6 +6075,26 @@ function cueSegmentEnd() {
   setTimeout(() => playTone(2093, 320, 0.6), 320);
 }
 
+// The 3·2·1 lead-in (2026-12-04). Deliberately BELOW the other two cues: the
+// warning is 1480 and the end run climbs 1175-2093, so a signal that means
+// "about to begin" must not land in the band that means "about to end". Three
+// ticks on one note and then a step up to go — the shape of every start
+// signal there has ever been, and the only one of the three cues you can
+// follow without looking at the phone, which is what it is for.
+//
+// A countdown nobody can hear is a countdown you have to watch, so this is
+// the part of Get Ready that does the work. Still behind the member's own
+// sound setting, like every other tone in here.
+function cueGetReadyTick() {
+  if (!timerSoundsEnabled()) return;
+  playTone(784, 120, 0.45);
+}
+
+function cueGetReadyGo() {
+  if (!timerSoundsEnabled()) return;
+  playTone(1046, 260, 0.55);
+}
+
 // The cue that survives a muted phone, headphones full of music, or a member
 // who has turned the sounds off: the big clock colours and pulses for the last
 // ten seconds. `left` is seconds remaining, or null when nothing is counting,
@@ -6057,7 +6165,7 @@ function blocksWorked(phases, skipped) {
   const perBlock = new Map();
   (phases || []).forEach((p, i) => {
     if (!p || p.blockIndex == null) return;
-    if (p.kind === "rest" || p.kind === "log-weights") return;
+    if (p.kind === "rest") return;
     const already = perBlock.get(p.blockIndex) || false;
     perBlock.set(p.blockIndex, already || !(skipped && skipped.has(i)));
   });
@@ -6443,6 +6551,12 @@ function markWeightInput(input, parsed) {
 // than this.
 const NEW_CONTROL_DEAD_MS = 400;
 
+// The 3·2·1 lead-in between the Start tap and the clock (2026-12-04). Three,
+// not five: it is time to put the phone down and stand up, not a rest. Long
+// enough that the member is not reading the screen when the work clock starts,
+// which is the whole point of it.
+const GET_READY_SECONDS = 3;
+
 const Player = {
   circuit: null,
   phases: [],
@@ -6478,12 +6592,20 @@ const Player = {
   // counts as done if any of its real phases was not skipped (tester T-73).
   skippedPhases: new Set(),
   setsChecked: [],
+  tickOrder: [],
   notesShownFor: new Set(),
   restIntervalId: null,
   restRemaining: 0,
   restDeadlineAt: null,
-  restSetIndex: null,
+  restLogRef: null,
+  // What dismissing the rest card does: "advance" to the next phase,
+  // "start" the phase already rendered behind it, or null to stay put.
+  restThen: null,
   restIsLastSet: false,
+  // The 3·2·1 lead-in. Nothing else reads these: they exist so dismissGetReady()
+  // has something to clear, and so a stale deadline cannot outlive the card.
+  readyIntervalId: null,
+  readyDeadlineAt: null,
 
   // Nothing starts over an unfinished session without the member saying so
   // (tester T-86). Here rather than on the button, so a second way to start a
@@ -6533,6 +6655,7 @@ const Player = {
     // Reset per workout, so the explainers come back for the next session.
     this.notesShownFor = new Set();
     this.steppingBack = false;
+    this.restIncoming = false;
     closeExerciseVideo();
     document.getElementById("bottom-nav").style.display = "none";
     showScreen("screen-player");
@@ -6615,6 +6738,7 @@ const Player = {
     }
     this.intervalId = null;
     this.dismissRestOverlay();
+    this.dismissGetReady();
   },
 
   syncRemaining() {
@@ -6632,6 +6756,9 @@ const Player = {
       circuitId: this.circuit.id,
       index: this.index,
       kind: this.currentPhase().kind,
+      // Read by resolveResumeIndex() when the queue's SHAPE has changed under
+      // an in-progress record.
+      blockIndex: this.currentPhase().blockIndex,
       // Only meaningful while a clock is actually running — awaiting Start or
       // paused, `remaining` is the truth and the deadline is stale.
       deadlineAt: this.intervalId ? this.deadlineAt : null,
@@ -6649,6 +6776,7 @@ const Player = {
       emomBindSeq: this.emomBindSeq,
       emomSeqByMinute: this.emomSeqByMinute,
       setsChecked: this.setsChecked,
+      tickOrder: this.tickOrder,
       cardioChoice: this.cardioChoice,
       cardioMinutes: this.cardioMinutes,
       notesShownFor: [...this.notesShownFor],
@@ -6683,7 +6811,7 @@ const Player = {
     this.swaps = rec.swaps || {};
     this.circuit = applyExerciseSwaps(circuit, this.swaps);
     this.phases = buildPhaseQueue(this.circuit);
-    this.index = Math.min(rec.index, this.phases.length - 1);
+    this.index = this.resolveResumeIndex(rec);
     // A session being picked up has not been written down either, or it would
     // not be in progress (tester T-77).
     this.finished = false;
@@ -6717,6 +6845,7 @@ const Player = {
     this.cardioMinutes = rec.cardioMinutes || 0;
     this.notesShownFor = new Set(rec.notesShownFor || []);
     this.steppingBack = false;
+    this.restIncoming = false;
     this.paused = false;
     closeExerciseVideo();
     document.getElementById("bottom-nav").style.display = "none";
@@ -6749,7 +6878,7 @@ const Player = {
     } else {
       this.resumeInto(phase, rec.remaining || phase.duration, false);
     }
-    this.restoreSetTicks(rec.setsChecked);
+    this.restoreSetTicks(rec.setsChecked, rec.tickOrder);
     this.startHeartbeat();
   },
 
@@ -6779,13 +6908,61 @@ const Player = {
   // Set ticks are DOM state that renderPhase() rebuilds empty, so they have to
   // be re-applied after it. Only the visual half — showSetPopup isn't called,
   // since a resumed member shouldn't land in a rest popup they didn't trigger.
-  restoreSetTicks(saved) {
+  // Where a resumed workout should land.
+  //
+  // The phase queue's SHAPE is not fixed across deploys. The player redesign
+  // removes phases as each block type is converted — the `log-weights` screen
+  // at the end of every block, and a superset's rest between sets — so a
+  // member who was mid-workout when the deploy landed would otherwise resume
+  // at whatever now sits at their stored index: a different exercise, or a
+  // rest they already took. Nothing checked, and `index` alone cannot tell.
+  //
+  // persist() has always written the phase's `kind`; nothing ever read it.
+  // It does now, with `blockIndex` beside it on records written from today.
+  // The search walks BACKWARDS from the stored position, never forwards:
+  // repeating a set already done costs a member a minute, and skipping one
+  // they have not done costs them the set.
+  resolveResumeIndex(rec) {
+    const last = this.phases.length - 1;
+    if (last < 0) return 0;
+    const at = Math.max(0, Math.min(rec.index == null ? 0 : rec.index, last));
+    const want = rec.kind;
+    // No kind stored, or it still matches: the record is from a queue of the
+    // same shape and the index is good.
+    if (!want || (this.phases[at] && this.phases[at].kind === want)) return at;
+    // Prefer the same kind in the same block, which pins both what they were
+    // doing and where they were doing it.
+    if (rec.blockIndex != null) {
+      for (let i = at; i >= 0; i--) {
+        const p = this.phases[i];
+        if (p.kind === want && p.blockIndex === rec.blockIndex) return i;
+      }
+    }
+    for (let i = at; i >= 0; i--) if (this.phases[i].kind === want) return i;
+    // The kind is gone from the queue entirely. Both cases that produce this
+    // are records of a member who had FINISHED a unit of work: `log-weights`
+    // sat after all of a block's sets, and a superset's `rest` sat after one
+    // of them. So the last phase at or before where they stood is the right
+    // landing, not the first phase of the block — that would hand back a
+    // whole block they had already done.
+    if (rec.blockIndex != null) {
+      for (let i = at; i >= 0; i--) if (this.phases[i].blockIndex === rec.blockIndex) return i;
+    }
+    return at;
+  },
+
+  restoreSetTicks(saved, savedOrder) {
     if (!Array.isArray(saved) || this.currentPhase().kind !== "sets") return;
     this.setsChecked = saved.slice();
-    saved.forEach((checked, i) => {
-      if (!checked) return;
-      markSetRowDone(i);
-    });
+    // The tick ORDER has to survive a resume as well, or Back after a phone
+    // call un-ticks a set the member never touched last. An in-progress
+    // record written before this existed has no order to restore, so it is
+    // rebuilt in set order — the best guess available, and the right one
+    // whenever the sets were ticked in order, which is nearly always.
+    this.tickOrder = (Array.isArray(savedOrder)
+      ? savedOrder.filter((i) => saved[i])
+      : saved.map((c, i) => (c ? i : -1)).filter((i) => i >= 0));
+    this.renderSetRows();
   },
 
   currentPhase() {
@@ -6832,14 +7009,22 @@ const Player = {
     if (leaving && leaving.kind === "cardio-choice" && this.cardioChoice) {
       this.cardioMinutes += leaving.duration - Math.max(0, this.remaining);
     }
-    if (leaving && leaving.kind === "log-weights") this.warnRefusedWeights();
+    // Read before the index moves: a circuit station carries the rest that
+    // follows it.
+    const restAfter = leaving && leaving.kind === "work" ? (leaving.restAfter || 0) : 0;
     this.stop();
     this.index++;
     if (this.index >= this.phases.length) {
       this.finish();
       return;
     }
+    // The next station must NOT start its own clock while a rest card is
+    // about to cover it — that was the first bug Chris caught in the circuit
+    // preview, a countdown driving the clock behind the card.
+    this.restIncoming = restAfter > 0;
     this.renderPhase();
+    this.restIncoming = false;
+    if (restAfter > 0) this.showStationRest(leaving);
   },
 
   // The button on the weights screen says "Save and continue", and it used to
@@ -6853,7 +7038,7 @@ const Player = {
   // the sets, because the one that was refused may be the one scrolled off
   // the top by then.
   warnRefusedWeights() {
-    const logEl = document.getElementById("player-weight-log");
+    const logEl = document.getElementById("rest-overlay-log-list");
     if (!logEl) return;
     const bad = [...logEl.querySelectorAll(".weight-log-input.is-bad")];
     if (!bad.length) return;
@@ -6876,6 +7061,239 @@ const Player = {
   // message and a Continue button instead of Skip Rest. Weight is still
   // UI-only for now (not saved anywhere) — the plan is per-exercise/rep-range
   // weight history and suggestions, saved for a future session per Chris.
+  // ---- Straight sets and rep ladders: logging, and Back (2026-12-03) ----
+  // Both run as ONE `sets` phase holding several units of work, which is the
+  // same shape as an EMOM's minutes. Everything below follows from that.
+
+  // Every slot the rest card should ask about, for one unit of work.
+  //   `sets`     — the single set just ticked (ref is its index)
+  //   `superset` — one row per exercise in the set just finished (ref is the
+  //                set/round number), skipping the ones that never take a
+  //                number: a hold is held at whatever the lift was done at,
+  //                and a drop is lighter than the set before by definition
+  //                (Chris, 2026-08-23).
+  // Nothing else logs: a circuit's stations are timed, and AMRAP/EMOM keep
+  // their own inline fields.
+  restLogSlotsFor(phase, ref) {
+    if (!phase) return [];
+    if (phase.kind === "sets") {
+      const slot = this.setLogSlot(phase, ref);
+      if (!slot) return [];
+      const sdef = phase.sets[ref];
+      return [{ ...slot, name: phase.exerciseName, cue: phase.exerciseCue,
+                reps: sdef.reps, hold: sdef.hold }];
+    }
+    if (phase.kind === "superset") {
+      return phase.exercises
+        .filter((e) => !e.hold && !e.drop && exerciseTracksWeight(e.name))
+        .map((e) => {
+          const label = e.cue ? `Set ${ref} \u00b7 ${e.cue}` : `Set ${ref}`;
+          return { key: `${phase.blockIndex}|${e.name}|${label}`, label, num: ref,
+                   name: e.name, cue: e.cue, reps: e.reps, hold: e.hold };
+        });
+    }
+    return [];
+  },
+
+  // Every slot of ONE exercise across the whole block, oldest first. Used to
+  // work out what that exercise is worth this session without reading the
+  // keystroke that just happened (tester T-92).
+  allSlotsForExercise(phase, name, cue) {
+    if (!phase) return [];
+    if (phase.kind === "sets") {
+      return phase.sets.map((s, i) => this.setLogSlot(phase, i)).filter(Boolean);
+    }
+    if (phase.kind === "superset") {
+      const out = [];
+      for (let r = 1; r <= (phase.rounds || 1); r++) {
+        const label = cue ? `Set ${r} \u00b7 ${cue}` : `Set ${r}`;
+        out.push({ key: `${phase.blockIndex}|${name}|${label}`, label, num: r });
+      }
+      return out;
+    }
+    return [];
+  },
+
+  // Where one set's weight is filed. The key is `blockIndex|Name|Set N`,
+  // byte for byte what the end-of-block log screen wrote, because sync.js
+  // recovers set_label by splitting this key.
+  // Returns null where there is no question to ask — a bodyweight lift.
+  setLogSlot(phase, setIndex) {
+    if (!phase || phase.kind !== "sets") return null;
+    const sdef = phase.sets[setIndex];
+    if (!sdef) return null;
+    if (!exerciseTracksWeight(phase.exerciseName)) return null;
+    // The cue rides in the LABEL, not the name, exactly as the log screen had
+    // it: two cued slots of one lift need distinct keys without inventing a
+    // second exercise.
+    const label = phase.exerciseCue ? `Set ${sdef.num} \u00b7 ${phase.exerciseCue}` : `Set ${sdef.num}`;
+    return { key: `${phase.blockIndex}|${phase.exerciseName}|${label}`, label, num: sdef.num };
+  },
+
+  // What a box opens holding: this slot if it has been logged before (a
+  // resumed workout, or a set being redone), else the nearest earlier set of
+  // the SAME exercise, else what the member lifted last time.
+  slotPrefill(phase, slot) {
+    if (!slot) return "";
+    if (this.setWeights[slot.key] != null) return this.setWeights[slot.key];
+    const all = this.allSlotsForExercise(phase, slot.name, slot.cue);
+    let standing = "";
+    for (const s of all) {
+      if (s.num >= slot.num) break;
+      if (this.setWeights[s.key] != null) standing = this.setWeights[s.key];
+    }
+    if (standing !== "") return standing;
+    const last = lastWeightFor(slot.name);
+    return last == null ? "" : last;
+  },
+
+  // An exercise's own weight is read off its whole COLUMN, never off the
+  // keystroke — the same one way in the log screen used (tester T-92), so a
+  // refused number cannot leave a stale best standing in sessionWeights.
+  syncLoggedExerciseWeight(name, cue) {
+    const phase = this.currentPhase();
+    if (!phase) return;
+    let standing = null;
+    this.allSlotsForExercise(phase, name, cue).forEach((s) => {
+      if (this.setWeights[s.key] != null) standing = this.setWeights[s.key];
+    });
+    this.noteWeight(name, standing === null ? "" : standing);
+  },
+
+  // Every keystroke in any of the rest card's weight boxes.
+  recordRestWeight(input) {
+    const parsed = parseLoggedWeight(input.value);
+    markWeightInput(input, parsed);
+    const key = input.dataset.key;
+    if (!key) return;
+    if (parsed.state === "ok") this.setWeights[key] = parsed.value;
+    else delete this.setWeights[key];
+    this.syncLoggedExerciseWeight(input.dataset.exName, input.dataset.exCue || "");
+    // Redrawn behind the card, so a ticked set row is already showing the
+    // number by the time the card is dismissed. No-op on a superset, whose
+    // screen has no per-set rows.
+    this.renderSetRows();
+    this.persist();
+  },
+
+  // The weight field, back in the rest card. It was taken out on 2026-10-02
+  // because asking between sets asked the same member for the same number
+  // twice; it comes back because the box now arrives pre-filled, so the
+  // question is "still 135?" and not "what did you lift?".
+  renderRestLog(phase, ref, setNum) {
+    const wrap = document.getElementById("rest-overlay-log");
+    const headEl = document.getElementById("rest-overlay-log-head");
+    const listEl = document.getElementById("rest-overlay-log-list");
+    if (!wrap || !headEl || !listEl) return;
+    const slots = this.restLogSlotsFor(phase, ref);
+    // A block where nothing takes a weight asks for nothing: the card is the
+    // clock and the way out of it, not an empty form.
+    if (!slots.length) {
+      wrap.style.display = "none";
+      listEl.innerHTML = "";
+      return;
+    }
+    wrap.style.display = "";
+    headEl.textContent = `Set ${setNum} \u00b7 what you lifted`;
+    // The name is on every row even on a straight set, where it repeats the
+    // screen behind: the card covers that screen, and a bare number box with
+    // nothing naming it is the one thing a member cannot check.
+    listEl.innerHTML = slots.map((slot) => {
+      const presc = slot.reps ? repsLabel(slot.reps) : (slot.hold ? holdLabel(slot.hold) : "");
+      const value = this.slotPrefill(phase, slot);
+      return `
+        <div class="rest-log-row">
+          <div class="rest-log-main">
+            <p class="rest-log-name">${esc(exerciseDisplayName({ name: slot.name, cue: slot.cue }))}</p>
+            ${presc ? `<p class="rest-log-presc">${esc(presc)}</p>` : ""}
+          </div>
+          <div class="rest-log-field">
+            <input type="text" inputmode="decimal" enterkeyhint="done" maxlength="7"
+                   class="weight-log-input" data-key="${esc(slot.key)}"
+                   data-ex-name="${esc(slot.name)}" data-ex-cue="${esc(slot.cue || "")}"
+                   value="${esc(String(value))}" placeholder="lb"
+                   aria-label="Weight for ${esc(slot.name)}" />
+            <span class="rest-log-unit">lb</span>
+          </div>
+        </div>`;
+    }).join("");
+    const seeded = new Set();
+    listEl.querySelectorAll(".weight-log-input").forEach((input) => {
+      const parsed = parseLoggedWeight(input.value);
+      markWeightInput(input, parsed);
+      // A pre-filled box the member never touches MUST still count. That is
+      // the whole point of carrying the number forward: four sets at one
+      // weight should be three confirmations, and a confirmation is a box
+      // left alone. The end-of-block screen seeded its pre-fills for exactly
+      // this reason and the first version of this card did not, so a member
+      // who agreed with every number logged only the sets they retyped.
+      //
+      // Only when the app would accept it: a pre-fill can itself be a number
+      // it no longer would (an 8850 typed before T-60 was fixed), and
+      // flagging that must not also store it.
+      if (parsed.state !== "ok") return;
+      if (this.setWeights[input.dataset.key] != null) return;
+      this.setWeights[input.dataset.key] = parsed.value;
+      seeded.add(input.dataset.exName + "\u0000" + (input.dataset.exCue || ""));
+    });
+    if (seeded.size) {
+      seeded.forEach((k) => {
+        const [name, cue] = k.split("\u0000");
+        this.syncLoggedExerciseWeight(name, cue);
+      });
+      // So a ticked set row shows the seeded number rather than "logged" —
+      // the row was drawn before the card opened.
+      this.renderSetRows();
+      this.persist();
+    }
+  },
+
+  // The set that is live: the lowest one not yet ticked. -1 once they all are.
+  nextSetIndex() {
+    for (let i = 0; i < this.setsChecked.length; i++) if (!this.setsChecked[i]) return i;
+    return -1;
+  },
+
+  // One place draws the rows, because three things change them now: first
+  // render, ticking one, and stepping back off one. Re-rendering the list
+  // rather than patching a row keeps `is-next` and the logged weight honest
+  // without three copies of the same arithmetic.
+  renderSetRows() {
+    const phase = this.currentPhase();
+    if (!phase || phase.kind !== "sets") return;
+    const listEl = document.getElementById("player-sets-list");
+    if (!listEl) return;
+    const nextIdx = this.nextSetIndex();
+    listEl.innerHTML = phase.sets.map((s, i) => {
+      const done = !!this.setsChecked[i];
+      const isNext = !done && i === nextIdx;
+      const slot = this.setLogSlot(phase, i);
+      // A ticked row carries the number logged against it. The shipped row
+      // showed nothing, so a weight typed into the rest card vanished from
+      // the screen the moment the card was dismissed and the member had no
+      // way to see what the app had kept.
+      // A bodyweight set says nothing when it is ticked: there was no
+      // question, so "logged" would be answering one that was never asked.
+      const sub = done
+        ? (!slot ? "" : (this.setWeights[slot.key] != null ? `${this.setWeights[slot.key]} lb` : "logged"))
+        : (s.reps && s.hold ? holdSubText(s.hold) : "");
+      return `
+        <button class="set-row${done ? " done" : ""}${isNext ? " is-next" : ""}" type="button"
+                data-set-index="${i}" aria-pressed="${done ? "true" : "false"}"${done ? " disabled" : ""}>
+          <span class="set-row-num">${s.num}</span>
+          <span class="set-row-main">
+            <span class="set-row-reps">${s.reps ? repsLabel(s.reps) : holdLabel(s.hold)}</span>
+            ${sub ? `<span class="set-row-sub">${esc(sub)}</span>` : ""}
+          </span>
+          <span class="set-row-leader"></span>
+          <span class="set-row-done">${done ? "\u2713 Done" : "Done"}</span>
+        </button>`;
+    }).join("");
+    listEl.querySelectorAll(".set-row").forEach((row) => {
+      row.addEventListener("click", () => this.toggleSetChecked(Number(row.dataset.setIndex)));
+    });
+  },
+
   toggleSetChecked(setIndex) {
     // Not if this row has only just arrived under the thumb (tester T-66).
     // Inside the method rather than on the row's listener because ticking a
@@ -6883,20 +7301,26 @@ const Player = {
     if (this.tapCameFromTheLastScreen()) return;
     if (this.setsChecked[setIndex]) return;
     this.setsChecked[setIndex] = true;
-    markSetRowDone(setIndex);
+    // The ORDER ticked, not the set number: rows can be ticked in any order,
+    // and Back has to undo the last action rather than the highest number.
+    this.tickOrder.push(setIndex);
+    this.renderSetRows();
     const phase = this.currentPhase();
     const isLastSet = this.setsChecked.every(Boolean);
     this.persist();
     this.showSetPopup(setIndex, phase, isLastSet);
   },
 
-  showSetPopup(setIndex, phase, isLastSet) {
-    this.restSetIndex = setIndex;
-    this.restIsLastSet = isLastSet;
-
-    // No weight field here any more (2026-10-02): weight is logged once per
-    // block, so asking between sets asked the same member for the same number
-    // twice.
+  // ---- The rest card (2026-12-03) ----
+  // One card, opened by both kinds of block that rest between units of work:
+  // straight sets/ladders, where it floats over the set list, and supersets,
+  // where it floats over the set about to be done. A superset's rest used to
+  // be a phase of its own; it is not any more, so for a superset DISMISSING
+  // THE CARD IS WHAT ADVANCES.
+  openRestCard(opts) {
+    this.restLogRef = opts.logRef;
+    this.restIsLastSet = !!opts.isLast;
+    this.restThen = opts.then || null;
 
     const clockWrap = document.getElementById("rest-overlay-clock-wrap");
     const clockEl = document.getElementById("rest-overlay-clock");
@@ -6906,36 +7330,265 @@ const Player = {
     if (this.restIntervalId) clearInterval(this.restIntervalId);
     this.restIntervalId = null;
 
-    if (isLastSet) {
+    // Every card opens running. A card left paused would otherwise hand the
+    // next one a stopped clock and a button reading "Resume".
+    this.restPaused = false;
+    const pauseBtn = document.getElementById("rest-overlay-pause-btn");
+    // Only where a clock is actually counting: no clock on the last unit of
+    // work in a block, and nothing to pause on an untimed one.
+    const canPause = !!opts.pausable && !opts.isLast && !!opts.restDuration;
+    pauseBtn.style.display = canPause ? "" : "none";
+    pauseBtn.textContent = "Pause";
+    document.getElementById("rest-overlay-clock").classList.remove("is-paused");
+
+    this.renderRestLog(opts.phase, opts.logRef, opts.logSetNum);
+
+    // No clock on the last unit of work in a block: there is no rest behind
+    // it, so the card is the logging and the way out of it.
+    if (opts.isLast || !opts.restDuration) {
       clockWrap.style.display = "none";
-      upNextEl.textContent = "Nice work — that's the last set of this exercise.";
-      skipBtn.textContent = "Continue →";
+      upNextEl.textContent = opts.lastLine;
+      skipBtn.textContent = "Continue \u2192";
     } else {
       clockWrap.style.display = "";
-      upNextEl.textContent = `Up next: ${phase.exerciseName}`;
-      skipBtn.textContent = "Skip Rest →";
-      this.restRemaining = phase.restDuration;
-      this.restDeadlineAt = Date.now() + phase.restDuration * 1000;
+      upNextEl.textContent = opts.upNextText;
+      // A circuit's card names the station you are walking to, because that
+      // is the thing the button actually does. Everywhere else "Skip Rest"
+      // is still the honest label: the screen behind is where you already are.
+      skipBtn.textContent = opts.btnLabel || "Skip Rest \u2192";
+      this.restRemaining = opts.restDuration;
       clockEl.textContent = formatClock(this.restRemaining);
-      // Deadline-derived for the same reason as the phase clock above —
-      // rest that quietly stops counting while the member reads a text is
-      // rest they never actually took.
-      this.restIntervalId = setInterval(() => {
-        const left = Math.round((this.restDeadlineAt - Date.now()) / 1000);
-        if (left <= 0) {
-          this.dismissRestOverlay();
-          return;
-        }
-        if (left === this.restRemaining) return;
-        this.restRemaining = left;
-        clockEl.textContent = formatClock(this.restRemaining);
-      }, 250);
+      this.startRestTick();
     }
 
     showOverlay("rest-timer-overlay");
     // A popup has just appeared under wherever the thumb was (tester T-66).
     this.noteScreenChanged();
   },
+
+  showSetPopup(setIndex, phase, isLastSet) {
+    this.openRestCard({
+      phase,
+      logRef: setIndex,
+      logSetNum: phase.sets[setIndex].num,
+      isLast: isLastSet,
+      restDuration: phase.restDuration,
+      upNextText: `Up next: ${phase.exerciseName}`,
+      lastLine: "Nice work \u2014 that's the last set of this exercise.",
+      // The set list stays put behind the card, so only the last set has
+      // anywhere to advance TO.
+      then: isLastSet ? "advance" : null,
+    });
+  },
+
+  showSupersetRest(phase) {
+    const isLast = !phase.restAfter;
+    this.openRestCard({
+      phase,
+      logRef: phase.round,
+      logSetNum: phase.round,
+      isLast,
+      restDuration: phase.restAfter,
+      upNextText: `Up next: Set ${phase.round + 1} of ${phase.rounds}`,
+      lastLine: "Nice work \u2014 that's the last set of this superset.",
+      // Always: the rest is no longer a phase, so the card standing open IS
+      // the member's position in the block.
+      then: "advance",
+    });
+  },
+
+  // The station pips: where you are in the round, for a screen whose job is
+  // one clock. Hidden on every other kind — a dot row means nothing where
+  // there are no stations to count.
+  renderStationPips() {
+    const el = document.getElementById("player-station-pips");
+    if (!el) return;
+    const phase = this.currentPhase();
+    if (!phase || phase.kind !== "work" || !phase.stationCount) {
+      el.style.display = "none";
+      el.innerHTML = "";
+      return;
+    }
+    let dots = "";
+    for (let i = 0; i < phase.stationCount; i++) {
+      const state = i < phase.stationIndex ? " is-past" : i === phase.stationIndex ? " is-now" : "";
+      dots += `<span class="station-pip${state}"></span>`;
+    }
+    el.innerHTML = `${dots}<span class="station-pip-label">Round ${phase.round} of ${phase.rounds}</span>`;
+    el.style.display = "flex";
+  },
+
+  // What a superset row says about weight. The number is SHOWN and never
+  // asked for here — set 1 quotes history, later sets quote what was logged
+  // during the previous rest, which is the whole payoff of moving logging
+  // into the rest card.
+  supersetRefLine(phase, e) {
+    if (e.hold || e.drop || !exerciseTracksWeight(e.name)) return "Bodyweight";
+    if (phase.round > 1) {
+      const label = e.cue ? `Set ${phase.round - 1} \u00b7 ${e.cue}` : `Set ${phase.round - 1}`;
+      const prev = this.setWeights[`${phase.blockIndex}|${e.name}|${label}`];
+      if (prev != null) return `Last set ${prev} lb`;
+    }
+    const last = lastWeightFor(e.name);
+    return last == null ? "No history yet" : `Last time ${last} lb`;
+  },
+
+  // The superset list, as an accordion (2026-12-03, the player redesign).
+  //
+  // ORDER IS THE INSTRUCTION — bench, then pulldown, then face pull — so the
+  // list always renders in programmed order and the open move expands where
+  // it sits. An earlier mockup promoted the tapped move to the top, which
+  // redrew a three-move block as though the order had changed.
+  //
+  // Opening a row also swaps the big demo above, which is what retires the
+  // horizontal strip: the strip made a member scroll sideways to see a move
+  // they were about to do.
+  renderSupersetRows() {
+    const phase = this.currentPhase();
+    if (!phase || phase.kind !== "superset") return;
+    const listEl = document.getElementById("player-superset-list");
+    if (!listEl) return;
+    const oneMovement = new Set(phase.exercises.map((e) => e.name)).size === 1;
+    const openIdx = Math.max(0, Math.min(this.supersetOpen || 0, phase.exercises.length - 1));
+    const openEx = phase.exercises[openIdx];
+
+    listEl.innerHTML = phase.exercises.map((e, i) => {
+      const open = i === openIdx;
+      const lib = EXERCISE_LIBRARY.find((x) => x.name === e.name);
+      const url = lib && lib.videoUrl;
+      const presc = e.reps ? repsLabel(e.reps) : (e.hold ? holdLabel(e.hold) : "");
+      const short = e.hold ? `${e.hold}s` : (e.reps ? String(e.reps) : "");
+      const ref = this.supersetRefLine(phase, e);
+      // A <span>, not a nested <button>, for the same reason the set row's
+      // Done is: a button inside a button is not valid markup.
+      return `
+        <button class="superset-move${open ? " is-open" : ""}" type="button"
+                data-move-index="${i}" aria-expanded="${open ? "true" : "false"}">
+          <span class="superset-move-ord">${i + 1}</span>
+          <span class="superset-thumb">${url
+            ? `<video muted playsinline preload="none" src="${esc(url)}"></video>`
+            : `<span class="superset-thumb-none">No demo</span>`}</span>
+          <span class="superset-move-main">
+            <span class="superset-move-name">${esc(rowLabelFor(e, oneMovement))}${
+              e.drop ? ` <span class="row-seg-tag">drop</span>` : ""}</span>
+            ${open
+              ? `<span class="superset-move-presc${e.hold ? " is-hold" : ""}">${esc(presc)}</span>
+                 <span class="superset-move-ref">${esc(ref)}</span>`
+              : `<span class="superset-move-sub">${esc(ref)}</span>`}
+          </span>
+          ${open ? "" : `<span class="superset-move-reps">${esc(short)}</span>`}
+        </button>`;
+    }).join("");
+
+    listEl.querySelectorAll(".superset-move").forEach((row) => {
+      row.addEventListener("click", () => {
+        if (this.tapCameFromTheLastScreen()) return;
+        this.supersetOpen = Number(row.dataset.moveIndex);
+        this.renderSupersetRows();
+      });
+    });
+
+    // The demo follows whichever move is open.
+    document.getElementById("player-video").style.display = "flex";
+    setPlayerVideo(openEx.name);
+    // And so does the swap control. It was off on this screen because "this
+    // exercise" was ambiguous in a list — with one move open it no longer is,
+    // which is what lets the per-row swap buttons go.
+    this.updateSwapButton(openEx.name);
+  },
+
+  // "Mark Set Complete" on a superset. It used to advance straight into a
+  // rest PHASE; now it opens the rest card over the set just finished, which
+  // is also where that set's weights are asked for.
+  completeSupersetSet() {
+    const phase = this.currentPhase();
+    if (!phase || phase.kind !== "superset") { this.advance(); return; }
+    this.showSupersetRest(phase);
+  },
+
+  // The one way out of the card, whether the clock ran out or they tapped.
+  // The one place the rest clock is started, so opening a card and resuming a
+  // paused one can never derive the deadline differently. (The EMOM minute
+  // already taught this lesson the hard way: three places computing the same
+  // number is three chances for them to disagree.)
+  startRestTick() {
+    if (this.restIntervalId) clearInterval(this.restIntervalId);
+    const clockEl = document.getElementById("rest-overlay-clock");
+    this.restDeadlineAt = Date.now() + this.restRemaining * 1000;
+    // Deadline-derived for the same reason as the phase clock — rest that
+    // quietly stops counting while the member reads a text is rest they
+    // never actually took.
+    this.restIntervalId = setInterval(() => {
+      const left = Math.round((this.restDeadlineAt - Date.now()) / 1000);
+      if (left <= 0) { this.finishRest(); return; }
+      if (left === this.restRemaining) return;
+      this.restRemaining = left;
+      clockEl.textContent = formatClock(this.restRemaining);
+    }, 250);
+  },
+
+  // Stops the REST clock only. During a station rest the next station is
+  // already rendered but its own clock is not running yet — finishRest()
+  // starts it — so there is no phase timer here to touch, and this
+  // deliberately does not go through togglePause().
+  toggleRestPause() {
+    const btn = document.getElementById("rest-overlay-pause-btn");
+    const clockEl = document.getElementById("rest-overlay-clock");
+    if (this.restPaused) {
+      this.restPaused = false;
+      btn.textContent = "Pause";
+      clockEl.classList.remove("is-paused");
+      this.startRestTick();
+    } else {
+      this.restPaused = true;
+      btn.textContent = "Resume";
+      // The digits stop being the loud thing on the card the moment they stop
+      // moving — a 56px accent number that is not counting reads as broken.
+      clockEl.classList.add("is-paused");
+      if (this.restIntervalId) clearInterval(this.restIntervalId);
+      this.restIntervalId = null;
+      // Nulled so a stray tick cannot finish the rest off a stale deadline.
+      this.restDeadlineAt = null;
+    }
+  },
+
+  finishRest() {
+    const then = this.restThen;
+    // Said on the way out rather than in the way of it: a member mid-workout
+    // must always be able to move on, so this never blocks (tester T-94).
+    this.warnRefusedWeights();
+    this.dismissRestOverlay();
+    if (then === "advance") this.advance();
+    // The circuit's next station is already rendered and holding its clock —
+    // leaving the card is what sets it running.
+    else if (then === "start") this.beginPhaseTimer();
+  },
+
+  // A timed circuit's rest. Opened by advance() AFTER the next station has
+  // rendered, so the member rests looking at what is coming rather than at
+  // what they just finished.
+  showStationRest(leaving) {
+    this.openRestCard({
+      phase: leaving,                 // kind "work" logs nothing, so no rows
+      logRef: null,
+      logSetNum: null,
+      isLast: false,
+      restDuration: leaving.restAfter,
+      // NOT the station's name: the button below already carries it, and
+      // the real names run to 51 characters, so the card said the same long
+      // thing twice and grew a three-line button to do it. The line above
+      // the clock earns its place by saying where in the block they are,
+      // which nothing else on the card does.
+      upNextText: (this.currentPhase() && this.currentPhase().progressLabel) || "",
+      btnLabel: `Start ${leaving.nextStationName} \u2192`,
+      lastLine: "",
+      then: "start",
+      // The only card with a Pause: this is the one rest whose clock is
+      // running inside a timed block.
+      pausable: true,
+    });
+  },
+
 
 
   // Hides the popup. Doesn't advance the phase itself — the last-set
@@ -6946,8 +7599,10 @@ const Player = {
     this.restIntervalId = null;
     this.restDeadlineAt = null;
     document.getElementById("rest-timer-overlay").classList.remove("visible");
-    this.restSetIndex = null;
+    this.restLogRef = null;
     this.restIsLastSet = false;
+    this.restThen = null;
+    this.restPaused = false;
     // And the set rows are tappable again where Skip Rest just was, which is
     // the same trap the other way round (tester T-66).
     this.noteScreenChanged();
@@ -7077,6 +7732,8 @@ const Player = {
     this.stop();
     this.closeSkipConfirm();
     closeBlockNotes();
+    // Or the panel is still sitting there over the home tab on the way out.
+    this.hideBlockTransition();
     showTab("tab-home");
     renderResumeBanner();
     if (worthKeeping) showToast("Saved — pick up where you left off.");
@@ -7107,13 +7764,26 @@ const Player = {
   // +1 / −1 both come through here so the stored count and the number on
   // screen can never disagree, and so neither can touch a phase that isn't
   // counting rounds.
+  // The count and the "−1" button are two views of one number, so one place
+  // sets both. The two callers that used to set the number on its own
+  // (bumpRounds and renderPhase) would each have had to remember the button,
+  // which is how they drift apart.
+  syncRoundControls(count) {
+    document.getElementById("round-count").textContent = count;
+    // There is no round to take back at zero. It used to sit there fully
+    // tappable and do nothing — bumpRounds() clamps at 0 — so a member who
+    // pressed it got no answer either way: no round removed, and no sign that
+    // none could be.
+    document.getElementById("round-minus-btn").disabled = count === 0;
+  },
+
   bumpRounds(delta) {
     const phase = this.currentPhase();
     if (!phase || phase.kind !== "amrap") return;
     const was = this.roundsForBlock(phase.blockIndex);
     const next = Math.max(0, was + delta);
     this.amrapRoundsByBlock[phase.blockIndex] = next;
-    document.getElementById("round-count").textContent = next;
+    this.syncRoundControls(next);
     // A round taken back takes its weights with it (tester T-93). Only
     // downwards: going UP carries the last number into the new round as a
     // pre-fill, the same way the end-of-block screen carries one down a
@@ -7194,14 +7864,46 @@ const Player = {
     return target >= 0 ? target : null;
   },
 
+  // The set a back press would un-tick: the one ticked most recently, which
+  // is NOT the highest-numbered one, because rows can be ticked in any order.
+  setsBackTarget() {
+    const phase = this.currentPhase();
+    if (!phase || phase.kind !== "sets") return null;
+    if (!this.tickOrder || !this.tickOrder.length) return null;
+    return this.tickOrder[this.tickOrder.length - 1];
+  },
+
   canGoBack() {
     if (this.emomBackTarget() !== null) return true;
+    // Straight sets and ladders hold several units of work in ONE phase, so
+    // the 2026-08-18 rule — back one unit, rewind it, leave the clock
+    // stopped — lands INSIDE the phase, exactly as it does on an EMOM's
+    // minutes. Stepping out of the block instead would throw away every set
+    // already ticked, which is the accident Back exists to undo.
+    if (this.setsBackTarget() !== null) return true;
     return this.index > 0;
   },
 
   back() {
     if (!this.canGoBack()) return;
     this.stop();
+
+    const setsTarget = this.setsBackTarget();
+    if (setsTarget !== null) {
+      this.tickOrder.pop();
+      this.setsChecked[setsTarget] = false;
+      // Rewind, not resume: the set is handed back whole, so the number
+      // logged against it goes with it. Leaving it would show a weight on a
+      // set the member is about to do again.
+      const back_phase = this.currentPhase();
+      const slot = this.setLogSlot(back_phase, setsTarget);
+      if (slot) delete this.setWeights[slot.key];
+      this.syncLoggedExerciseWeight(back_phase.exerciseName, back_phase.exerciseCue || "");
+      this.renderSetRows();
+      this.renderBackBtn();
+      this.persist();
+      return;
+    }
 
     const emomTarget = this.emomBackTarget();
     if (emomTarget !== null) {
@@ -7364,93 +8066,22 @@ const Player = {
     return parsed;
   },
 
-  // Every change to a weight box on the end-of-block screen goes through here
-  // (tester T-92).
+  // (recordSetWeight / carryWeightDown / syncExerciseWeight lived here until
+  // 2026-12-03. They drove the end-of-block weights screen, which is gone —
+  // a column of boxes needed a carry-DOWN, and the rest card asks for one
+  // number at a time so the carry is a pre-fill instead. Two lessons from
+  // them that the new path keeps, both bought from testers:
   //
-  // A keystroke in one of those boxes changes three things, not one: the box
-  // itself, the later untouched sets of the same exercise that mirror it, and
-  // the exercise's own weight, which is what personal bests and "last time"
-  // are read from. Those used to be done in two branches -- one for a number
-  // the app accepts, one for a number it refuses -- and the refusing branch
-  // cleaned up only the box in front of the member. So typing 2500 one key at
-  // a time left the 250 of the keystroke before standing on three sets nobody
-  // had touched, and standing in sessionWeights as a 250 lb personal best,
-  // while the screen said "Over 2000 -- not saved" and the member believed it.
+  // T-92: ONE way in for an accepted number and a refused one. The old code
+  // had a branch each, and the refusing branch cleaned up only the box in
+  // front of the member — so typing 2500 a key at a time left the 250 from
+  // the keystroke before standing on sets nobody had touched, and standing
+  // in sessionWeights as a personal best, while the screen said "not saved"
+  // and the member believed it. recordRestWeight() is the single door now.
   //
-  // One way in for all three, so a refusal cannot clean up less than an
-  // acceptance did.
-  recordSetWeight(input, inputs, parsed) {
-    if (parsed.state === "ok") this.setWeights[input.dataset.key] = parsed.value;
-    else delete this.setWeights[input.dataset.key];
-    this.carryWeightDown(input, inputs);
-    this.syncExerciseWeight(input.dataset.exName, inputs);
-  },
-
-  // The later sets of this exercise MIRROR the nearest weight standing above
-  // them until the member touches one. Carrying a good number down is what
-  // spares a member with no history typing the same number four times -- the
-  // pre-fill only helped people who had lifted before, which is the wrong
-  // half.
-  //
-  // "The nearest weight standing ABOVE them", rather than "whatever the box
-  // being typed in says", is tester T-94, and it is the cost of how T-92 was
-  // fixed. Carrying emptiness down the same path a number goes down is right
-  // when there is nothing above at all: type 2500 into set 1 and sets 2, 3
-  // and 4 must not keep the 250 of the keystroke before. But a member who
-  // typed 50 into set 1, watched four boxes fill with 50, then tapped set 2
-  // and pressed backspace once lost sets 3 and 4 as well, with nothing said
-  // -- and those two were mirroring set 1, which still said 50. On a phone
-  // with the keyboard up they are behind it. The workout logged one set where
-  // the member had been looking at four.
-  //
-  // So the walk reads the column instead of the keystroke. `standing` is the
-  // lowest weight the app would store at or above the row it is looking at,
-  // and an untouched row below the edited box shows exactly that. A box can
-  // therefore never empty a row that has a good number above it, and with
-  // nothing above it the row still empties, which is T-92.
-  //
-  // Rows ABOVE the edited box are read, never written: set 1 holding a
-  // pre-filled 60 must survive the member typing into set 2.
-  carryWeightDown(input, inputs) {
-    let standing = "";
-    let below = false;
-    inputs.forEach((other) => {
-      if (other.dataset.exName !== input.dataset.exName) return;
-      if (below && other.dataset.touched !== "1") {
-        // Through the one door, so the row is marked by what now stands in it
-        // — a flagged pre-fill of its own included.
-        setWeightBoxValue(other, standing);
-        if (standing === "") delete this.setWeights[other.dataset.key];
-        else this.setWeights[other.dataset.key] = standing;
-      }
-      // What a row passes to the rows under it is what it SHOWS, and only if
-      // the app would store it (tester T-18). A refused box passes the number
-      // above it through rather than blanking what is underneath.
-      const parsed = parseLoggedWeight(other.value);
-      if (parsed.state === "ok") standing = parsed.value;
-      if (other === input) below = true;
-    });
-  },
-
-  // What the boxes actually say about this exercise, rather than what the last
-  // keystroke happened to say. Read off the column each time, so the number
-  // this exercise carries is always one that is standing on the screen.
-  //
-  // The old version only cleared it when EVERY set had gone empty, which is
-  // why a refused keystroke's predecessor could stay behind as a personal best
-  // while a good number on another set held the door open (tester T-92).
-  //
-  // The bottom-most set that still holds one, which is the number the
-  // carry-down leaves standing and the one the member finished on.
-  syncExerciseWeight(exName, inputs) {
-    let standing = null;
-    inputs.forEach((other) => {
-      if (other.dataset.exName !== exName) return;
-      const val = this.setWeights[other.dataset.key];
-      if (val != null) standing = val;
-    });
-    this.noteWeight(exName, standing === null ? "" : standing);
-  },
+  // T-94: read the COLUMN, not the keystroke. An exercise's session weight is
+  // whatever still stands in its slots after the edit, which is what
+  // syncLoggedExerciseWeight() walks — never the value just typed.)
 
   // EMOM rotates exercises minute by minute, so it gets one field that follows
   // the active exercise rather than a list of them. Only rebuilt when the
@@ -7494,6 +8125,84 @@ const Player = {
     // the full-width "+ Add Round" button sits directly under (and visually
     // collides with) the sticky Start button on the ready screen.
     document.getElementById("player-round-counter").style.display = "none";
+  },
+
+  // ---- GET READY, 3·2·1 (2026-12-04, from the player mockup) ----
+  // Everything that reaches a running clock from a Start tap comes through
+  // here first. Until now the tap went straight to beginPhaseTimer(), so the
+  // first seconds of every timed block were spent putting the phone on the
+  // floor and standing up — against a clock that was already counting them.
+  //
+  // The card floats over the work screen, which renderPhase() has ALREADY
+  // drawn by this point, exactly as the rest card does. Nothing is re-laid
+  // out and `remaining` is not touched: the work clock still starts from
+  // phase.duration when beginPhaseTimer() finally runs, so the lead-in costs
+  // the member no work time. It does add ~3s of wall clock to the recorded
+  // session length, the same way a pause does today.
+  startGetReady() {
+    const phase = this.currentPhase();
+    // Never in front of a REST. awaitStart() can put a Start button on a rest
+    // phase after all — restIncoming, or a deliberate step back — and the
+    // 2026-10-19 note on that condition already spells out why a button in
+    // front of a break was wrong the first time. Three seconds to get into
+    // position to rest is the same mistake with a countdown on it. The
+    // lead-in is for work.
+    if (!phase || phase.kind === "rest") { this.beginPhaseTimer(); return; }
+    // beginPhaseTimer() already does this "belt-and-braces", in its own words,
+    // so that no path can leave the block-notes modal stranded over a running
+    // timer. The countdown now sits in FRONT of that guard: without this line
+    // an explainer left open would spend three seconds underneath the Get
+    // Ready card — two stacked modals — before beginPhaseTimer() got to close
+    // it. Said in both places on purpose; the one below still guards the
+    // routes that never come through here.
+    closeBlockNotes();
+    // Both lines come from what the screen underneath already says. The four
+    // phase kinds that can show a Start button each word their own heading and
+    // sub-pill correctly (an exercise name, a block label, "Cardio — Your
+    // Choice", "Minute 1 of 10"); deriving them a second time here would be a
+    // second place to get it wrong, which is the EMOM-minute lesson again.
+    document.getElementById("get-ready-next").textContent = playerHeadingText;
+    document.getElementById("get-ready-sub").textContent =
+      document.getElementById("player-sub-pill").textContent;
+    document.getElementById("get-ready-num").textContent = GET_READY_SECONDS;
+    document.getElementById("get-ready-overlay").classList.add("visible");
+    // "Start now" arrives under a thumb that was just on the Start button, so
+    // it gets the same dead window every other newly-placed control gets
+    // (tester T-66).
+    this.noteScreenChanged();
+    cueGetReadyTick();
+    // Deadline-derived, like the phase clock and the rest clock. A counter
+    // that decrements on a tick stops counting when the phone sleeps, so a
+    // member who glanced away mid-countdown would come back to a frozen "2"
+    // and a block that never began.
+    this.readyDeadlineAt = Date.now() + GET_READY_SECONDS * 1000;
+    this.readyIntervalId = setInterval(() => {
+      const left = Math.ceil((this.readyDeadlineAt - Date.now()) / 1000);
+      if (left <= 0) {
+        cueGetReadyGo();
+        // No teardown here: beginPhaseTimer() → runTimer() → stop() takes the
+        // card down and kills this interval on its way past.
+        this.beginPhaseTimer();
+        return;
+      }
+      const el = document.getElementById("get-ready-num");
+      if (el.textContent === String(left)) return;
+      el.textContent = left;
+      cueGetReadyTick();
+    }, 100);
+  },
+
+  // Called from stop(), and from nowhere else. runTimer() opens with stop(),
+  // so the card comes down at the instant the clock starts and at no other
+  // time — whether the countdown ran out, the member pressed "Start now", or
+  // they left the workout mid-count. One door, so there is no route that can
+  // leave a dead interval behind a dismissed card.
+  dismissGetReady() {
+    if (this.readyIntervalId) clearInterval(this.readyIntervalId);
+    this.readyIntervalId = null;
+    // Nulled so a stray tick cannot start a block off a stale deadline.
+    this.readyDeadlineAt = null;
+    document.getElementById("get-ready-overlay").classList.remove("visible");
   },
 
   beginPhaseTimer() {
@@ -7627,8 +8336,123 @@ const Player = {
     renderCardioLog();
   },
 
+  // ---------------- BLOCK TRANSITION (2026-12-04) ----------------
+  // A short screen before every block: what it is, how it works, what to
+  // bring, and the moves in order. It covers the player rather than joining
+  // the phase queue - the same choice the rest card and the Get Ready card
+  // made, and for the same reason. A "transition" phase would have had to be
+  // taught to every piece of code that counts phases: isNewBlockStart(), the
+  // progress bar, Back, Skip, the skipped-phases tally behind the finish
+  // screen (tester T-73), and resume. None of that needs to know this screen
+  // exists, because the block's REAL first phase is already rendered behind
+  // it - which is also what lets the CTA simply stand in for Start.
+  showBlockTransition() {
+    const phase = this.currentPhase();
+    const block = this.circuit.blocks[phase.blockIndex];
+    if (!block) return;
+
+    // Type and label STACKED, not joined with a "·", which is how
+    // renderBlockSummaryCard already prints the same pair on the workout page.
+    // Joined, blockHeading()'s redundant labels read as a stammer — "Circuit ·
+    // Interval Circuit", "Rep Ladder · Ladder", "Cardio — Your Choice ·
+    // Cardio Choice". blockHeading() is supposed to drop a label that says
+    // nothing new, and it does catch the exact matches, but not the ones that
+    // merely reword the type. Fixing THAT belongs in blockHeading(), which
+    // also feeds the workout page and the overview — see NOTES.md.
+    const { type, label } = blockHeading(block);
+    document.getElementById("transition-name").textContent = type;
+    const labelEl = document.getElementById("transition-label");
+    labelEl.textContent = label || "";
+    labelEl.hidden = !label;
+    // blockSummaryLine() has no cardio-choice case and returns "" for one, so
+    // the most useful line on the screen was blank on the only block that
+    // starts with a decision. progressLabel says the same kind of thing —
+    // "10 minutes, your pick" — and is already built for that phase.
+    document.getElementById("transition-how").textContent =
+      blockSummaryLine(block) || phase.progressLabel || "";
+    const note = document.getElementById("transition-note");
+    note.textContent = phase.blockNotes || "";
+    note.hidden = !phase.blockNotes;
+    document.getElementById("transition-pill").textContent =
+      `Block ${phase.blockIndex + 1} of ${phase.totalBlocks}`;
+
+    const isCardio = block.type === "cardio-choice";
+    // Cardio holds no exercises, so the library knows no equipment for it and
+    // there is no list to draw. What it has instead is the choice. The heads
+    // are HIDDEN rather than emptied, so "Bring with you" can never sit over
+    // nothing.
+    ["transition-equip-head", "transition-equip", "transition-moves-head", "transition-moves"]
+      .forEach((id) => { document.getElementById(id).hidden = isCardio; });
+    ["transition-pick-head", "transition-cardio-picker"]
+      .forEach((id) => { document.getElementById(id).hidden = !isCardio; });
+
+    if (isCardio) {
+      this.renderCardioPicker();
+    } else {
+      const moves = blockMoves(block);
+      const eq = blockEquipment(block);
+      document.getElementById("transition-equip").innerHTML = eq.length
+        ? eq.map((t) => `<span class="detail-tag">${esc(t)}</span>`).join("")
+        : `<span class="transition-noequip">Nothing — bodyweight only</span>`;
+      const head =
+        block.type === "emom" ? "The rotation"
+        : (block.type === "interval" || block.type === "amrap") ? "The stations"
+        : moves.length > 1 ? "The moves" : "The movement";
+      // The subject the rows had to give up, said once above them instead.
+      const shared = sharedMoveName(moves);
+      document.getElementById("transition-moves-head").textContent =
+        shared ? `${head} · ${shared}` : head;
+      document.getElementById("transition-moves").innerHTML = renderTransitionMoves(block, moves);
+    }
+
+    document.getElementById("transition-start-btn").textContent = startBlockLabel(block);
+    document.getElementById("player-transition").classList.add("visible");
+    // Scrolled to the top every time, and AFTER it is shown. A hidden panel is
+    // display:none, so writing scrollTop while it is hidden is silently
+    // ignored and the browser hands back the old offset on the way in - the
+    // exact trap the move picker fell into for months (tester T-89).
+    document.getElementById("transition-body").scrollTop = 0;
+    this.noteScreenChanged();
+  },
+
+  // The mockup's footer carries an "Up next" line here. Built, rendered, and
+  // taken back out (2026-12-04): on this screen it only ever restated the
+  // list above it — "Up next · Round 1 of 3 · Station 1 of 3 · DB Thruster",
+  // directly under a numbered list whose first row is DB Thruster. The
+  // mockup has one in every footer because its other screens have nothing
+  // else saying what is coming; this screen is nothing BUT that.
+
+  hideBlockTransition() {
+    document.getElementById("player-transition").classList.remove("visible");
+    this.noteScreenChanged();
+  },
+
+  // The CTA. It is Start, standing somewhere else: on a screen that was
+  // waiting for #player-start-btn it does exactly what tapping that did, and
+  // on a superset or a set list - which have no clock and so never wait for
+  // anything - it just gets out of the way.
+  beginBlockFromTransition() {
+    const awaitingStart = document.getElementById("player-start-btn").style.display === "block";
+    this.hideBlockTransition();
+    if (awaitingStart) {
+      // The same gesture-unlock the Start button does, for the same reason:
+      // the countdown's first tick is the earliest cue in the session.
+      ensureAudio();
+      this.startGetReady();
+    }
+  },
+
   renderCardioPicker() {
-    const host = document.getElementById("player-cardio-picker");
+    // Two hosts, one value. The transition screen is where the choice is made
+    // and the work screen is where it is corrected, so both read and write
+    // this.cardioChoice - a second place to see the same truth, not a second
+    // truth. Both are redrawn on every pick so they cannot drift.
+    [document.getElementById("player-cardio-picker"),
+     document.getElementById("transition-cardio-picker")]
+      .forEach((host) => { if (host) this.renderCardioPickerInto(host); });
+  },
+
+  renderCardioPickerInto(host) {
     const chosen = this.cardioChoice;
     host.innerHTML = CARDIO_ACTIVITY_TYPES.map((t) => `
       <button class="cardio-pick-btn${chosen === t.id ? " active" : ""}" data-cardio-pick="${t.id}">${t.id}</button>
@@ -7645,6 +8469,15 @@ const Player = {
   renderPhase() {
     const phase = this.currentPhase();
     this.paused = false;
+    // A STYLING HOOK AND NOTHING ELSE (2026-12-04). The stylesheet had no way
+    // to address one kind of player screen except by guessing from which
+    // elements happen to be visible, which is how the cardio screen ended up
+    // with 392px of empty page under its button: the two elements that carry
+    // margin-top:auto (.player-controls and .player-next-set) are both hidden
+    // on that screen, so nothing absorbed the slack. No behaviour reads this
+    // attribute - if you are tempted to branch on it in JS, branch on
+    // phase.kind instead, which is where the truth already lives.
+    document.getElementById("screen-player").dataset.phaseKind = phase.kind;
     // Off by default, on only where a single named exercise is the subject of
     // the screen. Screens built from a LIST - supersets, AMRAP - get a swap
     // control on each row instead, because "this exercise" is ambiguous there.
@@ -7680,7 +8513,6 @@ const Player = {
     document.getElementById("player-total-clock").style.display = "none";
     document.getElementById("player-sets-list").style.display = "none";
     document.getElementById("player-superset-list").style.display = "none";
-    document.getElementById("player-weight-log").style.display = "none";
     document.getElementById("player-round-line").style.display = "none";
     const stripEl = document.getElementById("player-demo-strip");
     if (stripEl) {
@@ -7690,6 +8522,8 @@ const Player = {
       stripEl.style.display = "none";
       stripEl.innerHTML = "";
     }
+    const pipsEl = document.getElementById("player-station-pips");
+    if (pipsEl) { pipsEl.style.display = "none"; pipsEl.innerHTML = ""; }
     document.getElementById("player-emom-weight").style.display = "none";
     document.getElementById("player-cardio-picker").style.display = "none";
     setPlayerExerciseReps(null);
@@ -7713,20 +8547,32 @@ const Player = {
     // of the first one and of a genuinely different format later in the same
     // session. Per workout rather than ever: the knowledge decays, and a new
     // session is the right place to re-teach it.
-    if (this.isNewBlockStart() && phase.blockNotes && !this.steppingBack && !this.notesShownFor.has(phase.noteKey)) {
-      // Keyed on the note shown rather than the block type: a legacy rep-based
-      // interval borrows the superset explainer, and keying on type would show
-      // the same paragraph twice.
-      this.notesShownFor.add(phase.noteKey);
-      openBlockNotes(phase.blockLabel, phase.blockNotes);
-    }
+    // ...and all of that is now history (2026-12-04, Chris: "move the editable
+    // paragraph inline, drop the modal"). The explainer is the same
+    // phase.blockNotes text, still reworded from Admin -> Settings -> Workout
+    // Settings, but it is printed on the block transition screen below rather
+    // than thrown in front of the member as a popup to dismiss.
+    //
+    // The once-per-session rule went with it, and deliberately. Its whole
+    // reason was that the popup INTERRUPTED: "identical popups teach members
+    // to dismiss popups unread". A paragraph sitting on a screen interrupts
+    // nobody and costs a glance to skip, so the third straight-sets block can
+    // carry it too. notesShownFor is now unused and openBlockNotes() has no
+    // caller left. Both left in place rather than ripped out inside a change
+    // this size - see NOTES.md.
 
     if (phase.kind === "work" || phase.kind === "rest") {
       setPlayerExerciseHeading(phase.kind === "work"
         ? exerciseDisplayName({ name: phase.exerciseName, cue: phase.exerciseCue })
         : "Rest");
+      // "Station 2 of 3" alone: the ROUND moved down to the pips, which say
+      // it once, beside the dots that show it (2026-12-03). The pill was
+      // carrying "Round 1 of 2 · Station 2 of 3", which put the two counts
+      // that change at different rates in one line of small type.
       document.getElementById("player-sub-pill").textContent =
-        phase.kind === "work" ? phase.progressLabel : `Up next: ${phase.upNext}`;
+        phase.kind === "work"
+          ? (phase.stationCount ? `Station ${phase.stationIndex + 1} of ${phase.stationCount}` : phase.progressLabel)
+          : `Up next: ${phase.upNext}`;
       document.getElementById("player-center").style.display = "flex";
       document.getElementById("player-clock-label").textContent = phase.kind === "work" ? "Work" : "Rest";
       document.getElementById("player-video").style.display = phase.kind === "work" ? "flex" : "none";
@@ -7741,6 +8587,7 @@ const Player = {
         const upcoming = this.upcomingExercises();
         if (upcoming.length) renderDemoStrip(upcoming);
       }
+      this.renderStationPips();
       this.remaining = phase.duration;
       this.updateClock();
       // A REST never waits for Start (2026-10-19). isNewBlockStart() is true
@@ -7748,7 +8595,8 @@ const Player = {
       // front of a break — asking someone to press a button to begin resting,
       // while the rest they are already taking goes uncounted. Stepping back
       // still pauses, because that is a deliberate rewind.
-      const waitForStart = (this.isNewBlockStart() && phase.kind !== "rest") || this.steppingBack;
+      const waitForStart = (this.isNewBlockStart() && phase.kind !== "rest")
+        || this.steppingBack || this.restIncoming;
       if (waitForStart) this.awaitStart(); else this.beginPhaseTimer();
     }
 
@@ -7788,8 +8636,6 @@ const Player = {
         roundLine.textContent = phase.progressLabel;
         roundLine.style.display = "block";
       }
-      renderDemoStrip(phase.exercises);
-      document.getElementById("player-video").style.display = "none";
       setPlayerExerciseTechnique(null);
       const supersetListEl = document.getElementById("player-superset-list");
       supersetListEl.style.display = "flex";
@@ -7797,67 +8643,16 @@ const Player = {
       // whole of it (2026-10-16, Chris: "something that tells you these
       // exercises are meant to be done together ... anything that connects
       // the two"). One marker spanning both rows is what says they are one
-      // unit — the rows cannot say it themselves, because a list of two
-      // things looks the same whether or not they belong together.
+      // unit. Kept through the 2026-12-03 redesign: the mockup had no
+      // equivalent, and this was Chris's own pick over the number alone.
       //
       // Carried as a data attribute and drawn by CSS, so the card needs no
       // extra element and the rows keep the markup they already have.
       supersetListEl.dataset.set = phase.round || "";
-      // Weight goes inline here rather than in the rest popup the way Straight
-      // Sets does (2026-08-18). The reason weight moved off those rows was that
-      // Done started the rest clock, so typing a number competed with finishing
-      // the set. A superset has one Mark Set Complete at the end of the whole
-      // list, so filling these in as you pick each weight up isn't racing
-      // anything. Only shown for exercises flagged Track Weight Used.
-      supersetListEl.innerHTML = phase.exercises
-        .map((e, i) => {
-          // Neither a hold nor a drop takes a weight field: a hold is held at
-          // whatever the lift was just done at, and a drop is always lighter
-          // than the set before it (Chris, 2026-08-23). Both behave like
-          // no weight field of its own (2026-08-23, Chris) -- same as a
-          // bodyweight movement. Drop-set segments will work the same way.
-          const tracks = !e.hold && !e.drop && exerciseTracksWeight(e.name);
-          const last = tracks ? lastWeightFor(e.name) : null;
-          // No per-exercise tick (2026-10-02, Chris): the client goes straight
-          // from the press into the dips with no break, so a Done button
-          // between them asks for a tap at the one moment they have no hand
-          // free. One tap at the end of the round, and that starts the rest.
-          //
-          // And no numbering circle either (2026-10-06, Chris: "since the
-          // numbers listed on the side are meant for sets, lets take those
-          // out"). The set card next door uses that exact circle for the set
-          // number, so here it was quietly claiming these two exercises were
-          // sets one and two. The order is already carried by the order.
-          return `
-          <div class="amrap-row superset-row">
-            <div class="amrap-row-line1">
-              <div class="amrap-row-left">
-                <span class="amrap-ex-name">${esc(rowLabelFor(e, oneMovement))}</span>
-                ${e.drop ? `<span class="row-seg-tag">drop</span>` : ""}
-                <!-- Against the NAME, not at the end of the line (2026-11-05,
-                     Chris). line1 is justify-content: space-between, so this
-                     sat hard right — directly above the reps on line2, which
-                     made it read as something that would change the reps. It
-                     swaps the exercise, so it belongs to the exercise. -->
-                <button class="amrap-swap-btn" data-swap-row="${esc(e.name)}" title="Swap this exercise">⇄</button>
-              </div>
-            </div>
-            <div class="amrap-row-line2">
-              ${e.reps ? `<span class="amrap-reps">${repsLabel(e.reps)}</span>` : ""}
-              ${holdTagHtml(e.hold, !!e.reps)}
-            </div>
-          </div>
-        `;
-        })
-        .join("");
-      supersetListEl.querySelectorAll(".amrap-play-btn").forEach((btn) => {
-        btn.addEventListener("click", () => openExerciseVideo(btn.dataset.exName));
-      });
-      supersetListEl.querySelectorAll(".amrap-swap-btn").forEach((btn) => {
-        const name = btn.dataset.swapRow;
-        if (!EXERCISE_LIBRARY.some((x) => x.name === name)) { btn.style.display = "none"; return; }
-        btn.addEventListener("click", () => openSwapPicker(name));
-      });
+      // The first move is open on arrival, every set: order is the
+      // instruction, so the top of the list is where the member starts.
+      this.supersetOpen = 0;
+      this.renderSupersetRows();
       // Held on the player, not the DOM, so it survives the re-render between
       // rounds and carries into the completion record.
       // The button says what it DOES (2026-10-16, Chris: "it marks the set
@@ -7881,133 +8676,6 @@ const Player = {
 
     }
 
-    if (phase.kind === "log-weights") {
-      setPlayerExerciseHeading("Log your weights");
-      document.getElementById("player-sub-pill").textContent = phase.blockLabel || "This block";
-      const logEl = document.getElementById("player-weight-log");
-      logEl.style.display = "flex";
-
-      // Group by exercise so the member reads down one movement's sets rather
-      // than hopping between two in a superset.
-      // Grouped by name *and* cue: an EMOM-style "Left Leg" / "Right Leg" pair
-      // is one library exercise but two things to log, and merging them would
-      // put eight rows under one heading with no way to tell which leg was
-      // which.
-      const byExercise = [];
-      phase.entries.forEach((e) => {
-        let g = byExercise.find((x) => x.name === e.name && x.cue === e.cue);
-        if (!g) { g = { name: e.name, cue: e.cue, rows: [] }; byExercise.push(g); }
-        g.rows.push(e);
-      });
-
-      // Laid out as the working screen is (2026-10-05, Chris): the exercise
-      // name outside, one card under it, and inside the card the same
-      // numbered rows with the same dotted leader. The input simply stands
-      // where the tick stood, so the member reads the two screens the same
-      // way round rather than relearning the block at the end of it.
-      logEl.innerHTML = byExercise.map((g) => {
-        const last = lastWeightFor(g.name);
-        // "Round 1" on a superset, "Set 1" on straight sets — the column
-        // header follows whichever the block actually produced.
-        const unit = /^round/i.test(g.rows[0].label || "") ? "Rounds" : "Sets";
-        return `
-          <div class="weight-log-group">
-            <p class="weight-log-ex">${esc(exerciseDisplayName(g))}</p>
-            <div class="set-card">
-              <p class="set-card-title">${unit}</p>
-              ${g.rows.map((row, i) => {
-                const key = `${row.blockIndex}|${g.name}|${row.label}`;
-                const prefill = this.setWeights[key] != null ? this.setWeights[key]
-                              : (i > 0 ? this.setWeights[`${row.blockIndex}|${g.name}|${g.rows[i - 1].label}`] : null)
-                              ?? last ?? "";
-                return `
-                <label class="set-row weight-row">
-                  <span class="set-row-num">${i + 1}</span>
-                  <span class="set-row-main">
-                    ${row.reps ? `<span class="set-row-reps">${repsLabel(row.reps)}</span>` : ""}
-                  </span>
-                  <span class="set-row-leader"></span>
-                  <input type="text" inputmode="decimal" enterkeyhint="done"
-                         maxlength="7" class="weight-log-input"
-                         data-key="${esc(key)}" data-ex-name="${esc(g.name)}"
-                         value="${prefill}" placeholder="lb" />
-                </label>`;
-              }).join("")}
-            </div>
-          </div>`;
-      }).join("");
-
-      // Written as they type: a member who walks away mid-screen still has
-      // what they entered, and the next row's pre-fill follows the last one.
-      const inputs = [...logEl.querySelectorAll(".weight-log-input")];
-
-      // What the box SHOWS is what gets saved (2026-11-18, tester T-18).
-      //
-      // The pre-fill is written as a real value, not grey hint text, so a
-      // member repeating last week's weight - the common case - reads the
-      // right numbers, taps Save and continue, and nothing is recorded for
-      // that exercise at all: no row in `lifts`, nothing in the notebook, no
-      // personal best, and "last time" still shows the older number. The
-      // boxes are indistinguishable from ones they typed. Seeding here rather
-      // than reading the DOM on the way out means a member who walks away
-      // mid-screen keeps it too, which is the same promise the input handler
-      // below already makes.
-      inputs.forEach((input) => {
-        // A pre-fill can itself be a number this app would no longer accept —
-        // it comes from the member's own history, which may already hold an
-        // 8850 typed before T-60 was fixed. Flag it, do not seed it.
-        const parsed = parseLoggedWeight(input.value);
-        markWeightInput(input, parsed);
-        // A set this workout has already stored is a number the member has
-        // seen and the app has kept: on a resumed workout the boxes come back
-        // reading 40 / 50 / 60, and one edit to set 1 used to flatten the 50
-        // and the 60 into it. Marked as touched, so the carry-down below
-        // leaves them alone (tester T-94). On a block being logged for the
-        // first time there is nothing stored yet and nothing is marked.
-        if (this.setWeights[input.dataset.key] != null) {
-          input.dataset.touched = "1";
-          return;
-        }
-        if (parsed.state !== "ok") return;
-        this.setWeights[input.dataset.key] = parsed.value;
-      });
-      // The exercise's own weight is read off the boxes once they have all
-      // been seeded, rather than being set by whichever box was seeded last.
-      // Same one way in as every keystroke below uses (tester T-92).
-      [...new Set(inputs.map((i) => i.dataset.exName))]
-        .forEach((name) => this.syncExerciseWeight(name, inputs));
-
-      inputs.forEach((input) => {
-        // Tapping a pre-filled box used to drop the caret wherever the thumb
-        // landed, so correcting 80 to 85 produced 8850 and carried it down
-        // every set (tester T-60). Selecting on focus makes a tap-and-type
-        // replace the number, which is what the pre-fill is for.
-        //
-        // This is why the box is a text input with inputmode="decimal" and
-        // not type="number": on a number input select() silently does
-        // nothing and setSelectionRange() throws InvalidStateError, so the
-        // obvious one-line version of this fix looks right and does nothing.
-        // Deferred by a tick because the caret is placed after the focus
-        // handler runs. setTimeout rather than requestAnimationFrame: rAF is
-        // tied to painting and does not fire in a tab that is not being
-        // drawn, which is a real state for a phone that has just woken.
-        input.addEventListener("focus", () => selectWeightBoxOnFocus(input));
-        // What a keystroke does to the column lives on the player, in
-        // recordSetWeight, and not here: a refused number has to undo exactly
-        // what an accepted one did, and two branches sitting in a render
-        // function is how they came to disagree (tester T-92).
-        input.addEventListener("input", () => {
-          const parsed = readWeightBox(input);
-          input.dataset.touched = "1";
-          this.recordSetWeight(input, inputs, parsed);
-        });
-      });
-
-      const logBtn = document.getElementById("player-complete-set-btn");
-      logBtn.textContent = "Save and continue →";
-      logBtn.style.display = "block";
-    }
-
     if (phase.kind === "sets") {
       setPlayerExerciseHeading(exerciseDisplayName({ name: phase.exerciseName, cue: phase.exerciseCue }));
       this.updateSwapButton(phase.exerciseName);
@@ -8018,47 +8686,20 @@ const Player = {
       setPlayerVideo(phase.exerciseName);
       setPlayerExerciseTechnique(phase.exerciseName);
       this.setsChecked = phase.sets.map(() => false);
+      this.tickOrder = [];
       const listEl = document.getElementById("player-sets-list");
       listEl.style.display = "flex";
-      // Weight now lives in the rest popup, not on the row (2026-08-07) —
-      // Chris didn't want members rushing to type a number and hit the
-      // checkbox at the same moment, and didn't want a slow entry inflating
-      // real rest time. Tapping Done starts rest immediately; the weight
-      // field shows up inside that popup where they have the whole rest
-      // period to fill it in. See toggleSetChecked/showSetPopup.
-      // One card holding every set, rather than one card per set (2026-10-05,
-      // from Chris's sketch: "It looks to seperate right now"). Four tiles for
-      // four lines of the same prescription was four times the furniture for
-      // no extra meaning. Same rows, same Done behaviour, same rest — the
-      // card is the only thing that changed.
+      // Weight is logged in the rest card now, one set at a time, pre-filled
+      // (2026-12-03 — see renderRestLog). Tapping a row still starts rest
+      // immediately; the number is asked for during the rest it just began,
+      // which is what 2026-08-07 wanted and 2026-10-02 moved away from.
       //
-      // The whole row is the button, not just the Done box. Mid-set, with a
-      // barbell just racked, the box is a small thing to hit and the row is a
-      // big one; the box stays as the thing that *says* where to tap. It is a
-      // span rather than a nested <button>, which would not be valid inside
-      // one — it looks and reads like the control it has always been.
-      // The set numbers sit OUTSIDE the card, which starts just before the
-      // reps (2026-10-16, from Chris's sketch). The rows therefore need a
-      // wrapper to be the card, so the numbers can hang off its left edge
-      // while the title still lines up above them.
-      listEl.innerHTML = `
-        <p class="set-card-title">Sets</p>
-        <div class="set-rows">
-        ${phase.sets.map((s, i) => `
-          <button class="set-row" type="button" data-set-index="${i}" aria-pressed="false">
-            <span class="set-row-num">${s.num}</span>
-            <span class="set-row-main">
-              <span class="set-row-reps">${s.reps ? repsLabel(s.reps) : holdLabel(s.hold)}</span>
-              ${s.reps && s.hold ? `<span class="set-row-sub">${holdSubText(s.hold)}</span>` : ""}
-            </span>
-            <span class="set-row-leader"></span>
-            <span class="set-row-done">Done</span>
-          </button>
-        `).join("")}
-        </div>`;
-      listEl.querySelectorAll(".set-row").forEach((row) => {
-        row.addEventListener("click", () => this.toggleSetChecked(Number(row.dataset.setIndex)));
-      });
+      // One card per set, in the superset's own idiom, replacing the single
+      // card of rows (2026-12-02, Chris: convert every block type to this
+      // look). No per-row thumbnail: on a superset the clips differ row to
+      // row, which is what earns them the space; here it would be the same
+      // clip four to nine times over, already playing full size above.
+      this.renderSetRows();
     }
 
     if (phase.kind === "amrap") {
@@ -8129,7 +8770,7 @@ const Player = {
       });
       // Visibility of player-round-counter is handled by awaitStart()/beginPhaseTimer()
       // below — it should only appear once the clock is actually running.
-      document.getElementById("round-count").textContent = this.roundsForBlock(phase.blockIndex);
+      this.syncRoundControls(this.roundsForBlock(phase.blockIndex));
       this.remaining = phase.duration;
       this.updateClock();
       if (this.isNewBlockStart() || this.steppingBack) this.awaitStart(); else this.beginPhaseTimer();
@@ -8166,6 +8807,25 @@ const Player = {
     // One call for every phase kind rather than a copy in each branch — the
     // branches above already disagree about enough.
     renderNextUp(this.phases, this.index);
+
+    // The block transition screen, over the top of everything above
+    // (2026-12-04). Last, so the screen it covers is finished and correct
+    // underneath: the CTA hands straight over to it.
+    //
+    // Three exclusions, each for its own reason:
+    //   - not mid-block. isNewBlockStart() is the same test the explainer
+    //     popup used, so the screen arrives exactly where that did.
+    //   - not on a step back. A rewind is a correction, not an introduction;
+    //     being made to re-read the block you are already in the middle of
+    //     would make Back feel like starting over.
+    //   - not in front of a REST. Same rule the Start button and the Get
+    //     Ready card already follow: the app refuses to put anything between
+    //     a member and a break they are already taking.
+    if (this.isNewBlockStart() && !this.steppingBack && phase.kind !== "rest") {
+      this.showBlockTransition();
+    } else {
+      this.hideBlockTransition();
+    }
 
     this.renderBackBtn();
     // A whole screen has just appeared under wherever the thumb was. This is
@@ -10926,7 +11586,20 @@ function wireRemainingControls() {
     // iOS keeps an AudioContext suspended until a user gesture. Starting a
     // workout is that gesture, and it is the last moment before any cue is
     // due — unlock it here or the first beep of the session never sounds.
+    // It now has to happen before startGetReady() rather than before the
+    // clock: the countdown's first tick is the earliest cue in the session.
     ensureAudio();
+    Player.startGetReady();
+  });
+  on("transition-start-btn", "click", () => {
+    if (Player.tapCameFromTheLastScreen()) return;
+    Player.beginBlockFromTransition();
+  });
+  on("transition-exit-btn", "click", () => Player.exit());
+  on("get-ready-skip-btn", "click", () => {
+    if (Player.tapCameFromTheLastScreen()) return;
+    // Straight to the clock. beginPhaseTimer() takes the card down itself via
+    // stop(), so there is nothing to tidy up here.
     Player.beginPhaseTimer();
   });
   on("player-back-btn", "click", () => Player.back());
@@ -11080,13 +11753,28 @@ function wireRemainingControls() {
   // (tester T-66).
   on("player-complete-set-btn", "click", () => {
     if (Player.tapCameFromTheLastScreen()) return;
-    Player.advance();
+    Player.completeSupersetSet();
   });
   on("rest-overlay-skip-btn", "click", () => {
     if (Player.tapCameFromTheLastScreen()) return;
-    const wasLastSet = Player.restIsLastSet;
-    Player.dismissRestOverlay();
-    if (wasLastSet) Player.advance();
+    Player.finishRest();
+  });
+  on("rest-overlay-pause-btn", "click", () => {
+    if (Player.tapCameFromTheLastScreen()) return;
+    Player.toggleRestPause();
+  });
+  // Delegated: the rows are rebuilt every time the card opens. focusin, not
+  // focus, because focus does not bubble.
+  on("rest-overlay-log-list", "input", (e) => {
+    if (e.target && e.target.classList.contains("weight-log-input")) Player.recordRestWeight(e.target);
+  });
+  on("rest-overlay-log-list", "focusin", (e) => {
+    const el = e.target;
+    if (!el || !el.classList.contains("weight-log-input")) return;
+    // Tapping a pre-filled box used to drop the caret wherever the thumb
+    // landed, so correcting 80 to 85 produced 8850 (tester T-60). Deferred a
+    // tick because the caret is placed after focus.
+    setTimeout(() => { try { el.select(); } catch (_) {} }, 0);
   });
   on("round-plus-btn", "click", () => {
     Player.bumpRounds(1);

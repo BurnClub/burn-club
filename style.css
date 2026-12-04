@@ -1167,7 +1167,22 @@ h1, h2, h3 {
 }
 .demo-card-frame {
   position: relative;
-  height: 170px;
+  /* 16:9, not a fixed 170px (2026-12-04, the player redesign). The clips are
+     16:9 natively, and at 82% of a 375px phone this box was 275x170 - 1.62:1 -
+     so `object-fit: cover` scaled the clip to the height and cropped about 9%
+     off the sides. On a demo, the sides are where the limb usually is.
+
+     This is not a new idea, it is the base case catching up: BOTH the
+     landscape-phone branch (min-width 441 / max-height 499) and the desktop
+     branch already set `height: auto; aspect-ratio: 16/9` on this element,
+     and the landscape one's comment says why - "a card came out 666x170, with
+     object-fit cropping the lift out of the middle. Same fault the desktop
+     branch fixes, reached from the other direction." Portrait was the third
+     direction, and the only one still cropping.
+
+     Costs 15px of height on a 375px phone (170 -> 155), and the strip is a
+     single row, so that is 15px once. */
+  aspect-ratio: 16 / 9;
   border-radius: var(--radius-md);
   overflow: hidden;
   background: linear-gradient(135deg, var(--deepblue), var(--blue));
@@ -5382,6 +5397,86 @@ h1, h2, h3 {
   color: var(--bg);
 }
 
+/* ---------- ONE CARD PER SET (2026-12-03, the player redesign) ----------
+   Chris, 2026-12-02: convert every block type to this look. The straight-sets
+   and ladder screen was one card holding every set as a row; it now uses the
+   superset's own idiom, one bordered card per set. Scoped under
+   .player-sets-list on purpose - .set-row is still the end-of-block log
+   screen's row too, and that screen stays until supersets are converted.
+   The .set-rows / .set-card-title wrapper is no longer rendered. */
+.player-sets-list { gap: var(--gap-item); padding-left: 0; }
+.player-sets-list > .set-row {
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  /* font: inherit on a <button> without color: inherit takes the browser's
+     own button ink - BLACK - and every child without a colour of its own
+     inherits it. That measured 1.64:1 in dark and light mode hid it
+     completely, because black on white looks deliberate. */
+  color: var(--text);
+}
+/* The live set. The shipped card marked it in no way, so on a nine-rung
+   ladder nothing on screen said which rung you were on. */
+/* Same swap as .superset-move.is-open below, for the same reason: this
+   measured 3.25:1 in dark, which passes but only just, and the two "this is
+   the live one" edges should not drift apart. */
+.player-sets-list > .set-row.is-next { border-color: var(--accent-text); }
+.player-sets-list > .set-row.is-next .set-row-num {
+  background: var(--color-action);
+  color: var(--color-on-action);
+}
+.player-sets-list > .set-row.is-next .set-row-reps { font-size: 26px; line-height: 1.05; }
+.player-sets-list > .set-row.is-next .set-row-done {
+  background: var(--color-action);
+  color: var(--color-on-action);
+  border-color: var(--color-action);
+}
+/* Ticked. NOT opacity: .set-row.done fades the whole row to 0.55, which drops
+   its struck reps to 3.18:1. Muting by token instead keeps it past 4.5:1 and
+   reads the same. */
+.player-sets-list > .set-row.done {
+  opacity: 1;
+  background: var(--color-surface);
+  border-color: transparent;
+  cursor: default;
+}
+
+/* ---------- THE REST CARD'S WEIGHT FIELD (2026-12-03) ----------
+   Back after 2026-10-02 removed it, because the box is pre-filled now. */
+.rest-overlay-log { margin-top: 16px; text-align: left; }
+.rest-overlay-log-head {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-muted);
+  margin: 0 0 8px;
+  text-align: center;
+}
+.rest-overlay-log-list { display: flex; flex-direction: column; gap: 8px; }
+/* One row per thing that takes a number: one on a straight set, one per
+   exercise on a superset. The name is on every row even where it repeats the
+   screen behind, because the card covers that screen and a bare box with
+   nothing naming it is the one thing a member cannot check. */
+.rest-log-row { display: flex; align-items: center; gap: 10px; }
+.rest-log-main { flex: 1; min-width: 0; }
+.rest-log-name {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rest-log-presc { margin: 1px 0 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.rest-log-field { display: flex; align-items: baseline; gap: 5px; flex-shrink: 0; }
+.rest-log-field .weight-log-input { width: 78px; text-align: right; }
+.rest-log-unit {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-muted);
+}
+
 /* ---------- THE SUPERSET'S SET MARKER (2026-10-16) ----------
    Chris, after seeing the numbers move outside the straight-sets card: "I
    think this may be what I have been waiting for on the superset ... anything
@@ -5428,7 +5523,11 @@ h1, h2, h3 {
   height: 26px;
   border-radius: 50%;
   background: var(--text);
-  color: #FFFFFF;
+  /* Was #FFFFFF: the fifth place in this stylesheet where a hard-coded white
+     was paired with a token that inverts. In dark --text IS the warm white,
+     so the circle went near-white and the set number with it. --bg is the one
+     token correct in both (2026-12-03). */
+  color: var(--bg);
   font-family: var(--font-heading);
   font-size: var(--text-sm);
   font-weight: var(--weight-body);
@@ -6410,4 +6509,412 @@ h1, h2, h3 {
 }
 :root[data-theme="dark"] .pr-banner-title {
   color: var(--lime-dark);
+}
+
+/* ---------- THE SUPERSET LIST AS AN ACCORDION (2026-12-03) ----------
+   The player redesign. Every move is listed in programmed order, one is open,
+   and the open one drives the demo above. Replaces the .amrap-row borrowing,
+   which gave two exercises the same flat weight and left the member with no
+   signal about which one they were on.
+
+   The whole row is the button. `font: inherit` on a <button> WITHOUT
+   `color: inherit` is the trap that bit this app on 2026-12-02: the row takes
+   the browser's own button ink - BLACK - and every child without a colour of
+   its own inherits it. It measured 1.64:1 in dark, and light mode hid it
+   because black on white looks deliberate. The colour is set on the row. */
+#player-superset-list { display: flex; flex-direction: column; gap: 8px; }
+.superset-move {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 9px 11px;
+  cursor: pointer;
+}
+.superset-move:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+/* --accent-text, not --color-action: they are the SAME colour in light
+   (#4F6BD0), but --color-action holds that value in dark too and measured
+   2.55:1 against the dark page - under the 3:1 a non-text indicator needs.
+   --accent-text lightens in dark, so light is pixel-identical and dark
+   clears the threshold. The filled ordinal disc keeps --color-action, which
+   is correct: a fill is judged against its own label, not the page. */
+.superset-move.is-open { border-color: var(--accent-text); }
+.superset-move-ord {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: var(--weight-bold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+}
+.superset-move.is-open .superset-move-ord {
+  background: var(--color-action);
+  color: var(--color-on-action);
+}
+/* Per-row demo. Small on purpose: it says WHICH exercise, and the full-size
+   one above says how. */
+.superset-thumb {
+  width: 62px;
+  height: 35px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--night);
+  margin-top: 4px;
+  display: block;
+}
+.superset-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.superset-thumb-none {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 9px;
+  font-weight: var(--weight-bold);
+}
+.superset-move-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.superset-move-name {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-body);
+  font-size: var(--text-sm);
+}
+.superset-move.is-open .superset-move-name { font-size: var(--text-lg); line-height: 1.3; }
+.superset-move-sub,
+.superset-move-ref { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: 2px; }
+.superset-move-presc {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  color: var(--accent-text);
+  margin-top: 2px;
+}
+.superset-move-presc.is-hold { font-size: var(--text-sm); }
+.superset-move-reps {
+  font-family: var(--font-heading);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-lg);
+  color: var(--accent-text);
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+/* ---------- STATION PIPS (2026-12-03) ----------
+   A circuit's screen is one big clock, and a list of stations cannot survive
+   next to it — but a row of dots can. Past stations are filled and muted,
+   the live one is accent and larger, the rest are empty outlines. The round
+   is named once, beside them, which is where it moved from the sub-pill. */
+.station-pips {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 14px;
+}
+.station-pip {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  border: 1px solid var(--border-strong);
+}
+.station-pip.is-past { background: var(--color-text-muted); border-color: transparent; }
+/* --accent-text rather than --color-action for the same reason the open
+   superset row uses it: identical in light, and it lightens in dark where
+   --color-action would sit too close to the page. */
+.station-pip.is-now { background: var(--accent-text); border-color: transparent; transform: scale(1.35); }
+.station-pip-label { margin-left: 7px; font-size: var(--text-xs); color: var(--color-text-muted); }
+
+/* ---------- THE CARDIO SCREEN'S FLOOR (2026-12-04) ----------
+   Every other player screen ends flush with the bottom of the phone because
+   something in its footer carries margin-top:auto and eats the slack:
+   .player-controls (Pause / Skip) on a rest, .player-next-set on AMRAP, EMOM
+   and the work screens. The cardio-choice screen shows NEITHER, so on a
+   375x812 phone it left 392px of empty page under Start and read as a
+   half-drawn screen. Measured, not guessed: gap below the lowest element was
+   24px on amrap, emom and rest, and 392px here.
+
+   One line, scoped to this one screen by the data-phase-kind hook, so it
+   cannot move a control on any screen that was already correct. The mockup's
+   own answer was to centre the middle instead, which needs a wrapper element
+   round the name/picker/clock group - worth doing if Chris prefers that
+   shape, but this matches what every sibling screen already does. */
+#screen-player[data-phase-kind="cardio-choice"] .player-back-btn {
+  margin-top: auto;
+}
+
+/* ---------- THE REST CARD'S PAUSE (2026-12-04) ----------
+   Chris: "hold and pause are essentially the same thing", so the rest card
+   gets the word the app already uses on every timed screen instead of a
+   second word for the same act. It appears only on a timed circuit's station
+   rest; on an untimed block the card standing open IS the pause, and
+   openRestCard() hides the button there.
+
+   Quiet and under the primary, on the .player-back-btn idiom: the loud action
+   on this card is still "Start <next station>". Pause is the rescue when the
+   phone rings, and it is full-width so it is no harder to hit for being
+   quiet. */
+.rest-overlay-pause-btn {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  /* 14px, not the back button's 10px/2px: that idiom measured a 30px tall
+     target, and this is the control a member stabs at one-handed because the
+     phone is ringing mid-circuit. 44px is the smallest target Apple's HIG
+     will vouch for, and the card has the room (measured: still no overflow).
+     Deliberately NOT applied to .player-back-btn, which has the same problem
+     everywhere and is a separate, wider change. */
+  padding: 14px 0;
+  min-height: 44px;
+  font-family: var(--font-heading);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.rest-overlay-pause-btn:active { opacity: 0.6; }
+
+/* A 56px accent numeral that has stopped moving reads as broken rather than
+   as held, so the digits drop to muted the moment they stop counting - the
+   same reasoning the mockup used for its held clock. Scoped to the rest
+   card's own clock by id so it cannot reach the main screens' clocks. */
+#rest-overlay-clock.is-paused {
+  color: var(--text-muted);
+  animation: none;
+}
+
+/* ---------- "−1" AT ZERO (2026-12-04) ----------
+   The mockup's rule: "−1 is quiet and disabled at zero: there is no round to
+   take back." The control already clamped at zero in bumpRounds(), so the tap
+   did nothing — but it looked exactly as tappable as it does at five rounds,
+   which tells the member nothing. Disabled styling is the missing half.
+   (WCAG exempts disabled controls from the contrast minimum, which is why
+   0.4 is allowed to be as quiet as it looks.) */
+.round-fix-btn[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- GET READY, 3·2·1 (2026-12-04) ----------
+   Reuses .rest-timer-overlay and .rest-timer-card wholesale: the scrim, the
+   card face, the 300px cap and the dark-mode edge fix are all the rest card's
+   and all still right here. Only the three lines inside it are new. */
+
+/* 86px, which is the ONLY thing in the app above --text-display (44px, "the
+   clock, the one hero number"). Deliberate, and the reason is the job: the
+   clock is read from the hand, this digit is read from arm's length by someone
+   already stepping onto the mat with their phone on the floor. A 44px "3"
+   would be a clock-sized number doing a sign-sized job. Nothing else should
+   borrow this size - if a second thing wants it, the scale is wrong, not this.
+   tabular-nums so 3 → 2 → 1 does not shuffle sideways as the glyph changes. */
+.get-ready-num {
+  margin: 2px 0 0;
+  font-family: var(--font-heading);
+  font-size: 86px;
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-flat);
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The exercise name. --text-lg is the card-title size (see the 2026-11-27 note
+   above), which is what this is: the title of the thing about to happen.
+
+   Clamped to three lines. The heading this copies is exerciseDisplayName(),
+   which appends the coach's cue, and the longest one programmed today runs to
+   88 characters ("Incline Bench Push Up — higher the incline the easier it'll
+   be. Slow and controlled reps"). Unclamped that wrapped to four lines and
+   turned a three-second card into a paragraph nobody has time to read. Three
+   lines is ~66 characters, which clears the longest NAME in the library (51),
+   so what gets cut is only ever the cue tail — and the cue is still on the
+   screen underneath and in the technique panel. The work screen solves the
+   same problem by shrinking the type (fitPlayerHeading); it can't here,
+   because a card that changes height as it counts would jump. */
+.get-ready-next {
+  margin: 10px 0 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+/* .btn-ghost-lg is built for the .player-controls flex row, where `flex: 1`
+   does the sizing. In a card nothing reads that, so the width has to be said
+   out loud - the same thing .rest-timer-card does for .btn-primary. */
+.rest-timer-card .get-ready-skip-btn {
+  margin-top: 14px;
+  width: 100%;
+  flex: none;
+}
+
+/* ---------- BLOCK TRANSITION (2026-12-04) ----------
+   A full-bleed opaque panel over the player, not a card on a scrim: the rest
+   and Get Ready cards float over a screen you are meant to keep reading, and
+   this one replaces it. z-index 24 sits it UNDER the rest overlay (25) and the
+   video overlay, neither of which can be open while it is up — the ordering is
+   there so a future one can't end up behind it. */
+.player-transition {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  z-index: 24;
+  flex-direction: column;
+  padding: var(--pad-panel) var(--pad-panel) 0;
+}
+.player-transition.visible { display: flex; }
+/* Beats the display:flex / display:block below when JS hides a section. */
+.player-transition [hidden] { display: none; }
+
+/* The scrolling middle. min-height:0 is what lets it actually scroll inside a
+   flex column instead of growing the panel past the screen — the same fix
+   .player-screen needed for a 9-rung ladder. */
+.transition-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.transition-name {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+  color: var(--text);
+}
+/* The one-line shape of the block — "4 rounds · 40s work / 20s rest". Accent
+   coloured because it is the single most useful line on the screen: it is
+   what a member checks before they decide how hard to go. */
+.transition-how {
+  margin: 6px 0 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--accent-text);
+}
+/* The explainer that used to be a modal. Muted and set small on purpose: it
+   is there to be read once and skipped forever after, which is exactly what
+   the popup could not be. */
+.transition-note {
+  margin: 10px 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.transition-head {
+  margin: 18px 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--track-eyebrow);
+  color: var(--text-muted);
+}
+
+.transition-equip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-item);
+  margin-top: var(--gap-item);
+}
+.transition-noequip { font-size: var(--text-sm); color: var(--text-muted); }
+
+.transition-moves {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-item);
+  margin-top: var(--gap-item);
+  padding-bottom: 4px;
+}
+.transition-move {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-item);
+  background: var(--field-bg);
+  border-radius: var(--radius-sm);
+  padding: var(--pad-box);
+}
+/* --text rather than --accent-on-tint, which is what a tinted pill normally
+   takes. --periwinkle is a 0.16-alpha blue, so on the row's own --field-bg it
+   composites to almost nothing in dark and the numeral measured 4.37:1 —
+   under the 4.5 an 11px character needs. It is a numeral, not an icon, so the
+   non-text 3:1 threshold does not apply to it. */
+.transition-move-num {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--periwinkle);
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* The mockup puts a 62x35 clip thumbnail on each row. Built, measured and
+   taken back out — see renderTransitionMoves() in app.js for the two
+   measurements that killed it (every clip opens on the logo title card, and
+   preload="metadata" buffered them whole). */
+.transition-move-main { flex: 1; min-width: 0; }
+.transition-move-name {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+.transition-move-sub { margin: 2px 0 0; font-size: var(--text-xs); color: var(--text-muted); }
+/* --accent-on-tint, not --accent-text. The row sits on --field-bg, which IS
+   a tint, and that is the exact case this token exists for: --accent-text on
+   it measured 4.13:1, and 16px bold is NOT WCAG "large text" (that starts at
+   18.66px bold), so it needs 4.5 rather than 3. The same trap the stylesheet
+   already records for --danger-text and --accent-text on a periwinkle tint. */
+.transition-move-presc {
+  flex: 0 0 auto;
+  font-family: var(--font-heading);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  color: var(--accent-on-tint);
+}
+
+/* The way out of the screen. Outside .transition-body so it cannot scroll
+   away: on a nine-station circuit the CTA would otherwise be below the fold
+   on the one screen whose only job is to get you past it. */
+.transition-foot { flex: 0 0 auto; padding: var(--gap-item) 0 var(--pad-panel); }
+.transition-foot .btn-primary { width: 100%; }
+/* The coach's own name for the block, when it says something the type does
+   not — "Main Strength", "8-Minute Finisher", imported from the spreadsheet's
+   Block Label column. Its own line under the type, the way the workout page
+   already stacks the pair. */
+.transition-label {
+  margin: 3px 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--track-eyebrow);
+  color: var(--text-muted);
 }

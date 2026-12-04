@@ -566,6 +566,9 @@
           <p class="player-clock" id="player-clock">00:00</p>
           <p class="player-clock-label" id="player-clock-label"></p>
           <p class="player-total-clock" id="player-total-clock"></p>
+          <!-- Where you are in a circuit round. A list cannot survive on a
+               screen whose job is one clock, but five dots can. -->
+          <div class="station-pips" id="player-station-pips"></div>
         </div>
 
         <div class="player-amrap-list" id="player-amrap-list"></div>
@@ -596,7 +599,6 @@
         <!-- Weight logging, once per block (2026-10-02). Deliberately not on
              the working screens: a member mid-superset has a bar in their
              hands, not a spare thumb. -->
-        <div class="player-weight-log" id="player-weight-log"></div>
 
         <div class="player-round-counter" id="player-round-counter">
           <p class="round-count-label">Rounds Completed</p>
@@ -833,10 +835,105 @@
             <p class="player-clock" id="rest-overlay-clock">00:00</p>
           </div>
           <p class="player-sub-pill" id="rest-overlay-upnext">Up next</p>
-          <!-- The weight field that used to live here is gone (2026-10-02):
-               weight is logged once per block now, so asking again between sets
-               asked the same member for the same number twice. -->
+          <!-- The weight field is back (2026-12-03, the player redesign).
+               It was removed on 2026-10-02 because asking between sets asked
+               the same member for the same number twice; it returns because
+               the box now arrives holding the number from the set before, so
+               the question is "still 135?" rather than "what did you lift?".
+               Hidden by renderRestLog() on a bodyweight lift. -->
+          <div class="rest-overlay-log" id="rest-overlay-log">
+            <p class="rest-overlay-log-head" id="rest-overlay-log-head">What you lifted</p>
+            <div class="rest-overlay-log-list" id="rest-overlay-log-list"></div>
+          </div>
           <button class="btn-primary" id="rest-overlay-skip-btn">Skip Rest →</button>
+          <!-- Pause, not "Hold" (2026-12-04, Chris): "hold and pause are
+               essentially the same thing", so the card uses the word the app
+               already uses everywhere else rather than inventing a second one
+               for the same act. Shown ONLY on a timed circuit's rest, where a
+               clock is running that the member may need to stop. On an untimed
+               block there is nothing to pause - the card itself is the pause -
+               so openRestCard() hides it. -->
+          <button class="rest-overlay-pause-btn" id="rest-overlay-pause-btn" style="display:none;">Pause</button>
+        </div>
+      </div>
+
+      <!-- ---------- GET READY (3-2-1) ---------- -->
+      <!-- New 2026-12-04, from the player mockup. Until now tapping Start put
+           the member straight onto a running clock, which meant the first
+           seconds of a timed block were spent putting the phone down and
+           getting into position. Three seconds of lead-in instead.
+           Deliberately the same overlay + card as the rest timer above: it is
+           the same idea (a card floating over a screen that is already
+           rendered underneath), so it should look like the same thing.
+           Shown ONLY by Player.startGetReady(), and never in front of a REST
+           phase - see the comment there. -->
+      <div class="rest-timer-overlay get-ready-overlay" id="get-ready-overlay">
+        <div class="rest-timer-card">
+          <p class="player-clock-label">Get ready</p>
+          <p class="get-ready-num" id="get-ready-num">3</p>
+          <!-- Both filled from what the screen UNDERNEATH already says (the
+               heading and the sub-pill), not re-derived per block type. The
+               scrim dims that screen, so the card has to repeat it; deriving
+               it a second time would be a second chance to disagree. -->
+          <p class="get-ready-next" id="get-ready-next"></p>
+          <p class="player-sub-pill" id="get-ready-sub"></p>
+          <!-- A way out for anyone who is already standing on the mat. Ghost,
+               not primary: the countdown is the happy path and this is the
+               correction, so it must not out-shout the number above it. -->
+          <button class="btn-ghost-lg get-ready-skip-btn" id="get-ready-skip-btn">Start now</button>
+        </div>
+      </div>
+
+      <!-- ---------- BLOCK TRANSITION ---------- -->
+      <!-- New 2026-12-04, from the player mockup. A short screen before every
+           block that names it, says how it works, lists what to bring, and
+           shows the moves in order. It STANDS IN FRONT of the Start button
+           rather than adding a step: its own CTA is what used to be
+           #player-start-btn, so the flow is transition -> 3-2-1 -> work, not
+           transition -> Start -> 3-2-1 -> work.
+
+           It also replaces the block-notes modal (2026-12-04, Chris chose
+           "move the editable paragraph inline, drop the modal"). The copy is
+           the SAME BLOCK_FORMAT_NOTES text staff reword in Admin -> Settings
+           -> Workout Settings, read off phase.blockNotes - it just no longer
+           arrives as a popup the member has to dismiss.
+
+           Its own exit and pill rather than the player header's: this panel
+           covers the whole screen, and reaching under it to drive the header
+           would mean the header had to know about the panel. -->
+      <div class="player-transition" id="player-transition">
+        <header class="player-header">
+          <button class="player-exit" id="transition-exit-btn" aria-label="Leave workout">✕</button>
+          <span class="detail-tag player-block-btn" id="transition-pill">Block 1 of 1</span>
+        </header>
+
+        <div class="transition-body" id="transition-body">
+          <h2 class="transition-name" id="transition-name"></h2>
+          <p class="transition-label" id="transition-label" hidden></p>
+          <p class="transition-how" id="transition-how"></p>
+          <p class="transition-note" id="transition-note"></p>
+
+          <!-- Both heads are hidden rather than emptied when a block has
+               nothing to put under them (cardio has no equipment and no move
+               list), so a bare "Bring with you" can never sit over nothing. -->
+          <p class="transition-head" id="transition-equip-head">Bring with you</p>
+          <div class="transition-equip" id="transition-equip"></div>
+
+          <p class="transition-head" id="transition-moves-head">The moves</p>
+          <div class="transition-moves" id="transition-moves"></div>
+
+          <!-- Cardio picks its activity HERE, before the clock (2026-12-04,
+               Chris). It used to be met for the first time on the work screen
+               while that screen waited for Start, which made starting a walk
+               a choice with a Start button in the way. The picker on the work
+               screen stays, as the correction - same Player.cardioChoice,
+               same renderCardioPicker(), two hosts. -->
+          <p class="transition-head" id="transition-pick-head">Pick your activity</p>
+          <div class="player-cardio-picker" id="transition-cardio-picker"></div>
+        </div>
+
+        <div class="transition-foot">
+          <button class="btn-primary" id="transition-start-btn">Start</button>
         </div>
       </div>
 

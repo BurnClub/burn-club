@@ -8000,3 +8000,33 @@ rules, which are real logic rather than config and want their own design pass.
   Progress tab but hasn't decided where. Its current spot is provisional.
 - **Check-in feature** is paused pending partner feedback. Not a thread to
   push on unprompted.
+
+## Left behind by the block transition screen (2026-12-04)
+
+- **The block-notes modal is now dead code.** The explainer moved inline onto
+  the new transition screen (Chris: "move the editable paragraph inline, drop
+  the modal"), so nothing calls `openBlockNotes()` any more and
+  `Player.notesShownFor` is never read. `closeBlockNotes()` is still called in
+  a few places as harmless cleanup, and `#block-notes-overlay` plus
+  `#block-notes-got-it-btn` are still in index.html. Left in place rather than
+  ripped out inside an already-large change — **it should be removed, but as
+  its own commit.** Admin → Settings → Workout Settings still works and still
+  matters: the transition screen reads the same `BLOCK_FORMAT_NOTES` text.
+
+- **`blockHeading()` keeps labels that only reword the type.** It drops a
+  label that exactly matches the type or an exercise name, but not one that
+  merely restates it, so the app prints "Circuit / Interval Circuit", "Rep
+  Ladder / Ladder" and "Cardio — Your Choice / Cardio Choice". The transition
+  screen makes this obvious because it stacks the pair, but it is not the
+  transition screen's bug — `renderBlockSummaryCard()` (the workout page) and
+  `openWorkoutOverview()` print the same pair. Fixing it means tightening the
+  redundancy test in one place and checking all three screens.
+
+- **Row thumbnails are cut from the transition screen until the clip intros
+  are trimmed.** The mockup puts a 62×35 clip thumbnail on each move row. It
+  was built and then removed for two measured reasons: every clip currently
+  opens on the Burn Club "K" title card, so the rows came out as identical
+  logo boxes; and `preload="metadata"` took each clip to `readyState 4` (fully
+  buffered), which on a screen that precedes every block would make it the
+  most expensive video surface in the app. Worth revisiting once the
+  intro-trimming workstream lands and a real first frame exists.
