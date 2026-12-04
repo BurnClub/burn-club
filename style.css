@@ -2497,8 +2497,15 @@ h1, h2, h3 {
   height: 28px;
   border-radius: 50%;
   border: none;
+  /* White in both themes on purpose: the dark card composites to rgb(42,51,86)
+     and a --card-white pill on it measures 1.04:1, so the pill would vanish as
+     a shape. White measures 12.34:1 there. But the FILL is fixed while the
+     tokens are not, so the glyph has to be pinned too: --accent-text inverts
+     to #98A6EC in dark and measured 2.33:1 on this white. --blue-600 is the
+     same colour --accent-text already resolves to in light, so light is
+     unchanged and dark stops inverting. 4.83:1. */
   background: white;
-  color: var(--accent-text);
+  color: var(--blue-600);
   font-size: var(--text-xs);
   cursor: pointer;
   flex-shrink: 0;
@@ -2652,8 +2659,14 @@ h1, h2, h3 {
   padding: var(--pad-panel);
 }
 .rest-timer-overlay.visible { display: flex; }
+/* The card is --bg sitting on a scrim over a page that is also --bg, so in
+   dark it measured 1.01:1 against its own scrim - the face was invisible and
+   only the contents read. Light is fine at 4.13:1. Moving the surface to
+   --night-surface only reaches 1.21:1, so the EDGE has to do the work.
+   (2026-12-02, Chris: "the rest pop up gets lost on dark mode.") */
 .rest-timer-card {
   background: var(--bg);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: var(--pad-panel);
   width: 100%;
@@ -2663,6 +2676,13 @@ h1, h2, h3 {
 .rest-timer-card .player-clock { margin: 4px 0 0; }
 .rest-timer-card .player-sub-pill { margin: 8px 0 0; }
 .rest-timer-card .btn-primary { margin-top: 20px; width: 100%; }
+/* --border-strong alone (0.18) measured 1.78:1 on the scrim - a hairline you
+   have to look for. 0.38 puts the edge at 3.44:1 and clears the 3:1 non-text
+   threshold. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .rest-timer-card { border-color: rgba(255, 255, 255, 0.38); }
+}
+:root[data-theme="dark"] .rest-timer-card { border-color: rgba(255, 255, 255, 0.38); }
 .exercise-video-overlay {
   display: none;
   position: absolute;
@@ -4313,7 +4333,11 @@ h1, h2, h3 {
    define these on its own. */
 .player-amrap-list .superset-weight-input { border-color: #FFFFFF; }
 .player-amrap-list .row-seg-tag { border-color: #FFFFFF; color: var(--text); }
-.player-amrap-list .amrap-play-btn { color: var(--text); }
+/* Same trap one rule further on: --text inverts to the warm white in dark,
+   which put the glyph at 1.13:1 on the white pill - invisible. --ink is the
+   exact value --text resolves to in light (#2A2E42), so this is pixel-identical
+   in light and 13.39:1 in dark. */
+.player-amrap-list .amrap-play-btn { color: var(--ink); }
 
 /* ---------- TWO-LINE EXERCISE ROW (2026-08-23) ----------
    Chris: the row was "much too busy" — order number, name, reps, weight and
@@ -5348,9 +5372,14 @@ h1, h2, h3 {
    cream, white reads as a hole — so it inverts: the app's darkest ink with
    the numeral knocked out of it. --text rather than #000, which is off this
    palette entirely and would be the only true black in the app. */
+/* The numeral has to invert WITH the circle. Hard-coded white worked only in
+   light: in dark --text is the warm white, so the circle went near-white and
+   the numeral stayed white - 1.13:1, invisible. --bg is the one token that is
+   right in both (light #F8F8F8, which is what the white already was; dark
+   --night). 13.9:1. */
 .player-sets-list .set-row-num {
   background: var(--text);
-  color: #FFFFFF;
+  color: var(--bg);
 }
 
 /* ---------- THE SUPERSET'S SET MARKER (2026-10-16) ----------
