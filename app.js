@@ -3830,20 +3830,6 @@ function closeSupportScreen() {
   document.getElementById("support-overlay").classList.remove("visible");
 }
 
-// Block notes modal (2026-08-12) — opens by itself when a block loads and
-// must be dismissed before the member can reach Start, which the overlay
-// physically covers. Replaces the inline "Before You Start" panel that used
-// to sit on the ready screen.
-function openBlockNotes(blockLabel, notes) {
-  document.getElementById("block-notes-eyebrow").textContent = blockLabel || "";
-  document.getElementById("block-notes-body").textContent = notes;
-  showOverlay("block-notes-overlay");
-}
-
-function closeBlockNotes() {
-  document.getElementById("block-notes-overlay").classList.remove("visible");
-}
-
 // ---------------- Block summary rendering (circuit detail screen) ----------------
 
 // Collapsible per-exercise technique cue (2026-08-11) — pulls from the same
@@ -6593,7 +6579,6 @@ const Player = {
   skippedPhases: new Set(),
   setsChecked: [],
   tickOrder: [],
-  notesShownFor: new Set(),
   restIntervalId: null,
   restRemaining: 0,
   restDeadlineAt: null,
@@ -6652,8 +6637,6 @@ const Player = {
     this.emomSeqByMinute = {};
     this.cardioChoice = null;
     this.cardioMinutes = 0;
-    // Reset per workout, so the explainers come back for the next session.
-    this.notesShownFor = new Set();
     this.steppingBack = false;
     this.restIncoming = false;
     closeExerciseVideo();
@@ -6779,7 +6762,6 @@ const Player = {
       tickOrder: this.tickOrder,
       cardioChoice: this.cardioChoice,
       cardioMinutes: this.cardioMinutes,
-      notesShownFor: [...this.notesShownFor],
       // Session-only, but a resume IS the same session - coming back from a
       // phone call to the exercise you swapped away from would be its own bug.
       swaps: this.swaps,
@@ -6843,7 +6825,6 @@ const Player = {
     this.emomSeqByMinute = rec.emomSeqByMinute || {};
     this.cardioChoice = rec.cardioChoice || null;
     this.cardioMinutes = rec.cardioMinutes || 0;
-    this.notesShownFor = new Set(rec.notesShownFor || []);
     this.steppingBack = false;
     this.restIncoming = false;
     this.paused = false;
@@ -7731,7 +7712,6 @@ const Player = {
     if (worthKeeping) this.persist(); else clearInProgress();
     this.stop();
     this.closeSkipConfirm();
-    closeBlockNotes();
     // Or the panel is still sitting there over the home tab on the way out.
     this.hideBlockTransition();
     showTab("tab-home");
@@ -8148,14 +8128,6 @@ const Player = {
     // position to rest is the same mistake with a countdown on it. The
     // lead-in is for work.
     if (!phase || phase.kind === "rest") { this.beginPhaseTimer(); return; }
-    // beginPhaseTimer() already does this "belt-and-braces", in its own words,
-    // so that no path can leave the block-notes modal stranded over a running
-    // timer. The countdown now sits in FRONT of that guard: without this line
-    // an explainer left open would spend three seconds underneath the Get
-    // Ready card — two stacked modals — before beginPhaseTimer() got to close
-    // it. Said in both places on purpose; the one below still guards the
-    // routes that never come through here.
-    closeBlockNotes();
     // Both lines come from what the screen underneath already says. The four
     // phase kinds that can show a Start button each word their own heading and
     // sub-pill correctly (an exercise name, a block label, "Cardio — Your
@@ -8208,11 +8180,6 @@ const Player = {
   beginPhaseTimer() {
     document.getElementById("player-start-btn").style.display = "none";
     document.getElementById("player-controls").style.display = "flex";
-    // Belt-and-braces: the notes modal has to be dismissed to reach Start, so
-    // it should already be closed by the time we get here. Kept so no code
-    // path can leave it stranded over a running timer — that was the old
-    // inline panel's EMOM bug (2026-08-11), and it's cheap to prevent again.
-    closeBlockNotes();
     if (this.currentPhase().kind === "amrap") {
       document.getElementById("player-round-counter").style.display = "flex";
     }
@@ -8509,7 +8476,6 @@ const Player = {
     const nextSetEl = document.getElementById("player-next-set");
     if (nextSetEl) nextSetEl.hidden = true;
     document.getElementById("player-start-btn").style.display = "none";
-    closeBlockNotes();
     document.getElementById("player-total-clock").style.display = "none";
     document.getElementById("player-sets-list").style.display = "none";
     document.getElementById("player-superset-list").style.display = "none";
@@ -8540,26 +8506,15 @@ const Player = {
     document.getElementById("player-pause-btn").textContent = "Pause";
     paintClockUrgency(null);
 
-    // The explainer describes a *format*, so it shows once per format per
-    // workout — not once per block (2026-08-19, Chris). Three straight-set
-    // blocks used to mean the same paragraph three times, and identical
-    // popups teach members to dismiss popups unread, which costs the reading
-    // of the first one and of a genuinely different format later in the same
-    // session. Per workout rather than ever: the knowledge decays, and a new
-    // session is the right place to re-teach it.
-    // ...and all of that is now history (2026-12-04, Chris: "move the editable
-    // paragraph inline, drop the modal"). The explainer is the same
-    // phase.blockNotes text, still reworded from Admin -> Settings -> Workout
-    // Settings, but it is printed on the block transition screen below rather
-    // than thrown in front of the member as a popup to dismiss.
-    //
-    // The once-per-session rule went with it, and deliberately. Its whole
-    // reason was that the popup INTERRUPTED: "identical popups teach members
-    // to dismiss popups unread". A paragraph sitting on a screen interrupts
-    // nobody and costs a glance to skip, so the third straight-sets block can
-    // carry it too. notesShownFor is now unused and openBlockNotes() has no
-    // caller left. Both left in place rather than ripped out inside a change
-    // this size - see NOTES.md.
+    // The per-block explainer is printed inline on the block transition
+    // screen, off phase.blockNotes (see showBlockTransition) — the same
+    // BLOCK_FORMAT_NOTES text staff reword in Admin -> Settings -> Workout
+    // Settings. It used to arrive here as a popup shown once per format per
+    // workout, rationed because "identical popups teach members to dismiss
+    // popups unread"; the modal and that rule were both dropped on
+    // 2026-12-04 (Chris: "move the editable paragraph inline, drop the
+    // modal"). A paragraph sitting on a screen interrupts nobody, so every
+    // block carries it now, including the third straight-sets block in a row.
 
     if (phase.kind === "work" || phase.kind === "rest") {
       setPlayerExerciseHeading(phase.kind === "work"
@@ -11658,8 +11613,6 @@ function wireRemainingControls() {
     const name = document.getElementById("player-video").dataset.exName;
     if (name) openExerciseVideo(name);
   });
-  on("block-notes-got-it-btn", "click", closeBlockNotes);
-
   on("checkin-close-btn", "click", closeCheckinModal);
   on("checkin-save-btn", "click", saveCheckinForm);
   on("checkin-skip-btn", "click", () => {

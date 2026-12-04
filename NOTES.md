@@ -8003,15 +8003,21 @@ rules, which are real logic rather than config and want their own design pass.
 
 ## Left behind by the block transition screen (2026-12-04)
 
-- **The block-notes modal is now dead code.** The explainer moved inline onto
-  the new transition screen (Chris: "move the editable paragraph inline, drop
-  the modal"), so nothing calls `openBlockNotes()` any more and
-  `Player.notesShownFor` is never read. `closeBlockNotes()` is still called in
-  a few places as harmless cleanup, and `#block-notes-overlay` plus
-  `#block-notes-got-it-btn` are still in index.html. Left in place rather than
-  ripped out inside an already-large change — **it should be removed, but as
-  its own commit.** Admin → Settings → Workout Settings still works and still
-  matters: the transition screen reads the same `BLOCK_FORMAT_NOTES` text.
+- ~~**The block-notes modal is now dead code.**~~ **Removed 2026-12-04**, in
+  its own commit. Gone: `openBlockNotes()`, `closeBlockNotes()` and its four
+  call sites, `Player.notesShownFor` (including its `persist()`/`restore()`
+  fields), `#block-notes-overlay`, `#block-notes-got-it-btn` and its handler,
+  and the `.block-notes-eyebrow` / `.block-notes-card` / `.block-notes-got-it`
+  CSS. `BLOCK_FORMAT_NOTES` and the `LIVE_BLOCK_NOTES_KEY` override bridge are
+  untouched — only the modal was dead, not the copy, and Admin → Settings →
+  Workout Settings still rewords the text the transition screen prints.
+  - One class was deliberately **kept**: `.block-notes-body` is also worn by
+    `#skip-confirm-body`, so it is still live under a now-misleading name.
+    Renaming it means touching the skip-confirm overlay, which did not belong
+    in a cleanup commit. Rename it if you are next in that file.
+  - A resume record written before this change still carries a
+    `notesShownFor` array; `restore()` simply ignores it now, so old
+    in-progress sessions resume fine.
 
 - **`blockHeading()` keeps labels that only reword the type.** It drops a
   label that exactly matches the type or an exercise name, but not one that

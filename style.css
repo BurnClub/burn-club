@@ -2357,20 +2357,11 @@ h1, h2, h3 {
   color: var(--text-muted);
 }
 
-/* "Before You Start" block notes. Were an inline panel on the player's
-   ready screen through 2026-08-11 (grey card, then no card at all); moved
-   into a modal on 2026-08-12 — Chris found the inline section distracting
-   at the top of a workout. Reuses the .cardio-log-overlay/.cardio-log-card
-   popup shell; only the two text elements are bespoke. */
-.block-notes-eyebrow {
-  margin: 0 0 4px;
-  text-align: center;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-body);
-  text-transform: uppercase;
-  letter-spacing: var(--track-eyebrow);
-  color: var(--text-muted);
-}
+/* Centred body copy inside a .cardio-log-card popup. Written for the
+   "Before You Start" block-notes modal, which is gone (2026-12-04 — the
+   explainer moved inline onto the block transition screen); #skip-confirm-body
+   still uses it, so the rule stays under its original name rather than
+   renaming a class on a live overlay in a cleanup commit. */
 .block-notes-body {
   margin: 0 0 20px;
   font-size: var(--text-sm);
@@ -2379,25 +2370,6 @@ h1, h2, h3 {
   line-height: var(--leading-body);
   text-align: center;
 }
-/* "Got It" is the only way out of this popup — the ✕ was dropped as
-   redundant (2026-08-12, Chris). That makes the button reachability a
-   correctness concern, not just a style one: a long staff-written note
-   could otherwise grow the card past the screen and strand the button
-   off-bottom with no other way to dismiss. Capping the height and letting
-   the card scroll guarantees it can always be reached.
-   Bounded by the overlay (the phone frame) rather than vh — the overlay is
-   inset:0 inside the phone, so vh units resolve against the browser window
-   and let the card grow taller than the phone, putting the button off the
-   bottom edge. */
-.block-notes-card {
-  max-height: 100%;
-  overflow-y: auto;
-}
-.block-notes-got-it {
-  display: block;
-  width: 100%;
-}
-
 .player-amrap-list {
   display: none;
   flex-direction: column;
@@ -3046,7 +3018,7 @@ h1, h2, h3 {
    rather than introducing a new popup shell. */
 /* 100% (the overlay/phone frame), not vh (the browser window) — vh let this
    long form grow taller than the phone and push its Save button off the
-   bottom edge. Same fix as .block-notes-card (2026-08-12). */
+   bottom edge. */
 .health-profile-card { max-height: 100%; overflow-y: auto; }
 .health-profile-card .field { margin-bottom: 14px; }
 
