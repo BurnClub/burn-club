@@ -119,12 +119,20 @@ check(bodyOfFn("armWeightBox").indexOf("wireWeightBoxTyping(input)") !== -1,
 
 // Every place a number is taken from a box goes through the one function.
 check(CODE.indexOf("parseLoggedWeight(input.value)") !== -1, "typing goes through parseLoggedWeight");
-var seeding = CODE.indexOf("if (this.setWeights[input.dataset.key] != null) {");
-check(seeding !== -1 && CODE.lastIndexOf("parseLoggedWeight", seeding) > seeding - 300,
+// Retargeted 2026-12-05: the pre-fill is seeded in renderRestLog now, when a
+// rest card opens, rather than written down a column of boxes. Same rule - a
+// pre-fill can itself be a number the app would no longer accept, so it is
+// parsed before it is stored, not trusted because it was stored once.
+var seedLoop = playerMethod("renderRestLog(phase, ref, setNum)");
+check(seedLoop.indexOf("parseLoggedWeight(input.value)") !== -1,
   "and so does the pre-fill, which can hold a bad number typed before this fix");
+check(seedLoop.indexOf('if (parsed.state !== "ok") return;') !== -1
+   && seedLoop.indexOf('if (parsed.state !== "ok") return;')
+      < seedLoop.indexOf("this.setWeights[input.dataset.key] = parsed.value;"),
+  "and a pre-fill the app would refuse is flagged WITHOUT being stored");
 check(CODE.indexOf("markWeightInput(input, parsed)") !== -1, "a refused number is marked on the row");
-check(CODE.indexOf("setWeightBoxValue(other, standing)") !== -1,
-  "and every row the carry-down writes to goes through the one writer, which marks it (T-90)");
+check(seedLoop.indexOf("markWeightInput(input, parsed)") !== -1,
+  "and every box the card builds goes through the one marker, refused or not (T-90)");
 
 // Where the carry-down lives, and what it is allowed to write.
 //
@@ -147,22 +155,29 @@ function playerMethod(sig) {
   }
   return "";
 }
-var carry = playerMethod("carryWeightDown(input, inputs)");
-check(carry.indexOf("setWeightBoxValue(other, standing)") !== -1,
-  "the carry-down lives in the player's carryWeightDown, where both directions share one walk");
-// What it carries is read off the COLUMN, not off the keystroke: the
-// nearest weight the app would store at or above the row (tester T-94).
-check(carry.indexOf("parseLoggedWeight(other.value)") !== -1
-   && carry.indexOf("if (parsed.state === \"ok\") standing = parsed.value;") !== -1,
-  "and what it carries is the number the row above it SHOWS, only when the app accepts it");
-// The one thing that must never happen: a refused number written into another
-// member's row. parsed.value is null for a refusal, so the danger is not the
-// value itself but a branch that writes before checking.
-check(carry.split("parsed.value").length - 1 === 1,
-  "the parsed number is read once, on that line, and nowhere else in the walk");
-var record = playerMethod("recordSetWeight(input, inputs, parsed)");
-check(record.indexOf("this.carryWeightDown(input, inputs)") !== -1
-   && record.indexOf("this.syncExerciseWeight(input.dataset.exName, inputs)") !== -1,
-  "and every keystroke runs the walk and then re-reads the column, accepted or refused");
+var carry = playerMethod("slotPrefill(phase, slot)");
+check(carry.indexOf("this.allSlotsForExercise(phase, slot.name, slot.cue)") !== -1
+   && carry.indexOf("if (s.num >= slot.num) break;") !== -1,
+  "the carry lives in the player's slotPrefill, one walk up the sets of that exercise");
+// What it carries is read off the COLUMN, not off the keystroke: the nearest
+// weight the app would store at or above the row (tester T-94). Stronger than
+// the old version, which parsed what the box above SHOWED - setWeights only
+// ever holds numbers the app accepted, so there is nothing to re-judge.
+check(carry.indexOf("if (this.setWeights[s.key] != null) standing = this.setWeights[s.key];") !== -1,
+  "and what it carries is the nearest weight the app would STORE at or above it");
+// The one thing that must never happen: a refused number carried onto another
+// set. The old walk parsed box values and so had to be careful to check before
+// writing; this one never looks at a box at all, which is the stronger form of
+// the same guarantee.
+check(carry.indexOf("parseLoggedWeight") === -1 && carry.indexOf("parsed") === -1,
+  "the walk never reads an unjudged number - it cannot carry one");
+var record = playerMethod("recordRestWeight(input)");
+check(record.indexOf("this.syncLoggedExerciseWeight(") !== -1,
+  "and every keystroke re-reads the column, accepted or refused");
+// Unconditional: outside the ok/else branch, or a refusal would leave the
+// exercise standing at the number before it.
+check(record.indexOf("this.syncLoggedExerciseWeight(")
+      > record.indexOf("else delete this.setWeights[key];"),
+  "after the store or the delete, never inside one of them");
 
 print("\n  " + pass + " passed, " + fail + " failed");
