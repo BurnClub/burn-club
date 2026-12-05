@@ -8028,11 +8028,22 @@ rules, which are real logic rather than config and want their own design pass.
   `openWorkoutOverview()` print the same pair. Fixing it means tightening the
   redundancy test in one place and checking all three screens.
 
-- **Row thumbnails are cut from the transition screen until the clip intros
-  are trimmed.** The mockup puts a 62×35 clip thumbnail on each move row. It
-  was built and then removed for two measured reasons: every clip currently
-  opens on the Burn Club "K" title card, so the rows came out as identical
-  logo boxes; and `preload="metadata"` took each clip to `readyState 4` (fully
-  buffered), which on a screen that precedes every block would make it the
-  most expensive video surface in the app. Worth revisiting once the
-  intro-trimming workstream lands and a real first frame exists.
+- **Row thumbnails are BACK on the transition screen (2026-12-05).** The
+  mockup's 62×35 clip thumbnail was built on 12-04, removed the same day on
+  two measurements, and rebuilt on 12-05 at Chris's ask after both were
+  re-taken. One of the two was wrong, and it is the one that killed it:
+  `readyState 4` is HAVE_ENOUGH_DATA, **not** "fully buffered". Reading
+  `video.buffered` on the 2.8 MB / 26.8s worst case, `preload="metadata"`
+  alone buffers 3% (~85 KB); it is the **seek** that costs, at 36% (~1.0 MB).
+  The logo was real but the logo is a *crossfade* whose length varies per
+  clip — bulgarian and lat-pulldown are clean by t=1.0, barbell-bench-press
+  is still showing it at t=1.0 and clean at t=2.0 — so the frame is `#t=2`.
+  Rows fill lazily through an IntersectionObserver (verified: 9-row list,
+  7 filled at rest, 9 after scrolling).
+
+  Still open: a **poster image per exercise** would be ~15 KB instead of
+  ~1 MB and is the right end state, but it wants the intro-trimming
+  workstream plus somewhere to put ~688 stills. Until then the preview pays
+  roughly a megabyte per row a member actually scrolls to — mitigated by
+  the fact that `renderDemoStrip` fetches the same clips on the rest screen
+  a minute later, so a thumbnail warms that cache rather than duplicating it.
