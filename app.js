@@ -11776,9 +11776,24 @@ function wireRemainingControls() {
     const el = e.target;
     if (!el || !el.classList.contains("weight-log-input")) return;
     // Tapping a pre-filled box used to drop the caret wherever the thumb
-    // landed, so correcting 80 to 85 produced 8850 (tester T-60). Deferred a
-    // tick because the caret is placed after focus.
-    setTimeout(() => { try { el.select(); } catch (_) {} }, 0);
+    // landed, so correcting 80 to 85 produced 8850 (tester T-60).
+    //
+    // selectWeightBoxOnFocus(), not a bare el.select() (2026-12-05). The
+    // bare call selected the text and nothing else, so these boxes were
+    // never ARMED: armWeightBox() sets weightBoxWired and weightBoxFresh,
+    // and without them undoWeightSplice() and armWeightBoxOnTap() both
+    // return at their first line. That left the rest card - the app's main
+    // weight entry now, and always pre-filled - without the protection T-74,
+    // T-80, T-83, T-85 and T-91 are about: a SECOND tap into an already
+    // focused box fires no focus event, so the caret went wherever the thumb
+    // landed and the correction was spliced into the old number (135, tap,
+    // 4 -> 1345, under the cap, no warning, carried onto the later sets).
+    //
+    // armWeightBoxOnTap's own comment says a box is armed "the moment it is
+    // first focused or first filled ... so a fourth place cannot forget".
+    // This was the fourth place, and it forgot. It also does the deferred
+    // second pass this used to do by hand.
+    selectWeightBoxOnFocus(el);
   });
   on("round-plus-btn", "click", () => {
     Player.bumpRounds(1);

@@ -472,9 +472,15 @@ check(bodyOfFn("wireWeightBoxTyping").indexOf('"input"') !== -1
   "the correction listens for input, in the capture phase");
 check(bodyOfFn("wireWeightBoxTyping").indexOf("beforeinput") === -1,
   "and not for beforeinput, which the real browser did not deliver");
-check((CODE.match(/=> selectWeightBoxOnFocus\(input\)/g) || []).length === 3,
+// Counted as CALLS, not as one spelling of a call. The rest card's handler
+// takes the element from the event and calls it directly rather than through
+// an `=> selectWeightBoxOnFocus(input)` arrow, and counting the arrow form
+// alone is how that screen went a week unarmed without this check noticing
+// (2026-12-05): the count simply went 3 -> 2 and read as "a screen was
+// removed" rather than "a screen was added that does not arm its boxes".
+check((CODE.match(/selectWeightBoxOnFocus\(/g) || []).length - 1 === 3,
   "all three weight screens still go through the one focus helper (got "
-  + (CODE.match(/=> selectWeightBoxOnFocus\(input\)/g) || []).length + ")");
+  + ((CODE.match(/selectWeightBoxOnFocus\(/g) || []).length - 1) + ")");
 // select() is a no-op on a number input and setSelectionRange() throws there,
 // so the input type is part of this fix, not a detail of the markup.
 var emomTag = (HTML.match(/<input[^>]*id="player-emom-weight-input"[^>]*>/) || [""])[0];
