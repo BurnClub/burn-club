@@ -6987,13 +6987,23 @@ h1, h2, h3 {
   margin-top: var(--gap-item);
   padding-bottom: 4px;
 }
+/* A WHITE CARD, not the tinted row it was (Chris, 2026-12-05: "i want the
+   preview pages to look like the mock up ... white card for exercises").
+
+   The shadow is not decoration. Light --bg is #F8F8F8 and --card-white is
+   #FFFFFF, which is nearly no contrast at all, so without --shadow-card -
+   the token the app's other 16 cards already use - a white row on this panel
+   reads as no card. In dark mode --card-white and --field-bg are BOTH
+   --night-surface, so this whole change is light-mode-only and dark is
+   pixel-identical to before. */
 .transition-move {
   display: flex;
   align-items: center;
   gap: var(--gap-item);
-  background: var(--field-bg);
+  background: var(--card-white);
   border-radius: var(--radius-sm);
   padding: var(--pad-box);
+  box-shadow: var(--shadow-card);
 }
 /* --text rather than --accent-on-tint, which is what a tinted pill normally
    takes. --periwinkle is a 0.16-alpha blue, so on the row's own --field-bg it
@@ -7014,10 +7024,37 @@ h1, h2, h3 {
   align-items: center;
   justify-content: center;
 }
-/* The mockup puts a 62x35 clip thumbnail on each row. Built, measured and
-   taken back out — see renderTransitionMoves() in app.js for the two
-   measurements that killed it (every clip opens on the logo title card, and
-   preload="metadata" buffered them whole). */
+/* The mockup's 62x35 clip thumbnail, back on 2026-12-05 at Chris's ask after
+   both of the measurements that removed it were re-taken — see
+   renderTransitionMoves() in app.js. 62x35 is 16:9, which is the clips' own
+   shape (they measure 1280x720), so object-fit has nothing to crop.
+
+   The box keeps its size whether or not a video is inside it. Rows fill in
+   lazily as they are scrolled to, and a list that changed height as each one
+   arrived would shift the row under the member's thumb. */
+.transition-move-thumb {
+  flex: 0 0 auto;
+  width: 62px;
+  height: 35px;
+  /* 6px, not --radius-sm's 10px: on a 35px-tall box a 10px corner reads as
+     a lozenge rather than a rounded frame. There is no --radius-xs token. */
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--field-bg);
+  display: block;
+}
+.transition-move-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  /* It is a still. Nothing should offer to play it from here - the demo strip
+     on the rest screen is the surface that does that. */
+  pointer-events: none;
+}
+/* An exercise with no clip, and a clip that failed to load, land on the same
+   quiet box rather than a broken-video icon or an empty hole. */
+.transition-move-thumb-none { background: var(--field-bg); }
 .transition-move-main { flex: 1; min-width: 0; }
 .transition-move-name {
   margin: 0;
@@ -7027,18 +7064,42 @@ h1, h2, h3 {
   color: var(--text);
 }
 .transition-move-sub { margin: 2px 0 0; font-size: var(--text-xs); color: var(--text-muted); }
-/* --accent-on-tint, not --accent-text. The row sits on --field-bg, which IS
-   a tint, and that is the exact case this token exists for: --accent-text on
-   it measured 4.13:1, and 16px bold is NOT WCAG "large text" (that starts at
-   18.66px bold), so it needs 4.5 rather than 3. The same trap the stylesheet
-   already records for --danger-text and --accent-text on a periwinkle tint. */
+/* --accent-text again, now that the row is white (2026-12-05).
+   --accent-on-tint was here for one reason, recorded when it went in: the row
+   sat on --field-bg, --accent-text on that tint measured 4.13:1, and 16px
+   bold is NOT WCAG "large text" (that starts at 18.66px bold) so it needed
+   4.5 rather than 3. The row is --card-white now and that reason is gone -
+   re-measured on #FFFFFF, --accent-text is 4.83:1 and passes. It is also the
+   brighter action blue the mockup shows for this number, where
+   --accent-on-tint is the dark navy. In dark mode the two tokens are the same
+   colour (--accent-on-tint: var(--accent-text)), so nothing moves there. */
 .transition-move-presc {
   flex: 0 0 auto;
   font-family: var(--font-heading);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
-  color: var(--accent-on-tint);
+  color: var(--accent-text);
+  /* Capped, and right-aligned so the figure still lines up down the list.
+     The thumbnail takes 62px out of a 311px row and the name column was
+     paying all of it - "Lat Pulldown" wrapped onto two lines and so did
+     "No weight logged yet" under it. 92px lets the UNIT drop under the
+     figure instead, which costs this column nothing a member reads and
+     gives the name back what the thumbnail took. Measured at 375: row
+     height 87px -> 67px, and "No weight logged yet" stopped wrapping.
+
+     104, not less: the cap must clear the widest run that CANNOT break, and
+     "10-10-10-10" is 98px of unbreakable figure (transitionPrescHtml pins
+     each figure with nowrap, and a nowrap run wider than its own max-width
+     does not fold - it spills out of the card). 104 leaves a little room
+     over that 98 rather than sitting exactly on it. */
+  max-width: 104px;
+  text-align: right;
 }
+/* The figure must never come apart. Line breaking is allowed after a hyphen,
+   so a capped "10-10-10-10" would wrap as "10-10-" / "10-10" and read as two
+   different numbers. transitionPrescHtml() puts it in this span for exactly
+   that reason; the unit is left outside it, free to wrap. */
+.transition-move-presc .presc-fig { white-space: nowrap; }
 
 /* The way out of the screen. Outside .transition-body so it cannot scroll
    away: on a nine-station circuit the CTA would otherwise be below the fold

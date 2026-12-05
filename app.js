@@ -4236,24 +4236,51 @@ function startBlockLabel(block) {
 // One row per movement: what it is called, what you lifted last time, and
 // what this block asks of it.
 //
-// NO THUMBNAIL, and that is a deliberate departure from the mockup, taken
-// after building it and looking at it (2026-12-04). Two measurements killed
-// it, both of them things the mockup could not have known:
+// THE THUMBNAIL IS BACK (Chris, 2026-12-05: "i want the preview pages to look
+// like the mock up ... white card for exercises and the video preview as
+// well"). It was taken out on 2026-12-04 on two measurements, and re-measuring
+// both before rebuilding it is what makes this a decision rather than a
+// reversal. One of the two was simply wrong.
 //
-//   1. The clips do not have a usable first frame yet. Every one of them opens
-//      on the Burn Club "K" title card, which is what the intro-trimming
-//      workstream exists to remove — so six rows came out as six identical
-//      logo boxes that told the member nothing about the movement.
-//   2. They are not cheap to show. preload="metadata" was supposed to cost a
-//      header; the browser took every clip to readyState 4 (fully buffered)
-//      instead. renderDemoStrip goes out of its way to avoid exactly that —
-//      "a paused video downloads nothing more" — and this screen sits in
-//      front of EVERY block, so it would have been the most expensive video
-//      surface in the app, for a picture of a logo.
+//   1. "Every clip opens on the Burn Club K title card." TRUE at t=0, and it
+//      is why a thumbnail cannot just be the first frame. But the logo is a
+//      CROSSFADE, not a held card, so there is a clean frame close behind it.
+//      Frames grabbed off the clips themselves:
+//        bulgarian-split-squats  t=0 logo   t=0.3 dissolving   t=1.0 clean
+//        lat-pulldown            t=0 logo                      t=1.0 clean
+//        barbell-bench-press     t=0 logo   t=1.0 STILL LOGO   t=2.0 clean
+//      The intro is NOT the same length on every clip — bench press runs a
+//      darker, longer title than the other two, and t=1 caught it mid-fade.
+//      t=2 is clean on all of them, so that is the frame, and a media
+//      fragment gets it without a line of JavaScript: src="...mp4#t=2".
+//      (If a clip is ever shorter than 2s the browser clamps to the end,
+//      which is still real footage. The shortest in the library is 7.6s.)
 //
-// The demo strip already answers "show me the movement", on the rest screen,
-// where there is time to watch it. Worth revisiting here once the intros are
-// trimmed and a real poster frame exists.
+//   2. "preload=metadata took every clip to readyState 4 (fully buffered)."
+//      This one was a MISREADING, and it is the reason the feature was
+//      dropped. readyState 4 is HAVE_ENOUGH_DATA — enough buffered to play
+//      through at the current rate — NOT "the whole file". Reading
+//      video.buffered on the 2.8 MB / 26.8s worst case in the library:
+//        preload="metadata", no fragment   0.69s buffered   3%   ~85 KB
+//        preload="metadata" + #t=1         9.74s buffered  36%  ~1.0 MB
+//      So metadata alone is cheap; it is the SEEK that costs, because the
+//      browser reads forward from the start to reach the seek point.
+//
+// 1 MB a row is still too much to spend on every row of a nine-station
+// circuit, so the rows load LAZILY — see wireTransitionThumbs(). A row builds
+// its <video> only when it is actually scrolled into view, so a member who
+// starts the block without reading to the bottom pays for what they saw and
+// nothing else.
+//
+// Worth knowing when weighing the cost: this is not new bandwidth so much as
+// EARLIER bandwidth. renderDemoStrip fetches these same clips on the rest
+// screen a minute later, so a thumbnail warms the cache for the demo that
+// follows it.
+//
+// The real fix is still a poster image per exercise — ~15 KB instead of
+// ~1 MB — which wants the intro-trimming workstream and a place to put 688
+// stills. Until then this is the honest version: real frames, lazily, at a
+// measured price.
 // The name every row shares, or null. rowLabelFor() drops a shared name from
 // the rows themselves — Chris's Left Leg / Right Leg EMOM would otherwise be
 // two identical lines — which works on a work screen because the big heading
@@ -4276,16 +4303,119 @@ function renderTransitionMoves(block, moves) {
     const sub = !tracks ? "Bodyweight"
       : last ? `Last time ${last} lb`
       : "No weight logged yet";
+    const lib = EXERCISE_LIBRARY.find((x) => x.name === e.name);
+    const url = lib && lib.videoUrl;
+    // data-thumb, not a <video> — nothing is fetched until the row is seen.
+    // The empty box is NOT a missing state: it is what every row looks like
+    // until wireTransitionThumbs() reaches it, so it has to be the same size
+    // as a filled one or the list reflows as the member scrolls.
+    const thumb = url
+      ? `<span class="transition-move-thumb" data-thumb="${esc(url)}"></span>`
+      : `<span class="transition-move-thumb transition-move-thumb-none"
+              aria-hidden="true"></span>`;
     return `
       <div class="transition-move">
         ${numbered ? `<span class="transition-move-num">${i + 1}</span>` : ""}
+        ${thumb}
         <div class="transition-move-main">
           <p class="transition-move-name">${esc(rowLabelFor(e, sharedName))}</p>
           <p class="transition-move-sub">${esc(sub)}</p>
         </div>
-        <span class="transition-move-presc">${esc(transitionPresc(block, e))}</span>
+        <span class="transition-move-presc">${transitionPrescHtml(block, e)}</span>
       </div>`;
   }).join("");
+}
+
+// The prescription, with the NUMBERS made unbreakable and everything else
+// left free to wrap.
+//
+// The thumbnail costs the row 62px and the name column was paying all of it,
+// so the prescription is capped (see .transition-move-presc) and its words
+// wrap instead. The cap is only safe if no single unbreakable run is wider
+// than it — and line breaking is allowed AFTER A HYPHEN, so a 4-set scheme
+// is the hazard in both directions: left alone "10-10-10-10" comes apart as
+// "10-10-" / "10-10" and reads as two different numbers, and pinned with
+// nowrap it is 98px that will not fold.
+//
+// So: only tokens that actually look like a figure get nowrap, one token at
+// a time. Spaces between them stay ordinary wrap points, which is what keeps
+// the widest shape this produces — "12 reps + 30s hold", 101px if pinned
+// whole — inside the cap.
+//
+// MEASURED at 375 (--text-md bold), the reason the cap is 104 and not less:
+//   "10-10-10-10"    98px   <- the widest unbreakable token in the library
+//   "12 reps + 30s" 101px   <- only if pinned whole, which is why it is not
+//   "10-8-8-6"       69px
+const PRESC_FIGURE = /\d/;
+function transitionPrescHtml(block, e) {
+  const text = transitionPresc(block, e);
+  if (!text) return "";
+  return text.split(" ").map((tok) =>
+    PRESC_FIGURE.test(tok) ? `<span class="presc-fig">${esc(tok)}</span>` : esc(tok)
+  ).join(" ");
+}
+
+// Fills the thumbnails in, one row at a time, as they are scrolled into view.
+//
+// Lazily on purpose: a seeked frame costs up to ~1 MB (the numbers are in the
+// comment above renderTransitionMoves), and a nine-station circuit would spend
+// all nine before the member had read past the third. An IntersectionObserver
+// means an unread row at the bottom of the list costs nothing at all.
+//
+// Each row is filled ONCE and the observer lets it go, so scrolling up and
+// down a list does not re-create videos that are already there.
+function wireTransitionThumbs() {
+  const host = document.getElementById("transition-moves");
+  if (!host) return;
+  // Tear down the previous block's observer, or the observers stack up one
+  // per block for the length of the workout.
+  if (host._thumbObserver) { host._thumbObserver.disconnect(); host._thumbObserver = null; }
+
+  const pending = host.querySelectorAll(".transition-move-thumb[data-thumb]");
+  if (!pending.length) return;
+
+  const fill = (box) => {
+    const url = box.dataset.thumb;
+    if (!url || box.dataset.filled === "1") return;
+    box.dataset.filled = "1";
+    // #t=2 lands past the logo crossfade on every clip measured; muted +
+    // playsInline so iOS renders
+    // the frame inline instead of handing it to the fullscreen player. No
+    // controls and never played — this is a still, not a video surface. The
+    // demo strip on the rest screen is where these actually play.
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "metadata";
+    v.tabIndex = -1;
+    v.setAttribute("aria-hidden", "true");
+    v.src = `${url}#t=2`;
+    // A clip that fails to load leaves the plain box rather than a broken
+    // element - the row still reads correctly without it.
+    v.addEventListener("error", () => { v.remove(); box.classList.add("transition-move-thumb-none"); });
+    box.appendChild(v);
+  };
+
+  if (typeof IntersectionObserver !== "function") {
+    // No observer (old WebView): fill them all rather than show none.
+    pending.forEach(fill);
+    return;
+  }
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      fill(entry.target);
+      obs.unobserve(entry.target);
+    });
+  }, {
+    // The scrolling box is .transition-body, not the page.
+    root: document.getElementById("transition-body"),
+    // A little ahead of the scroll, so the frame is there by the time the row
+    // is, rather than popping in under the member's eyes.
+    rootMargin: "120px 0px",
+  });
+  pending.forEach((box) => obs.observe(box));
+  host._thumbObserver = obs;
 }
 
 // What this block asks of one movement. Where the number lives depends on the
@@ -8399,6 +8529,12 @@ const Player = {
     // ignored and the browser hands back the old offset on the way in - the
     // exact trap the move picker fell into for months (tester T-89).
     document.getElementById("transition-body").scrollTop = 0;
+    // AFTER the panel is visible and AFTER the scroll is reset, both of which
+    // this depends on. An IntersectionObserver on a display:none panel sees
+    // zero-sized boxes and reports nothing intersecting, and one wired before
+    // the scroll reset would have measured against the previous block's
+    // offset — the same trap recorded just above for scrollTop itself.
+    wireTransitionThumbs();
     this.noteScreenChanged();
   },
 
