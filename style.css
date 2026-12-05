@@ -6796,6 +6796,36 @@ h1, h2, h3 {
   margin-top: auto;
 }
 
+/* ---------- AND NOW IT IS CENTRED (2026-12-05) ----------
+   Chris: "i think i want the cardio screen to just a timer. no need for
+   anything else at this point." The heading and the activity picker came off
+   in renderPhase(), which makes the note directly above actionable: centring
+   the middle "needs a wrapper element round the name/picker/clock group",
+   and with the name and the picker gone #player-center IS that group. No
+   wrapper, one hook.
+
+   Without this the screen is worse than it was before the strip, not better.
+   #player-controls and .player-foot BOTH carry margin-top:auto, and two auto
+   margins split the free space evenly between them - fine when the screen is
+   full, but with only a clock left it stranded Pause/Skip in the dead middle
+   of the page (measured: clock at y=85, controls floating at y=445, nothing
+   between them).
+
+   So the clock takes the space above it and the controls sit a fixed 24px
+   under the clock rather than halfway down the page. The foot keeps its own
+   margin-top:auto and so keeps the floor. Measured at 375x812: clock
+   85 -> 352, controls 445 -> 457, foot unmoved at 780.
+
+   margin-bottom:auto on the clock as well was tried and rejected - it splits
+   the space three ways and pushes the controls to y=540, a long way from the
+   clock they belong to. */
+#screen-player[data-phase-kind="cardio-choice"] #player-center {
+  margin-top: auto;
+}
+#screen-player[data-phase-kind="cardio-choice"] #player-controls {
+  margin-top: 24px;
+}
+
 /* ---------- THE REST CARD'S PAUSE (2026-12-04) ----------
    Chris: "hold and pause are essentially the same thing", so the rest card
    gets the word the app already uses on every timed screen instead of a

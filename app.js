@@ -8078,6 +8078,18 @@ const Player = {
       case "amrap":
       case "emom":
         return `This skips the whole ${phase.blockLabel} block, not just part of it.`;
+      // Cardio is ONE timed phase like an AMRAP or an EMOM, so skipping it
+      // ends the whole block - but it has no exerciseName, and without a case
+      // of its own it fell through to the default and asked members "Skip
+      // undefined and move on?" (found 2026-12-05 while stripping this screen
+      // back to a timer; pre-existing, not from that change).
+      //
+      // Not folded in with amrap/emom above, which would have read "the whole
+      // Cardio Choice block" - blockLabel is the admin's name for the block
+      // type, and it is the only one of the three that does not survive being
+      // dropped into a sentence.
+      case "cardio-choice":
+        return "This skips your whole cardio block, not just part of it.";
       case "superset":
         return `Skip this round of ${phase.exercises.length} exercises?`;
       case "sets":
@@ -8918,16 +8930,36 @@ const Player = {
       if (this.isNewBlockStart() || this.steppingBack) this.awaitStart(); else this.beginPhaseTimer();
     }
 
+    // JUST A TIMER (Chris, 2026-12-05: "i think i want the cardio screen to
+    // just a timer. no need for anything else at this point").
+    //
+    // The heading and the activity picker both came off this screen. The
+    // picker is the one that needed care, because it is NOT only decoration:
+    //
+    //   - logCardioBlock() returns without recording anything unless
+    //     this.cardioChoice is set, and
+    //   - next() only banks cardioMinutes `if (leaving.kind ===
+    //     "cardio-choice" && this.cardioChoice)`.
+    //
+    // So a cardio block with no choice logs no activity AND counts no
+    // minutes. Taking the picker off this screen is safe only because it was
+    // never the place the choice was made: showBlockTransition() renders its
+    // own picker and the member picks there, one screen earlier, which is
+    // where Chris moved it on 2026-12-04. This host was the correction - "two
+    // hosts, one value" in renderCardioPicker() - and correcting now means
+    // Back to the preview rather than a second picker over the clock.
+    //
+    // The heading is dropped rather than blanked to "": "Cardio — Your
+    // Choice" was saying what the block pill and the clock label under the
+    // clock already say twice over.
     if (phase.kind === "cardio-choice") {
-      setPlayerExerciseHeading("Cardio — Your Choice");
+      setPlayerExerciseHeading("");
       document.getElementById("player-sub-pill").textContent = phase.progressLabel;
       document.getElementById("player-video").style.display = "none";
       setPlayerVideo(null);
       setPlayerExerciseTechnique(null);
       document.getElementById("player-center").style.display = "flex";
       document.getElementById("player-clock-label").textContent = "Cardio";
-      document.getElementById("player-cardio-picker").style.display = "flex";
-      this.renderCardioPicker();
       this.remaining = phase.duration;
       this.updateClock();
       if (this.isNewBlockStart() || this.steppingBack) this.awaitStart(); else this.beginPhaseTimer();
