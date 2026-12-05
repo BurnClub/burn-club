@@ -5355,9 +5355,16 @@ function renderNextUp(phases, index) {
   const where = crossesBlock
     ? next.blockLabel || blockTypeLabel(next.blockType)
     : next.progressLabel || next.blockLabel || "";
-  el.innerHTML = `
-    <p class="next-set-label">Up next${where ? ` · ${esc(where)}` : ""}</p>
-    ${lines.map((t) => `<p class="next-set-line">${esc(t)}</p>`).join("")}`;
+  // Inside the same block, the moves listed here are the SAME moves already
+  // on screen immediately above - on a superset, both of them, verbatim. That
+  // cost 78px on a screen that overflowed by 140 (2026-12-04). Crossing INTO a
+  // new block they are news, so they stay; within a block only the position
+  // line does, which is what the approved mockup shows ("Up next  Rest 1:30,
+  // log it, then set 2").
+  el.innerHTML = crossesBlock
+    ? `<p class="next-set-label">Up next${where ? ` · ${esc(where)}` : ""}</p>
+       ${lines.map((t) => `<p class="next-set-line">${esc(t)}</p>`).join("")}`
+    : `<p class="next-set-label">Up next${where ? ` · ${esc(where)}` : ""}</p>`;
   el.hidden = false;
 }
 
@@ -7447,7 +7454,7 @@ const Player = {
                 data-move-index="${i}" aria-expanded="${open ? "true" : "false"}">
           <span class="superset-move-ord">${i + 1}</span>
           <span class="superset-thumb">${url
-            ? `<video muted playsinline preload="none" src="${esc(url)}"></video>`
+            ? `<video muted playsinline preload="metadata" src="${esc(url)}"></video>`
             : `<span class="superset-thumb-none">No demo</span>`}</span>
           <span class="superset-move-main">
             <span class="superset-move-name">${esc(rowLabelFor(e, oneMovement))}${
@@ -7458,12 +7465,21 @@ const Player = {
               : `<span class="superset-move-sub">${esc(ref)}</span>`}
           </span>
           ${open ? "" : `<span class="superset-move-reps">${esc(short)}</span>`}
+          ${open ? `<span class="superset-swap" data-swap="1">\u21c4 Swap</span>` : ""}
         </button>`;
     }).join("");
 
     listEl.querySelectorAll(".superset-move").forEach((row) => {
-      row.addEventListener("click", () => {
+      row.addEventListener("click", (ev) => {
         if (this.tapCameFromTheLastScreen()) return;
+        // Swap sits inside the row, so its tap would otherwise also re-open
+        // the row it is already in. It is a span, not a button, for the same
+        // reason the row's other controls are: a button inside a button is
+        // not valid markup.
+        if (ev.target.closest(".superset-swap")) {
+          openSwapPicker(this.swapTarget);
+          return;
+        }
         this.supersetOpen = Number(row.dataset.moveIndex);
         this.renderSupersetRows();
       });
@@ -8464,8 +8480,13 @@ const Player = {
     const progressText = document.getElementById("player-progress-text");
     progressText.textContent = `Block ${phase.blockIndex + 1} of ${phase.totalBlocks}`;
     progressText.style.visibility = phase.totalBlocks > 1 ? "visible" : "hidden";
-    const pct = Math.round(((this.index) / this.phases.length) * 100);
-    document.getElementById("player-progress-fill").style.width = `${pct}%`;
+    // The whole-workout progress bar was removed on 2026-12-04 (Chris: "we
+    // have the block progress info listed, so its kind of redundant anyway").
+    // Not identical information - the bar was index/phases.length, so it moved
+    // within a block while "Block 2 of 2" sat still - but layout A's rule list
+    // asks only for a position line, and the bar cost 24px on a screen that
+    // was overflowing. The .player-progress-track/-fill CLASSES stay: the
+    // challenge screen renders its own copy with them.
 
     // Reset all conditional sections
     document.getElementById("player-center").style.display = "none";
@@ -8582,7 +8603,16 @@ const Player = {
       // Nothing is lost — the pill above still names the block.
       const oneMovement = names.size === 1;
       setPlayerExerciseHeading(oneMovement ? [...names][0] : phase.progressLabel);
-      document.getElementById("player-sub-pill").textContent = phase.blockLabel || "";
+      // The block's own label ("Back and Biceps", "Station Circuit") is said
+      // once, on the block transition screen that opens the block, and not
+      // again on every set (Chris, 2026-12-04: "taking up unnecessary
+      // space"). The label that prompted this, "Hold as a Station", was
+      // deleted outright from its block in data.js later the same day, so
+      // don't go looking for it - the rule outlived the example. Only the two
+      // kinds that put a LABEL here are emptied; emom, amrap and cardio put a
+      // progressLabel here ("Minute 4 of 10"), which is a position line the
+      // brief requires and which stays.
+      document.getElementById("player-sub-pill").textContent = "";
       const roundLine = document.getElementById("player-round-line");
       if (oneMovement) {
         // Still wanted here: the heading is the movement's name, so the round
@@ -8620,11 +8650,19 @@ const Player = {
       // a member wants before they commit to pressing it, and on the last set
       // it says there is no rest coming at all rather than lying by omission.
       const roundBtn = document.getElementById("player-complete-set-btn");
+      // One line, as the approved mockup has it ("Set done — rest 1:30").
+      // The rest LENGTH stays, because the 2026-10-16 reasoning still holds -
+      // it is the one number a member wants before committing to the tap. It
+      // moves into the label rather than sitting under it, which is how the
+      // mockup fits this button beside a demo at 46% of the screen.
+      const restMins = Math.floor((phase.restAfter || 0) / 60);
+      const restSecs = (phase.restAfter || 0) % 60;
+      const restLabel = restMins
+        ? `${restMins}:${String(restSecs).padStart(2, "0")}`
+        : `${restSecs}s`;
       roundBtn.innerHTML = phase.restAfter
-        ? `<span class="cta-main">Mark Set Complete</span>
-           <span class="cta-sub">Starts your ${phase.restAfter}s rest</span>`
-        : `<span class="cta-main">Mark Set Complete</span>
-           <span class="cta-sub">Last set — finishes this block</span>`;
+        ? `<span class="cta-main">Set done — rest ${restLabel}</span>`
+        : `<span class="cta-main">Set done — finishes this block</span>`;
       // flex, not block: the inline style wins over the stylesheet, so the
       // two lines would not stack if this said block.
       roundBtn.style.display = "flex";
@@ -8636,7 +8674,16 @@ const Player = {
       this.updateSwapButton(phase.exerciseName);
       // The count moved into the card, so the pill carries the block label —
       // which is what the superset screen already shows in this spot.
-      document.getElementById("player-sub-pill").textContent = phase.blockLabel || "";
+      // The block's own label ("Back and Biceps", "Station Circuit") is said
+      // once, on the block transition screen that opens the block, and not
+      // again on every set (Chris, 2026-12-04: "taking up unnecessary
+      // space"). The label that prompted this, "Hold as a Station", was
+      // deleted outright from its block in data.js later the same day, so
+      // don't go looking for it - the rule outlived the example. Only the two
+      // kinds that put a LABEL here are emptied; emom, amrap and cardio put a
+      // progressLabel here ("Minute 4 of 10"), which is a position line the
+      // brief requires and which stays.
+      document.getElementById("player-sub-pill").textContent = "";
       document.getElementById("player-video").style.display = "flex";
       setPlayerVideo(phase.exerciseName);
       setPlayerExerciseTechnique(phase.exerciseName);

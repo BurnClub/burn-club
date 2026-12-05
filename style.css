@@ -2067,7 +2067,27 @@ h1, h2, h3 {
 /* Player screen's block-type pill only (2026-08-11) — much darker text to
    match the exit X's dark blue, not the workout-detail screen's tag which
    keeps the lighter --blue. */
-#player-block-label { color: var(--text-muted); }
+/* No pill behind it (Chris, 2026-12-04). It keeps .detail-tag for its type
+   and colour, but the periwinkle fill, the padding and the pill radius come
+   off here only - .detail-tag is shared with the workout-detail screen's
+   tags, which still want the chip look.
+
+   The ▾ from .player-block-btn::after stays. Without the pill it is the only
+   thing left saying this is a control rather than a caption, and this button
+   is the single route into the whole-workout overview (2026-10-02). */
+#player-block-label {
+  color: var(--text-muted);
+  background: none;
+  border-radius: 0;
+  /* Padding back, negative margin cancelling it. Dropping the pill's padding
+     to 0 collapsed the hit area to 157x13px - 13px tall, for the only control
+     that opens the whole-workout overview, and smaller than the 30px target
+     already on the list as too small. With no background the padding is
+     invisible, so this buys a 35px-tall target and costs no layout: the
+     header still measures 36px. */
+  padding: 11px 6px;
+  margin: -11px -6px;
+}
 .detail-hero h1 { font-size: var(--text-xl); color: var(--text); }
 .detail-hero p { color: var(--text-muted); font-weight: var(--weight-body); font-size: var(--text-sm); margin: 6px 0 0; }
 .detail-desc { color: var(--text); opacity: 0.75; font-size: var(--text-sm); line-height: var(--leading-body); margin: 16px 0 4px; }
@@ -2125,11 +2145,24 @@ h1, h2, h3 {
   position: sticky;
   bottom: 0;
   width: 100%;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 /* ---------- WORKOUT PLAYER ---------- */
 .player-screen { padding-bottom: 24px; }
+/* Tight at the top (Chris, 2026-12-04). .screen gives every screen in the app
+   28px of top padding, so this is scoped to the player rather than changing
+   all of them. 12px keeps the header off the very top edge without the band
+   of empty page the demo now has to compete with.
+
+   Note for later: this app sets no env(safe-area-inset-top) anywhere, so on a
+   notched phone in standalone mode the header already sits close to the status
+   bar. This makes it 16px closer. If it ever reads badly on a real device,
+   the fix is a safe-area inset here, not putting the 28px back. */
+#screen-player { padding-top: 12px; }
+/* The X to the edge, cancelling most of .screen's 20px side padding. The 36px
+   box is kept, so the tap target does not move with the paint. */
+#player-exit-btn { margin-left: -12px; }
 .player-screen.visible { display: flex; flex-direction: column; }
 /* A long Straight Sets/Rep Ladder checklist (e.g. a 9-rung ladder) can exceed
    the screen's height — without this, flexbox shrinks the video and other
@@ -2146,7 +2179,10 @@ h1, h2, h3 {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--gap-item);
-  margin-bottom: 12px;
+  /* 4px: the header text sits almost on the demo, which is what Chris asked
+     for. The video's own 11px bottom margin is unchanged - this is only the
+     gap above it. */
+  margin-bottom: 4px;
 }
 .player-header .player-exit { justify-self: start; }
 .player-header .player-progress-text { justify-self: end; text-align: right; }
@@ -2164,6 +2200,20 @@ h1, h2, h3 {
    player-screen-only) — normal blue at 40% opacity background, black X
    (was dark blue --deepblue). */
 .player-exit { background: rgba(120, 140, 227, 0.4); color: black; }
+/* Just an X on the player's work screen (Chris, 2026-12-04) - no disc, no
+   shadow. Scoped to the id, NOT .player-exit: that class is on 21 close
+   buttons across the app (every modal, sheet and overlay) and the 2026-08-11
+   comment above records that it was deliberately widened from player-only to
+   all of them. Changing the class would restyle all 21.
+
+   The 36x36 box stays. Only the paint is removed, so the tap target is
+   unchanged - the same trap as the block pill, which collapsed to 13px tall
+   when its padding went with its background. */
+#player-exit-btn {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
 .player-progress-text { font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); }
 .player-progress-track {
   height: 6px;
@@ -2181,15 +2231,34 @@ h1, h2, h3 {
 
 .player-video {
   background: linear-gradient(135deg, var(--deepblue), var(--blue));
-  border-radius: var(--radius-md);
-  height: 180px;
+  /* Full-bleed and SQUARE (2026-12-04, second pass). The brief asks for the
+     demo at "45 to 55% of screen height" and the approved mockup shows it
+     edge to edge, about 45%, labelled "42% of the frame cropped".
+
+     All three of those are one decision. A 16:9 clip in a 1:1 frame with
+     `object-fit: cover` keeps 56% of its width - the 42% crop - and a frame
+     as tall as the screen is wide is 46% of a 390x844 phone. Height, crop
+     and full bleed are the same knob.
+
+     This was 180px, about 21% of screen height, from before the redesign
+     until now: the mockup's size was never built, and the redesign reported
+     itself complete anyway. The crop is deliberate, not a defect. If it
+     loses the movement on a particular clip, reframe that clip or give the
+     exercise a focal point - do not quietly widen the frame back. */
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  max-height: 55vh;
+  border-radius: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--gap-item);
   color: white;
-  margin-bottom: 16px;
+  margin-bottom: 11px;
   position: relative;
   overflow: hidden;
 }
@@ -2251,7 +2320,7 @@ h1, h2, h3 {
   font-weight: var(--weight-bold);
   color: var(--text);
   text-align: center;
-  margin: 0 0 14px;
+  margin: 0 0 9px;
 }
 /* Sits under the name and, when shown, takes over the name's bottom margin so
    the pair reads as one unit rather than two stacked lines. Big enough to
@@ -2270,12 +2339,16 @@ h1, h2, h3 {
    video (2026-08-11) — minimal top gap so it reads as attached to the
    progress bar, not floating independently. Bottom gap halved same session
    (was 14px) per Chris's "50% of what it is now" ask. */
+/* Emptied on superset and straight-sets screens, where it only repeated the
+   block's label. :empty rather than display:none on those screens, so the
+   margins go with it instead of leaving an 11px gap nothing fills. */
+#player-sub-pill:empty { display: none; }
 .player-sub-pill {
   text-align: center;
   color: var(--text-muted);
   font-weight: var(--weight-body);
   font-size: var(--text-sm);
-  margin: 4px 0 7px;
+  margin: 3px 0 5px;
 }
 
 /* Collapsible per-exercise technique cue (2026-08-11) — sits right under the
@@ -5463,50 +5536,66 @@ h1, h2, h3 {
 
    Drawn from data-set with a pseudo-element, so no extra markup and nothing
    for the row renderer to know about. */
-#player-superset-list { position: relative; margin-left: 36px; }
-/* The connector (Chris picked it over the number alone, 2026-10-16). The
-   number says WHICH set; the line is what says the exercises inside the card
-   are one thing. It is the oldest notation there is for "these go together" —
-   a brace down the margin — and it does the job the pill at the top of the
-   screen was doing in words.
-   Inset 8px top and bottom so it reads as a bracket spanning the card rather
-   than as a border drawn down its edge. 22% so it supports the number instead
-   of competing with it. */
-#player-superset-list::after {
-  content: "";
+/* The set number and its connector were removed on 2026-12-04. They were
+   Chris's own earlier picks (the number 2026-10-14, the connector 2026-10-16,
+   "picked it over the number alone"), but the approved mockup has neither,
+   and the 36px indent they needed made the rows narrower than the full-bleed
+   video directly above them. The set position moves into the header line. */
+#player-superset-list { position: relative; }
+
+/* No light-blue card behind the exercise cards (Chris, 2026-12-04). The
+   cards are already cards - white, shadowed, rounded - so the periwinkle
+   panel was a container around containers, and it narrowed the rows against
+   the full-bleed demo directly above them.
+
+   Scoped to #player-superset-list, NOT the shared .player-amrap-list, even
+   though the 2026-11-05 rule above is deliberately written against the shared
+   class "so the superset and AMRAP screens can't drift apart again". This
+   removal therefore reintroduces exactly that drift: the AMRAP screen still
+   has its periwinkle panel. That is flagged for Chris, not decided here -
+   he asked about the screen in front of him and I am not changing a screen
+   he has not looked at.
+
+   The white divider rule is left alone: it targets .amrap-row, and this list
+   renders .superset-move cards, so nothing here depended on the panel for
+   contrast. */
+#player-superset-list {
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  /* Side padding is set by the shorthand further down, not here - see the note
+     on that rule. Declaring it here as well only looked like it worked. */
+}
+
+/* Swap, inside the open card (Chris, 2026-12-04: "keep the swap exercise
+   function, but lets find a new spot. Move it to the bottom right of the
+   exercise card, but only have it show when that card is selected").
+
+   A fixed 24px rather than a literal 20% of the card: the card's height is
+   content-driven, so a percentage height has no definite parent to resolve
+   against and would collapse to auto. 24px is about 20% of an open card at
+   390px wide. If the card grows, this does not - say so rather than let it
+   look like it tracks. */
+.superset-swap {
   position: absolute;
-  left: -24.5px;
-  top: 8px;
+  right: 10px;
   bottom: 8px;
-  width: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--text);
-  opacity: 0.22;
-}
-#player-superset-list::before {
-  content: attr(data-set);
-  position: absolute;
-  /* Above the line, which runs behind it. */
-  z-index: 2;
-  left: -36px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--text);
-  /* Was #FFFFFF: the fifth place in this stylesheet where a hard-coded white
-     was paired with a token that inverts. In dark --text IS the warm white,
-     so the circle went near-white and the set number with it. --bg is the one
-     token correct in both (2026-12-03). */
-  color: var(--bg);
-  font-family: var(--font-heading);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-body);
-  display: flex;
+  height: 24px;
+  padding: 0 10px;
+  display: none;
   align-items: center;
-  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--field-bg);
+  color: var(--accent-on-tint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  white-space: nowrap;
 }
+.superset-move { position: relative; }
+.superset-move.is-open .superset-swap { display: inline-flex; }
+/* The standalone swap pill is replaced by the in-card one on this screen. */
+#screen-player[data-phase-kind="superset"] #player-swap-btn { display: none !important; }
 
 /* ---------- SUPERSET CARD: WEIGHT AND BREATHING ROOM (2026-10-16) ----------
    Chris: "the text is too bold, and I think we can add 20% more space in the
@@ -5525,7 +5614,17 @@ h1, h2, h3 {
    takes the card from 84px to 100px. Scoped to the superset — the AMRAP list
    shares this class and has a weight input and a play button on every row,
    so it is not cramped in the same way. */
-#player-superset-list { padding: var(--gap-part) var(--pad-card); }
+/* Horizontal padding is 0, not --pad-card (Chris, 2026-12-04: "The cards were
+   wider in the mock, can we make them match in the live version please?").
+   This shorthand is the ONLY place the list's side padding is set - the
+   `padding-left/right: 0` in the panel-removal rule above was dead, because
+   this line has the same specificity and comes later, so it won. The 16px a
+   side it re-applied was inset the cards 303px wide (80.8% of a 375pt screen)
+   against a mockup that draws them at ~88%. With it gone the cards fill the
+   list at 335px = 89.3%, the inset being the .screen padding alone. Vertical
+   padding is kept: it is the gap between the full-bleed demo and the first
+   card. */
+#player-superset-list { padding: var(--gap-part) 0; }
 #player-superset-list .amrap-row { padding: var(--pad-box) 0; gap: var(--gap-item); }
 #player-superset-list .amrap-ex-name { font-weight: var(--weight-body); }
 #player-superset-list .amrap-reps { font-weight: var(--weight-body); }
@@ -5560,9 +5659,28 @@ h1, h2, h3 {
    margin-top: auto does it inside .player-screen's flex column — the gap
    above it absorbs whatever space the screen has spare, so it sits on the
    floor on a tall phone and simply follows the button on a short one. */
-.player-next-set {
+/* Back and Up next on one line (2026-12-04). margin-top:auto moves up here
+   from .player-next-set so the pair is what anchors to the bottom; the comment
+   on the styling hook in renderPhase() names .player-next-set as one of the
+   two elements carrying it, and this keeps that true of the row it now sits
+   in. Back is given a fixed share so Up next stays optically centred on the
+   screen rather than centred in the space left over. */
+.player-foot {
   margin-top: auto;
-  padding-top: 20px;
+  /* 8, not the 20 .player-next-set used to carry. Back brought its own 10px
+     top padding into this row, so 20 on top of that put the screen 12px back
+     into scrolling. The button's padding does the separating now. */
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-item);
+}
+.player-foot .player-back-btn { width: 72px; flex: 0 0 72px; text-align: left; padding: 10px 0 4px; }
+.player-foot .player-next-set { flex: 1; margin-top: 0; padding-top: 0; }
+/* The 72px Back takes on the left is mirrored on the right so the Up next
+   text is centred on the SCREEN, not on the gap between them. */
+.player-foot::after { content: ""; flex: 0 0 72px; }
+.player-next-set {
   text-align: center;
 }
 .next-set-label {
@@ -6565,7 +6683,12 @@ h1, h2, h3 {
   font-weight: var(--weight-body);
   font-size: var(--text-sm);
 }
-.superset-move.is-open .superset-move-name { font-size: var(--text-lg); line-height: 1.3; }
+/* The open row's name was --text-lg (20px), at which "Barbell Bench Press"
+   wrapped onto two lines and cost 52px on a screen overflowing by 140
+   (2026-12-04). --text-md keeps it on one line for the long names in the
+   library without touching the prescription, which is the line the brief
+   wants readable from across the room ("10 reps" stays 24px). */
+.superset-move.is-open .superset-move-name { font-size: var(--text-md); line-height: 1.3; }
 .superset-move-sub,
 .superset-move-ref { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: 2px; }
 .superset-move-presc {

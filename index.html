@@ -499,7 +499,6 @@
           <button class="detail-tag player-block-btn" id="player-block-label" type="button">Block</button>
           <span class="player-progress-text" id="player-progress-text">1 / 1</span>
         </header>
-        <div class="player-progress-track"><div class="player-progress-fill" id="player-progress-fill"></div></div>
 
         <!-- Round/station location moved here, right under the progress bar
              (2026-08-11 try) — was under the exercise name below. Chris
@@ -617,7 +616,6 @@
              back button in that row would disappear exactly when you want to
              press it again. Styled quietly — it's a correction, not a way to
              move around the workout. -->
-        <button class="player-back-btn" id="player-back-btn" style="display:none;">← Back</button>
 
         <button class="btn-primary sticky-cta" id="player-start-btn" style="display:none;">Start</button>
         <button class="btn-primary sticky-cta" id="player-complete-set-btn">Mark Set Complete</button>
@@ -626,7 +624,18 @@
              rather than tucked under the button (2026-10-16, Chris). It earns
              the space because the reps change between sets on a descending
              scheme and nothing else warns you. -->
-        <div class="player-next-set" id="player-next-set" hidden></div>
+        <!-- Back shares the Up next line (Chris, 2026-12-04: in the header it
+             "looks really bad at the top and it ruining the spacing"). It is
+             still OUTSIDE .player-controls, which is the 2026-08-18 rule: those
+             hide the moment a phase is paused and going back always pauses, so
+             a back button in that row would vanish exactly when it is wanted.
+             The row carries margin-top:auto now, which .player-next-set used to
+             hold on its own - that is what anchors this to the bottom and what
+             absorbs the slack on screens with no controls. -->
+        <div class="player-foot">
+          <button class="player-back-btn" id="player-back-btn" style="display:none;">← Back</button>
+          <div class="player-next-set" id="player-next-set" hidden></div>
+        </div>
       </section>
 
       <!-- ---------- SKIP CONFIRMATION (2026-08-18) ---------- -->

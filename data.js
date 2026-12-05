@@ -1215,7 +1215,6 @@ const CIRCUITS = [
       // instruction next to the lift rather than as a timer to start.
       {
         type: "superset",
-        label: "Hold as a Station",
         rounds: 3,
         rest: 75,
         exercises: [
