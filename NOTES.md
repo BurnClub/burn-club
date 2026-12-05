@@ -8047,3 +8047,27 @@ rules, which are real logic rather than config and want their own design pass.
   roughly a megabyte per row a member actually scrolls to — mitigated by
   the fact that `renderDemoStrip` fetches the same clips on the rest screen
   a minute later, so a thumbnail warms that cache rather than duplicating it.
+
+- **Two-line exercise names on the preview rows are ACCEPTED, not pending**
+  (Chris, 2026-12-05: "leave it as shipped"). Raised as "shrink the
+  thumbnail to fix the wrapping"; measured first, and shrinking does not
+  fix it. Natural one-line width of all 688 library names at 375px, against
+  the name column each layout leaves:
+
+  | layout | names fitting on one line |
+  |---|---|
+  | thumbnail 62px (shipped) | 20% |
+  | thumbnail 48px | 27% |
+  | thumbnail 40px | 33% |
+  | no thumbnail at all | 67% |
+  | reps figure moved down beside the subtitle, thumbnail kept at 62px | 86% |
+
+  The median name needs **145px** and the name column tops out at 161px
+  even with the thumbnail deleted, so the thumbnail is not the binding
+  constraint — the 104px reps figure in its own right-hand column is.
+  Shrinking 62→40 would gut the preview to move 20% → 33%.
+
+  The lever that works is moving the figure out of its column, which costs
+  the mockup's right-hand number. Chris chose to keep the mockup and live
+  with the wrapping. **Do not re-open this by shrinking the thumbnail** —
+  the numbers above are why it will not help.
