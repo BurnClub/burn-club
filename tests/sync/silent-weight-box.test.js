@@ -64,7 +64,9 @@ var document = {
              remove: function () { this.removed = true; this._row.kids = this._row.kids.filter(function (k) { return k !== this; }, this); } };
   },
   getElementById: function (id) {
-    if (id !== "player-weight-log") return null;
+    // The refusal warning reads the rest card's list now, not the old
+    // end-of-block log screen's.
+    if (id !== "rest-overlay-log-list") return null;
     return {
       querySelectorAll: function () {
         return SCREEN.boxes.filter(function (b) { return b.isBad(); });
@@ -100,27 +102,55 @@ function makePlayer() {
   var P = {
     sessionWeights: {}, setWeights: {}, roundWeights: {}, index: 1,
     persist: function () {},
-    currentPhase: function () { return { kind: "log-weights", blockIndex: 1 }; },
+    renderSetRows: function () {},
+    currentPhase: function () { return PHASE; },
   };
   eval("P.weightSlotFor = " + liftMethod("weightSlotFor(name)"));
   eval("P.noteWeight = " + liftMethod("noteWeight(name, raw)"));
-  eval("P.recordSetWeight = " + liftMethod("recordSetWeight(input, inputs, parsed)"));
-  eval("P.carryWeightDown = " + liftMethod("carryWeightDown(input, inputs)"));
-  eval("P.syncExerciseWeight = " + liftMethod("syncExerciseWeight(exName, inputs)"));
+  eval("P.setLogSlot = " + liftMethod("setLogSlot(phase, setIndex)"));
+  eval("P.allSlotsForExercise = " + liftMethod("allSlotsForExercise(phase, name, cue)"));
+  eval("P.slotPrefill = " + liftMethod("slotPrefill(phase, slot)"));
+  eval("P.syncLoggedExerciseWeight = " + liftMethod("syncLoggedExerciseWeight(name, cue)"));
+  eval("P.recordRestWeight = " + liftMethod("recordRestWeight(input)"));
   eval("P.warnRefusedWeights = " + liftMethod("warnRefusedWeights()"));
   return P;
 }
+// Retargeted 2026-12-05: weight is logged on the rest card now, one box per
+// set rather than a four-box column on one screen. The boxes below still stand
+// for the four sets, but only the one being typed in is ever on screen; what
+// the LATER ones would show is read back through slotPrefill() by carried().
+var PHASE = null;
+var EXERCISE_LIBRARY = [
+  { name: "Goblet Squats", trackWeight: true },
+  { name: "DB Chest Fly", trackWeight: true },
+  { name: "X", trackWeight: true },
+];
+var LAST_WEIGHTS = {};
+eval(liftFn("exerciseTracksWeight"));
+eval(liftFn("lastWeightFor"));
+
 function column(name) {
+  PHASE = { kind: "sets", blockIndex: 1, exerciseName: name, exerciseCue: "",
+            sets: [{ num: 1, reps: 10 }, { num: 2, reps: 10 },
+                   { num: 3, reps: 10 }, { num: 4, reps: 10 }] };
   var boxes = [];
   for (var i = 1; i <= 4; i++) boxes.push(new Box("1|" + name + "|Set " + i, name));
   SCREEN.boxes = boxes;
   return boxes;
 }
-// The three lines the shipped input listener runs.
+// What the cards for sets 2, 3 and 4 would open holding. Read-only - these
+// cards are not opened here, so nothing is seeded; this is the display half of
+// the carry, which is all these checks are about.
+function carried(P, boxes) {
+  return boxes.slice(1).map(function (b, i) {
+    return String(P.slotPrefill(PHASE, { key: b.dataset.key, name: b.dataset.exName,
+                                         cue: "", num: i + 2 }));
+  });
+}
+// The one line the shipped input listener runs.
 function keystroke(P, box, boxes) {
-  var parsed = readWeightBox(box);
-  box.dataset.touched = "1";
-  P.recordSetWeight(box, boxes, parsed);
+  SCREEN.boxes = [box];
+  P.recordRestWeight(box);
 }
 function typeChar(P, box, boxes, ch) { box.value = box.value + ch; keystroke(P, box, boxes); }
 function typeInto(P, box, boxes, text) {
@@ -153,8 +183,8 @@ check(boxes[0].value.length === 5000,
   "the characters are left in the box, which is what the member typed");
 check(Object.keys(P.setWeights).length === 0,
   "and nothing at all is stored (got " + JSON.stringify(P.setWeights) + ")");
-check(values(boxes).slice(1).join(",") === ",,",
-  "with nothing carried down the sets below, there being nothing good above them (T-94)");
+check(carried(P, boxes).join(",") === ",,",
+  "with nothing carried to the sets below, there being nothing good above them (T-94)");
 
 var toasts = [];
 function showToast(m) { toasts.push(m); }
@@ -188,32 +218,38 @@ check(P.setWeights["1|Goblet Squats|Set 1"] === 0.5, "and lands at 0.5");
 
 // ---------------- the comma the column disagreed about ----------------
 
+// The BOX fix - rewriting the comma on screen so the display matches what is
+// stored - lives in readWeightBox(), and the rest card does NOT call it (see
+// the divergence note at the bottom of this file). So it is driven directly
+// here, which is what still holds that half of T-95 in place for the boxes
+// that do use it: the EMOM field and the AMRAP rows.
+function typeThrough(text) {
+  var b = new Box("1|DB Chest Fly|Set 1", "DB Chest Fly");
+  for (var i = 0; i < text.length; i++) { b.value = b.value + text[i]; readWeightBox(b); }
+  return b;
+}
+check(typeThrough("37,5").value === "37.5",
+  "a comma decimal is shown as the decimal it is read as (got "
+  + JSON.stringify(typeThrough("37,5").value) + ")");
+check(typeThrough("37,").value === "37,",
+  "the comma survives with no digits after it, or it could never be typed at all (got "
+  + JSON.stringify(typeThrough("37,").value) + ")");
+check(typeThrough("0,5").value === "0.5",
+  "and 0,5 becomes 0.5 on screen (got " + JSON.stringify(typeThrough("0,5").value) + ")");
+
+// On the rest card the number READ is the same, which is the half that
+// matters for what gets logged: all four sets store 37.5 whatever the box
+// spells it.
 P = makePlayer();
 boxes = column("DB Chest Fly");
 typeInto(P, boxes[0], boxes, "37,5");
-check(boxes[0].value === "37.5",
-  "a comma decimal is shown as the decimal it is read as (got "
-  + JSON.stringify(boxes[0].value) + ")");
-check(values(boxes).join(",") === "37.5,37.5,37.5,37.5",
-  "so the column agrees with itself (got " + JSON.stringify(values(boxes)) + ")");
-check(P.setWeights["1|DB Chest Fly|Set 1"] === 37.5 && P.setWeights["1|DB Chest Fly|Set 4"] === 37.5,
-  "and 37.5 is what every set stores, as it always did");
-
-// The comma has to survive long enough to be typed.
-P = makePlayer();
-boxes = column("DB Chest Fly");
-typeInto(P, boxes[0], boxes, "37,");
-check(boxes[0].value === "37,",
-  "the comma is still there with no digits after it, or it could never be typed at all (got "
-  + JSON.stringify(boxes[0].value) + ")");
-typeChar(P, boxes[0], boxes, "5");
-check(boxes[0].value === "37.5", "and becomes a decimal point on the key that completes it");
-
-P = makePlayer();
-boxes = column("DB Chest Fly");
-typeInto(P, boxes[0], boxes, "0,5");
-check(boxes[0].value === "0.5" && P.setWeights["1|DB Chest Fly|Set 1"] === 0.5,
-  "0,5 is 0.5 on the screen and underneath it (got " + JSON.stringify(boxes[0].value) + ")");
+check(P.setWeights["1|DB Chest Fly|Set 1"] === 37.5,
+  "a comma decimal typed on the rest card stores 37.5 (got "
+  + P.setWeights["1|DB Chest Fly|Set 1"] + ")");
+check(carried(P, boxes).join(",") === "37.5,37.5,37.5",
+  "and every later set opens on it, so all four log the same number");
+check(!boxes[0].isBad(),
+  "and the box is not marked wrong, because nothing about it is refused");
 
 // The swap cannot move the caret, because it cannot change the length. That
 // is the whole of T-74, T-80, T-83, T-85, T-90 and T-91 on this box.
@@ -245,13 +281,32 @@ check(boxes[0].value === "1,500" && P.setWeights["1|DB Chest Fly|Set 1"] === 150
 // held to. A negative weight is not a thing to save. Pinned here so that if it
 // ever starts storing something other than what is on the screen, this fails.
 
+// On a box that goes through readWeightBox, the minus is still stripped and
+// what is left is what is shown.
+check(typeThrough("-20").value === "20",
+  "a minus is stripped, and the box shows the 20 that is left (got "
+  + JSON.stringify(typeThrough("-20").value) + ")");
+
+// On the rest card it is not stripped - and this is the check that matters,
+// because T-95 is about a box that holds something it is not saving and says
+// NOTHING. Here it says so.
 P = makePlayer();
 boxes = column("Goblet Squats");
 pasteInto(P, boxes[0], boxes, "-20");
-check(boxes[0].value === "20", "a minus is stripped, and the box shows the 20 that is left");
-check(P.setWeights["1|Goblet Squats|Set 1"] === 20,
-  "which is exactly what is stored - the box is not holding one number and saving another");
-check(!boxes[0].isBad(), "so there is nothing to warn about");
+check(P.setWeights["1|Goblet Squats|Set 1"] === undefined,
+  "a negative weight is not stored (got " + P.setWeights["1|Goblet Squats|Set 1"] + ")");
+check(boxes[0].isBad() && boxes[0].warning() !== null,
+  "and the box says so rather than sitting there quietly (warning: "
+  + JSON.stringify(boxes[0].warning()) + ")");
+// Every other way junk reaches this box behaves the same way: refused, and
+// said. This is the whole of T-95 for the new box.
+["abc", "12abc", "9 9", "--5", "20-"].forEach(function (t) {
+  var Q = makePlayer();
+  var bs = column("Goblet Squats");
+  pasteInto(Q, bs[0], bs, t);
+  check(Object.keys(Q.setWeights).length === 0 && bs[0].isBad() && bs[0].warning() !== null,
+    JSON.stringify(t) + " is refused, stores nothing, and says so");
+});
 
 // ---------------- the one door is still the one door ----------------
 
@@ -267,3 +322,23 @@ check(parser.indexOf("if (val === Infinity)") < parser.indexOf("if (!Number.isFi
   "in that order, or the catch-all would swallow it again");
 
 print("\n  " + pass + " passed, " + fail + " failed");
+
+// ---------------- divergence found while retargeting (2026-12-05) ----------------
+// There are two kinds of weight box in the app now and they do not behave the
+// same way while being typed in:
+//
+//   EMOM field, AMRAP rows -> oninput runs readWeightBox(), which CLEANS THE
+//     BOX: junk characters are stripped and "37,5" is rewritten to "37.5", so
+//     the display always matches what is stored. That is the T-95 box fix.
+//   Rest card (new on 2026-12-03) -> oninput runs Player.recordRestWeight(),
+//     which only parses. The box keeps whatever was typed; a refusal is
+//     marked red with a warning, and "37,5" stays "37,5" while 37.5 is stored.
+//
+// Nothing is SILENT on the rest card, which is the core of T-95 and is what
+// the checks above hold it to. But the box fix itself was not carried onto the
+// new box, so the same keystrokes look different on two screens of one
+// workout. Flagged for Chris rather than changed here - this file reports, it
+// does not get to decide how the box should behave.
+check(CODE.indexOf("Player.recordRestWeight(e.target)") !== -1,
+  "PINNED: the rest card parses without readWeightBox - if this ever changes, "
+  + "revisit the display checks above, which are split across the two kinds for this reason");
