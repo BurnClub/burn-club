@@ -2150,6 +2150,50 @@ h1, h2, h3 {
 
 /* ---------- WORKOUT PLAYER ---------- */
 .player-screen { padding-bottom: 24px; }
+
+/* ---------- EMOM: THE WEIGHT FIELD WAS UNDER THE BUTTON (2026-12-05) ----------
+   Chris: "fix the emom weight field first". On the EMOM work screen the
+   "Weight used" box was clipped by the Start/Mark Set Complete button - 3px
+   of it sat behind the button at 375x812.
+
+   Why: #player-start-btn is .sticky-cta, position:sticky bottom:0. A sticky
+   bottom offset resolves against the scroll container's PADDING box, not its
+   border box, so the 24px of padding-bottom above LIFTS the stuck button 24px
+   up into the content. The thing directly above it on an EMOM - and only on
+   an EMOM, syncEmomWeightField() is guarded by phase.kind === "emom" at both
+   call sites - is the weight field. Measured: button stuck at top 737, field
+   ending at 740.
+
+   The fix is to move that 24px from the scroll container to .player-foot,
+   which sits BELOW the button in the flow (index.html has the foot after both
+   sticky CTAs). Space below the button is content the button can never cover,
+   so the bottom breathing room survives while the lift goes away: the button
+   now sticks flush at 812 and the field clears it by 21px.
+
+   Things that do NOT work, all measured before settling on this:
+     - margin-bottom on the button: a sticky element's own margin does not
+       move its stuck position at all (it still stuck at 812).
+     - margin-bottom on the field, or any space below it: the stuck button
+       stays where it is and the field stays where it is, so the gap is
+       unchanged - it just adds overflow.
+   The only two levers are lowering the stuck button (this, now maxed out at
+   zero padding) and reclaiming height ABOVE the field.
+
+   Scoped to the EMOM phase on purpose. The same lift applies to the superset
+   screen's #player-complete-set-btn, but nothing is clipped there, and Chris
+   is about to review every block screen - this is not the moment to re-space
+   the ones that are not broken.
+
+   KNOWN RESIDUAL, reported to Chris rather than papered over: an exercise
+   name long enough to wrap to two lines costs 23px and puts the field back
+   under the button (measured with "Single-Arm Half-Kneeling Landmine Press":
+   gap back to -3). No EMOM exercise in data.js wraps today - the longest
+   renders as "Bulgarian Split Squats - Left Leg" on one line - but Swap can
+   put any library name into an EMOM slot. Fixing that needs height back from
+   ABOVE the field, and the one item worth taking it from is the 375px square
+   demo video; that is a design call, not a spacing tweak. */
+#screen-player[data-phase-kind="emom"] { padding-bottom: 0; }
+#screen-player[data-phase-kind="emom"] .player-foot { padding-bottom: 24px; }
 /* Tight at the top (Chris, 2026-12-04). .screen gives every screen in the app
    28px of top padding, so this is scoped to the player rather than changing
    all of them. 12px keeps the header off the very top edge without the band
