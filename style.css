@@ -4372,27 +4372,33 @@ h1, h2, h3 {
    Written against the shared .player-amrap-list class rather than each list's
    id, so the superset and AMRAP screens can't drift apart again — which is
    the actual point of the change. */
+/* ---------- THE CARD IS GONE (2026-12-05) ----------
+   Chris: "I dont want that panel or background anywhere on any of the
+   blocks." The straight-sets list lost its periwinkle card in the December
+   rebuild and the superset list lost it on 2026-12-04; this is the same
+   removal for the shared class, which takes AMRAP with it and ends the drift
+   the #player-superset-list override was holding open.
+
+   Three overrides below went with it, because each existed ONLY to survive
+   the periwinkle fill behind them, and each had a periwinkle base value that
+   is correct again on white:
+     - the divider was forced to --card-white, which is invisible on white
+     - .superset-weight-input's border was forced to #FFFFFF, same
+     - .row-seg-tag's border was forced to #FFFFFF, same
+   .amrap-play-btn keeps its --ink glyph: that pill has a FIXED white fill in
+   both themes, so what is behind the list never mattered to it. */
 .player-amrap-list {
-  background: var(--periwinkle);
-  border-radius: var(--radius-sm);
-  padding: var(--gap-part) var(--pad-card);
-  /* The divider does the separating now, so the inter-row gap goes; the rows'
-     own 12px vertical padding is what spaces them. */
-  gap: 0;
-  box-shadow: var(--shadow-card);
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
 }
-/* The divider was periwinkle, which is now the colour of the card behind it —
-   it would have vanished entirely. White keeps it, and matches the circles
-   and pills sitting on the same card. */
-.player-amrap-list .amrap-row:not(:last-child)::after { background: var(--card-white); }
 /* The white fill went with the pill (2026-11-05). It was here because the
    superset and AMRAP lists sit on a periwinkle card and a periwinkle pill
    would have disappeared into it - which stops being a problem once it is
    text rather than a pill. */
-/* Periwinkle borders are invisible against the card, so the white fill has to
-   define these on its own. */
-.player-amrap-list .superset-weight-input { border-color: #FFFFFF; }
-.player-amrap-list .row-seg-tag { border-color: #FFFFFF; color: var(--text); }
+/* (The two #FFFFFF border overrides that lived here went with the card on
+   2026-12-05 - see the note above. The periwinkle bases are visible again.) */
 /* Same trap one rule further on: --text inverts to the warm white in dark,
    which put the glyph at 1.13:1 on the white pill - invisible. --ink is the
    exact value --text resolves to in light (#2A2E42), so this is pixel-identical
@@ -5559,13 +5565,9 @@ h1, h2, h3 {
    The white divider rule is left alone: it targets .amrap-row, and this list
    renders .superset-move cards, so nothing here depended on the panel for
    contrast. */
-#player-superset-list {
-  background: none;
-  box-shadow: none;
-  border-radius: 0;
-  /* Side padding is set by the shorthand further down, not here - see the note
-     on that rule. Declaring it here as well only looked like it worked. */
-}
+/* (The panel removal that lived here on 2026-12-04 is gone: .player-amrap-list
+   itself no longer draws a card, so scoping it to the superset would now be
+   overriding nothing. Vertical rhythm is still set further down.) */
 
 /* Swap, inside the open card (Chris, 2026-12-04: "keep the swap exercise
    function, but lets find a new spot. Move it to the bottom right of the
@@ -6372,7 +6374,6 @@ h1, h2, h3 {
   :root:not([data-theme="light"]) .circuit-row-compact,
     :root:not([data-theme="light"]) .set-card,
   :root:not([data-theme="light"]) .set-rows,
-  :root:not([data-theme="light"]) .player-amrap-list,
   :root:not([data-theme="light"]) .benchmark-card,
   :root:not([data-theme="light"]) .leader-row,
   :root:not([data-theme="light"]) .challenge-card,
@@ -6404,7 +6405,6 @@ h1, h2, h3 {
 :root[data-theme="dark"] .circuit-row-compact,
 :root[data-theme="dark"] .set-card,
 :root[data-theme="dark"] .set-rows,
-:root[data-theme="dark"] .player-amrap-list,
 :root[data-theme="dark"] .benchmark-card,
 :root[data-theme="dark"] .leader-row,
 :root[data-theme="dark"] .challenge-card,
