@@ -70,11 +70,30 @@ check(!/padding-left:\s*36px/.test(logRules) && !/padding:[^;]*36px/.test(logRul
 // If they ever stop, this fix is pointless and should be reconsidered rather
 // than left sitting there.
 
-check(APP.indexOf('<p class="set-card-title">Sets</p>') !== -1,
-  "the working sets screen draws the heading");
-check(/<p class="set-card-title">\$\{unit\}<\/p>/.test(APP),
-  "and so does the weights screen, with Sets or Rounds");
+// Retargeted 2026-12-05. NEITHER screen draws it any more: the end-of-block
+// weights screen is gone, and the player rebuild dropped the .set-rows /
+// .set-card-title wrapper from the working sets screen (style.css records
+// this at the rule itself). So T-64 cannot happen today - there is no heading
+// to hang off any edge - and the two CSS rules that style it are dead.
+//
+// The checks above still earn their place, because the pull is the thing that
+// has to stay scoped if the heading ever comes back. What changes here is that
+// the file now asserts the CURRENT state rather than one that stopped being
+// true, and says so loudly the moment the class is rendered again.
 var uses = (APP.match(/class="set-card-title"/g) || []).length;
-check(uses === 2, "two screens, and no third one to surprise this (found " + uses + ")");
+check(uses === 0,
+  "the heading is not rendered by any screen today, so T-64 has nothing to "
+  + "happen to (found " + uses + ")");
+if (uses > 0) {
+  check(/\.player-sets-list\s*>\s*\.set-card-title/.test(CSS),
+    "BACK IN USE: the -36px pull must still be scoped to the sets list - "
+    + "re-read the top of this file before trusting the layout");
+}
+// The rules themselves are dead while uses === 0. Left in place rather than
+// deleted here: a test file reports, it does not get to decide. Flagged for
+// Chris alongside the rest-card box divergence.
+check(CSS.indexOf(".set-card-title {") !== -1,
+  "PINNED: the dead .set-card-title rules are still in style.css, awaiting a "
+  + "decision to keep or remove them");
 
 print("\n  " + pass + " passed, " + fail + " failed");

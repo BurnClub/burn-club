@@ -305,7 +305,11 @@ var users = [
   ["readWeightBox", bodyOf("readWeightBox")],
   ["fillWeightBox", bodyOf("fillWeightBox")],
   ["undoWeightSplice", bodyOf("undoWeightSplice")],
-  ["carryWeightDown", playerMethod("carryWeightDown(input, inputs)")],
+  // carryWeightDown was the fourth, and is gone with the end-of-block log
+  // screen (2026-12-03). Nothing replaced it in this list because nothing
+  // replaced it as a box WRITER: the rest card builds its boxes as HTML with
+  // the value already in the attribute, so there is no box to write into. How
+  // that path keeps the value and the mark together is checked just below.
 ];
 users.forEach(function (u) {
   check(u[1].length > 0, u[0] + " is still there");
@@ -315,5 +319,19 @@ users.forEach(function (u) {
   check(u[1].indexOf("markWeightInput(") === -1,
     "and does not mark separately, which is how the two drifted apart");
 });
+
+// The rest card is outside the one-writer rule by construction, so the rule
+// it has to keep instead is checked here: a box it builds carries a value from
+// the start, and EVERY box it builds is marked from that value. If it ever
+// starts writing .value on a live box it must go through the writer like
+// everything else, and this catches that.
+var card = playerMethod("renderRestLog(phase, ref, setNum)");
+check(card.length > 0, "renderRestLog is still there");
+check(card.indexOf('value="${esc(String(value))}"') !== -1,
+  "the card builds its boxes with the value already in them");
+check(!/\.value\s*=[^=]/.test(card),
+  "and never writes a live box's value, which would bypass the one writer");
+check(card.indexOf("markWeightInput(input, parsed)") !== -1,
+  "and marks every box it built from what that box holds");
 
 print("\n  " + pass + " passed, " + fail + " failed");

@@ -71,7 +71,15 @@ check(log({ minutes: 26.6 }).minutes === 27, "part minutes round to the nearest"
 
 var phases = [
   { blockIndex: 0, kind: "sets" },                                   // 0
-  { blockIndex: 0, kind: "log-weights" },                            // 1
+  // Was "log-weights", the end-of-block weights screen's own phase. That
+  // screen went on 2026-12-03 and buildPhaseQueue emits no such kind now, so
+  // asking blocksWorked about it was asking about a state the app cannot
+  // reach - and the answer changed without anything real changing, because
+  // the exclusion list dropped from ("rest", "log-weights") to ("rest").
+  // A rest asks the same question with a kind the queue still emits: block 0
+  // has one phase of work and one of not-work, so skipping the work must
+  // leave the block uncounted (2026-12-05).
+  { blockIndex: 0, kind: "rest" },                                   // 1
   { blockIndex: 1, kind: "superset" }, { blockIndex: 1, kind: "rest" },   // 2, 3
   { blockIndex: 1, kind: "superset" }, { blockIndex: 1, kind: "rest" },   // 4, 5
   { blockIndex: 2, kind: "work" }, { blockIndex: 2, kind: "rest" },       // 6, 7
@@ -85,7 +93,7 @@ check(blocksWorked(phases, new Set([4])) === 4,
   "and so is the LAST round skipped after the first was done — one done phase is enough,\n          whichever order they came in");
 check(blocksWorked(phases, new Set([2, 4])) === 3, "every round skipped is not");
 check(blocksWorked(phases, new Set([3, 5, 7])) === 4, "skipping rests is not skipping anything");
-check(blocksWorked(phases, new Set([1])) === 4, "and nor is skipping the weights screen");
+check(blocksWorked(phases, new Set([1])) === 4, "and nor is skipping block 0's own rest");
 check(blocksWorked(phases, new Set([0, 2, 4, 6, 8])) === 0, "skipping everything is nothing done");
 check(blocksWorked([], new Set()) === 0, "no phases, no blocks");
 check(blocksWorked(null, null) === 0, "and nothing at all does not throw");

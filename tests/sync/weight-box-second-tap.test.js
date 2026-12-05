@@ -34,6 +34,11 @@ var pass = 0, fail = 0;
 function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); ok ? pass++ : fail++; }
 
 var APP = readFile("../../app.js");
+// Comments stripped. A check that counts how many places REACH FOR a function
+// has to count code: on 2026-12-05 a comment explaining why the rest card
+// arms its boxes mentioned armWeightBoxOnTap twice and turned the count from
+// 2 into 4, failing a check about wiring that the comment had not touched.
+var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 function lift(name) {
   var start = APP.indexOf("function " + name + "(");
   if (start < 0) throw new Error(name + "() is gone from app.js");
@@ -363,8 +368,9 @@ print("\n-- one door, not four --");
 var src = lift("wireWeightBoxTyping");
 check(/document\.addEventListener\("click"/.test(src),
   "the tap arming is registered on the document, not on each box");
-check((APP.match(/armWeightBoxOnTap/g) || []).length === 2,
-  "and it is referenced exactly twice — the listener and the function itself — so no screen has to remember it");
+check((CODE.match(/armWeightBoxOnTap/g) || []).length === 2,
+  "and it is referenced exactly twice — the listener and the function itself — so no screen has to remember it (got "
+  + (CODE.match(/armWeightBoxOnTap/g) || []).length + ")");
 var onTap = lift("armWeightBoxOnTap");
 check(/weightBoxWired/.test(onTap),
   "it recognises a weight box by the mark every box gets the first time it is armed");
