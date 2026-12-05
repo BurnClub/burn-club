@@ -23,6 +23,21 @@
 // at or above it. Nothing a box says about itself can empty a row that has a
 // good number above it; with nothing above it the row still empties, which is
 // T-92.
+// ---- Retargeted 2026-12-05 ----
+// The four-box column is gone; weight is logged on the rest card, one card per
+// set. So the tester's exact gesture - backspace set 2 and watch sets 3 and 4
+// go blank - cannot happen in that form: sets 3 and 4 have no boxes on screen
+// while set 2 is being edited.
+//
+// What survives, and is what T-94 was actually about, is the RULE: an untouched
+// set shows the nearest weight the app would store at or above it. Here that is
+// "the card set 3 opens on", via slotPrefill(). Emptying set 2 must leave set 3
+// opening on set 1's 50, not on nothing.
+//
+// The carry still WRITES, which is why the stored checks survive:
+// renderRestLog() seeds a pre-filled box into setWeights when the card opens,
+// so four sets at one weight are three confirmations rather than one logged
+// set. That seeding loop is the real one here - see openCard().
 var pass = 0, fail = 0;
 function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); ok ? pass++ : fail++; }
 
@@ -57,33 +72,33 @@ eval(liftFn("markWeightInput"));
 eval(liftFn("setWeightBoxValue"));
 eval(liftFn("readWeightBox"));
 
-// ---------------- a column of real weight boxes ----------------
-// Enough DOM for the shipped markWeightInput, which hangs the warning off the
-// row the box sits in, and for the shipped warnRefusedWeights, which reads the
-// screen back.
+// Lifted, not stubbed: the real gate on whether a slot exists at all.
+var EXERCISE_LIBRARY = [
+  { name: "DB Chest Fly", trackWeight: true },
+  { name: "Alternating Neutral DB Chest Press", trackWeight: true },
+  { name: "Goblet Squats", trackWeight: true },
+  { name: "DB RDL", trackWeight: true },
+  { name: "Back Squat", trackWeight: true },
+  { name: "Bent Over Row", trackWeight: true },
+];
+var LAST_WEIGHTS = {};
+eval(liftFn("exerciseTracksWeight"));
+eval(liftFn("lastWeightFor"));
 
+// Labels the card's template calls while building HTML that is then thrown
+// away. Presentation only - no guarantee below runs through them.
+function esc(s) { return String(s); }
+function exerciseDisplayName(o) { return o.name; }
+function repsLabel(n) { return n + " reps"; }
+function holdLabel(n) { return n + "s hold"; }
 var toasts = [];
-function showToast(msg) { toasts.push(msg); }
+function showToast(m) { toasts.push(m); }
 
-var SCREEN = { boxes: [] };
-var document = {
-  createElement: function () {
-    return { className: "", textContent: "", removed: false,
-             remove: function () { this.removed = true; this._row.kids = this._row.kids.filter(function (k) { return k !== this; }, this); } };
-  },
-  getElementById: function (id) {
-    if (id !== "player-weight-log") return null;
-    return {
-      querySelectorAll: function (sel) {
-        if (sel !== ".weight-log-input.is-bad") throw new Error("unexpected selector " + sel);
-        return SCREEN.boxes.filter(function (b) { return b.isBad(); });
-      },
-    };
-  },
-};
+// ---------------- the rest card's list, as a DOM ----------------
 
-function Box(key, exName, value) {
-  this.dataset = { key: key, exName: exName };
+function Box(key, exName, exCue, value) {
+  this.className = "weight-log-input";
+  this.dataset = { key: key, exName: exName, exCue: exCue || "" };
   this.value = value == null ? "" : String(value);
   this._classes = {};
   this._row = { kids: [] };
@@ -106,317 +121,214 @@ Box.prototype.warning = function () {
   return w ? w.textContent : null;
 };
 
-function makePlayer() {
+var LIST = {
+  boxes: [],
+  innerHTML: "",
+  querySelectorAll: function (sel) {
+    if (sel === ".weight-log-input") return LIST.boxes;
+    if (sel === ".weight-log-input.is-bad") {
+      return LIST.boxes.filter(function (b) { return b.isBad(); });
+    }
+    return [];
+  },
+};
+var SCREEN = {
+  "rest-overlay-log": { style: {} },
+  "rest-overlay-log-head": { textContent: "" },
+  "rest-overlay-log-list": LIST,
+};
+var document = {
+  getElementById: function (id) { return SCREEN[id] || null; },
+  createElement: function () {
+    return { className: "", textContent: "", removed: false,
+             remove: function () { this.removed = true; this._row.kids = this._row.kids.filter(function (k) { return k !== this; }, this); } };
+  },
+};
+
+// ---------------- the player ----------------
+
+var PHASE = null;
+function setsPhase(name) {
+  return { kind: "sets", blockIndex: 1, exerciseName: name, exerciseCue: "",
+           sets: [{ num: 1, reps: 10 }, { num: 2, reps: 10 },
+                  { num: 3, reps: 10 }, { num: 4, reps: 10 }] };
+}
+function makePlayer(phase) {
+  PHASE = phase || setsPhase("DB Chest Fly");
+  LIST.boxes = [];
+  toasts.length = 0;
   var P = {
     sessionWeights: {}, setWeights: {}, roundWeights: {}, index: 2,
-    persist: function () {},
-    currentPhase: function () { return { kind: "log-weights", blockIndex: 1 }; },
+    persisted: 0, redraws: 0,
+    persist: function () { this.persisted++; },
+    renderSetRows: function () { this.redraws++; },
+    currentPhase: function () { return PHASE; },
   };
   eval("P.weightSlotFor = " + liftMethod("weightSlotFor(name)"));
   eval("P.noteWeight = " + liftMethod("noteWeight(name, raw)"));
-  eval("P.recordSetWeight = " + liftMethod("recordSetWeight(input, inputs, parsed)"));
-  eval("P.carryWeightDown = " + liftMethod("carryWeightDown(input, inputs)"));
-  eval("P.syncExerciseWeight = " + liftMethod("syncExerciseWeight(exName, inputs)"));
+  eval("P.setLogSlot = " + liftMethod("setLogSlot(phase, setIndex)"));
+  eval("P.allSlotsForExercise = " + liftMethod("allSlotsForExercise(phase, name, cue)"));
+  eval("P.restLogSlotsFor = " + liftMethod("restLogSlotsFor(phase, ref)"));
+  eval("P.slotPrefill = " + liftMethod("slotPrefill(phase, slot)"));
+  eval("P.syncLoggedExerciseWeight = " + liftMethod("syncLoggedExerciseWeight(name, cue)"));
+  eval("P.recordRestWeight = " + liftMethod("recordRestWeight(input)"));
+  eval("P.renderRestLog = " + liftMethod("renderRestLog(phase, ref, setNum)"));
   eval("P.warnRefusedWeights = " + liftMethod("warnRefusedWeights()"));
   return P;
 }
 
-function column(names, prefill) {
-  var boxes = [];
-  names.forEach(function (n) {
-    for (var i = 1; i <= 4; i++) boxes.push(new Box("1|" + n + "|Set " + i, n, prefill == null ? "" : prefill));
+// Opening the rest card after set `ref`. The boxes are built the way the
+// card's own template builds them - one per slot, opening on the real
+// slotPrefill() - and then the REAL renderRestLog() runs over them, which is
+// what seeds an untouched pre-fill into setWeights.
+function openCard(P, ref) {
+  var slots = P.restLogSlotsFor(PHASE, ref);
+  LIST.boxes = slots.map(function (s) {
+    return new Box(s.key, s.name, s.cue, P.slotPrefill(PHASE, s));
   });
-  SCREEN.boxes = boxes;
-  return boxes;
+  P.renderRestLog(PHASE, ref, ref + 1);
+  return LIST.boxes;
 }
-
-// The three lines the shipped input listener runs, and nothing else.
-function keystroke(P, box, boxes) {
-  var parsed = readWeightBox(box);
-  box.dataset.touched = "1";
-  P.recordSetWeight(box, boxes, parsed);
-}
-function typeChar(P, box, boxes, ch) { box.value = box.value + ch; keystroke(P, box, boxes); }
-function typeInto(P, box, boxes, text) {
-  for (var i = 0; i < text.length; i++) typeChar(P, box, boxes, text[i]);
+function values() { return LIST.boxes.map(function (b) { return b.value; }); }
+function typeChar(P, box, ch) { box.value = box.value + ch; P.recordRestWeight(box); }
+function typeInto(P, box, text) {
+  for (var i = 0; i < text.length; i++) typeChar(P, box, text[i]);
 }
 // Tapping a box selects what is in it (T-60), so the first key REPLACES it.
-function tapType(P, box, boxes, text) { box.value = ""; typeInto(P, box, boxes, text); }
+function tapType(P, box, text) { box.value = ""; typeInto(P, box, text); }
 // Backspace with the tap's selection still live: one key clears the box. This
-// is the tester's gesture, and why sets 3 and 4 went blank on the first press.
-function tapBackspace(P, box, boxes) { box.value = ""; keystroke(P, box, boxes); }
-// Backspace with the caret parked at the end instead - one character at a time.
-function backspace(P, box, boxes) { box.value = box.value.slice(0, -1); keystroke(P, box, boxes); }
-function values(boxes) { return boxes.map(function (b) { return b.value; }); }
+// is the tester's gesture.
+function clearBox(P, box) { box.value = ""; P.recordRestWeight(box); }
+function backspace(P, box) { box.value = box.value.slice(0, -1); P.recordRestWeight(box); }
 function recorded(P) { return topWeightsFrom(P.sessionWeights, P.setWeights, P.roundWeights); }
+function key(name, n) { return "1|" + name + "|Set " + n; }
 
 // ---------------- the finding, the tester's own gesture ----------------
 
 var P = makePlayer();
-var boxes = column(["DB Chest Fly"]);
-typeInto(P, boxes[0], boxes, "50");
-check(values(boxes).join(",") === "50,50,50,50", "typing 50 into set 1 fills all four boxes");
+typeInto(P, openCard(P, 0)[0], "50");
+check(P.setWeights[key("DB Chest Fly", 1)] === 50, "typing 50 into set 1 stores it");
+check(openCard(P, 1)[0].value === "50", "set 2's card opens holding 50 - the carry");
+check(P.setWeights[key("DB Chest Fly", 2)] === 50,
+  "and an untouched pre-fill counts as logged, not as a set the member skipped");
 
-tapBackspace(P, boxes[1], boxes);
-check(boxes[1].value === "", "tapping set 2 and pressing backspace once empties set 2");
-check(boxes[2].value === "50" && boxes[3].value === "50",
-  "and sets 3 and 4 keep the 50 they were mirroring from set 1 (got "
-  + JSON.stringify(values(boxes)) + ")");
-check(P.setWeights["1|DB Chest Fly|Set 3"] === 50 && P.setWeights["1|DB Chest Fly|Set 4"] === 50,
-  "which is also what is stored for them (got " + JSON.stringify(P.setWeights) + ")");
-check(P.setWeights["1|DB Chest Fly|Set 2"] === undefined,
-  "while set 2, the one the member emptied, stores nothing");
-check(Object.keys(P.setWeights).length === 3,
-  "three sets logged, not one - the finding was one (got " + Object.keys(P.setWeights).length + ")");
+clearBox(P, LIST.boxes[0]);
+check(LIST.boxes[0].value === "", "tapping set 2 and pressing backspace once empties set 2");
+check(P.setWeights[key("DB Chest Fly", 2)] === undefined, "set 2 stores nothing");
+check(P.setWeights[key("DB Chest Fly", 1)] === 50, "and set 1 is untouched above it");
+check(openCard(P, 2)[0].value === "50",
+  "set 3 still opens on set 1's 50 - it does not go blank, which is the finding (got "
+  + LIST.boxes[0].value + ")");
+check(P.setWeights[key("DB Chest Fly", 3)] === 50, "and is stored again by opening");
 check(recorded(P)["DB Chest Fly"] === 50, "and the exercise still carries the 50 on the screen");
 
-// The same with the caret at the end rather than a live selection, which is
-// the other way a thumb gets there.
+// Mid-edit, 5 is still a weight, so the set below mirrors it - the carry doing
+// its job. They only fall back when the box stops holding a weight at all.
 P = makePlayer();
-boxes = column(["DB Chest Fly"]);
-typeInto(P, boxes[0], boxes, "50");
-backspace(P, boxes[1], boxes);
-// Mid-edit, 5 is still a weight, so the sets below mirror it - that is the
-// carry-down doing its job, and the member typing 55 next gets 55 on all
-// three. They only fall back when set 2 stops holding a weight at all.
-check(values(boxes).join(",") === "50,5,5,5",
-  "one character off set 2 carries the 5 down while it is still a number (got "
-  + JSON.stringify(values(boxes)) + ")");
-backspace(P, boxes[1], boxes);
-check(values(boxes).join(",") === "50,,50,50",
-  "and the second press empties set 2 alone (got " + JSON.stringify(values(boxes)) + ")");
+typeInto(P, openCard(P, 0)[0], "50");
+var b2 = openCard(P, 1)[0];
+backspace(P, b2);
+check(b2.value === "5" && P.setWeights[key("DB Chest Fly", 2)] === 5,
+  "backspacing to 5 leaves 5, which is a weight");
+check(openCard(P, 2)[0].value === "5", "so set 3 mirrors the 5 (got " + LIST.boxes[0].value + ")");
 
 // ---------------- the refused half of the same finding ----------------
-// Set 1 at a good 100, 2500 typed into set 2. The member is told about set 2.
-// Sets 3 and 4 used to empty themselves with nothing said about them.
 
-P = makePlayer();
-boxes = column(["Alternating Neutral DB Chest Press"]);
-typeInto(P, boxes[0], boxes, "100");
-tapType(P, boxes[1], boxes, "2500");
-check(boxes[1].isBad() && String(boxes[1].warning()).indexOf("not saved") !== -1,
-  "set 2 is refused and says so on its own row");
-check(boxes[2].value === "100" && boxes[3].value === "100",
-  "and sets 3 and 4 fall back to set 1's 100 (got " + JSON.stringify(values(boxes)) + ")");
-check(values(boxes).indexOf("250") === -1,
-  "the 250 of the keystroke before is on no box, which is T-92");
-check(P.setWeights["1|Alternating Neutral DB Chest Press|Set 2"] === undefined,
+P = makePlayer(setsPhase("Alternating Neutral DB Chest Press"));
+typeInto(P, openCard(P, 0)[0], "100");
+var bad = openCard(P, 1)[0];
+tapType(P, bad, "2500");
+check(bad.isBad() && String(bad.warning()).indexOf("not saved") !== -1,
+  "set 2 is refused and says so");
+check(P.setWeights[key("Alternating Neutral DB Chest Press", 2)] === undefined,
   "set 2 stores nothing");
+check(openCard(P, 2)[0].value === "100",
+  "set 3 falls back to the row above it, not to empty (got " + LIST.boxes[0].value + ")");
+check(values().indexOf("250") === -1,
+  "and never to the 250 of the keystroke before");
 check(recorded(P)["Alternating Neutral DB Chest Press"] === 100,
-  "and 100 is what gets recorded (got " + recorded(P)["Alternating Neutral DB Chest Press"] + ")");
+  "the exercise carries the 100 the member can see");
 
 // ---------------- T-92 still fixed: nothing above means nothing below ----------------
 
-P = makePlayer();
-boxes = column(["Goblet Squats"]);
-typeInto(P, boxes[0], boxes, "2500");
-check(values(boxes).join(",") === "2500,,,",
-  "2500 typed into set 1 leaves the sets below EMPTY - there is no good number above them (got "
-  + JSON.stringify(values(boxes)) + ")");
-check(Object.keys(P.setWeights).length === 0, "and nothing is stored for the exercise at all");
+P = makePlayer(setsPhase("Goblet Squats"));
+typeInto(P, openCard(P, 0)[0], "2500");
+check(Object.keys(P.setWeights).length === 0, "nothing is stored for the exercise at all");
+check(openCard(P, 1)[0].value === "", "and set 2 opens empty, not on the half-typed 250");
 check(recorded(P)["Goblet Squats"] === undefined, "so there is no 250 lb personal best");
 
-// Emptying set 1 by hand does the same, and should: the mirrors came from it.
-P = makePlayer();
-boxes = column(["Goblet Squats"]);
-typeInto(P, boxes[0], boxes, "80");
-tapBackspace(P, boxes[0], boxes);
-check(values(boxes).join(",") === ",,,", "clearing set 1 clears the column it filled");
-check(Object.keys(P.setWeights).length === 0, "and nothing is left stored");
+// Emptying set 1 by hand does the same, and should: the carry came from it.
+P = makePlayer(setsPhase("Goblet Squats"));
+var b1 = openCard(P, 0)[0];
+typeInto(P, b1, "50");
+clearBox(P, b1);
+check(Object.keys(P.setWeights).length === 0, "clearing set 1 leaves nothing stored");
+check(openCard(P, 1)[0].value === "", "and the set below it opens empty");
 
 // ---------------- a row above the one being typed in is read, never written ----------------
 
-P = makePlayer();
-boxes = column(["DB RDL"], "60");          // the pre-fill, on every row, untouched
-boxes.forEach(function (b) { P.setWeights[b.dataset.key] = 60; });   // as the seeding pass leaves it
-tapType(P, boxes[1], boxes, "50");
-check(boxes[0].value === "60", "set 1's pre-filled 60 survives typing into set 2");
-check(P.setWeights["1|DB RDL|Set 1"] === 60, "and is still stored");
-check(boxes[2].value === "50" && boxes[3].value === "50",
-  "while sets 3 and 4 follow set 2's 50 (got " + JSON.stringify(values(boxes)) + ")");
-// And a refusal in set 2 falls back to the row above it, not to empty.
-tapType(P, boxes[1], boxes, "9000");
-check(boxes[0].value === "60" && boxes[2].value === "60" && boxes[3].value === "60",
-  "a refused set 2 leaves the column at the 60 standing above it (got "
-  + JSON.stringify(values(boxes)) + ")");
+LAST_WEIGHTS = { "DB RDL": { weight: 60 } };
+P = makePlayer(setsPhase("DB RDL"));
+check(openCard(P, 0)[0].value === "60", "set 1 opens on what the member lifted last time");
+var s2 = openCard(P, 1)[0];
+tapType(P, s2, "50");
+check(P.setWeights[key("DB RDL", 1)] === 60, "set 1's pre-filled 60 is still stored");
+check(openCard(P, 2)[0].value === "50",
+  "and the set below set 2 takes the 50, the nearest weight above it");
+LAST_WEIGHTS = {};
 
 // ---------------- a set already stored is the member's, not a mirror ----------------
-// A resumed workout comes back with the boxes reading what was stored for each
-// set. One edit to set 1 used to flatten the rest into it.
 
-P = makePlayer();
-boxes = column(["Back Squat"]);
-[40, 50, 60, 60].forEach(function (w, i) {
-  boxes[i].value = String(w);
-  boxes[i].dataset.touched = "1";          // what the seeding pass now marks
-  P.setWeights[boxes[i].dataset.key] = w;
-});
-tapType(P, boxes[0], boxes, "42");
-check(values(boxes).join(",") === "42,50,60,60",
-  "editing set 1 of a resumed workout leaves the other three alone (got "
-  + JSON.stringify(values(boxes)) + ")");
-check(P.setWeights["1|Back Squat|Set 2"] === 50 && P.setWeights["1|Back Squat|Set 3"] === 60,
-  "and what is stored for them is untouched (got " + JSON.stringify(P.setWeights) + ")");
+P = makePlayer(setsPhase("Back Squat"));
+P.setWeights[key("Back Squat", 1)] = 42;
+P.setWeights[key("Back Squat", 2)] = 50;
+P.setWeights[key("Back Squat", 3)] = 60;
+check(openCard(P, 1)[0].value === "50", "set 2 opens on its own stored 50, not on set 1's 42");
+check(openCard(P, 2)[0].value === "60", "and set 3 on its own 60");
+check(P.setWeights[key("Back Squat", 2)] === 50 && P.setWeights[key("Back Squat", 3)] === 60,
+  "and opening them changes neither");
+check(openCard(P, 3)[0].value === "60", "set 4, which has none of its own, takes set 3's 60");
 
 // ---------------- the exercise next to it is not collateral ----------------
 
+var SUPER = {
+  kind: "superset", blockIndex: 1, rounds: 3,
+  exercises: [{ name: "Goblet Squats", reps: 10 }, { name: "Bent Over Row", reps: 10 }],
+};
+P = makePlayer(SUPER);
+var pair = openCard(P, 1);
+check(pair.length === 2, "both exercises of the superset get a box");
+tapType(P, pair[0], "95");
+check(P.setWeights["1|Goblet Squats|Set 1"] === 95, "typing into the first stores it");
+check(P.setWeights["1|Bent Over Row|Set 1"] === undefined,
+  "and leaves the exercise beside it alone (got "
+  + P.setWeights["1|Bent Over Row|Set 1"] + ")");
+tapType(P, pair[1], "60");
+check(recorded(P)["Goblet Squats"] === 95 && recorded(P)["Bent Over Row"] === 60,
+  "each exercise carries its own number");
+
+// ---------------- said on the way out, never in the way of it ----------------
+
 P = makePlayer();
-boxes = column(["Goblet Squats", "KB Swing"]);
-typeInto(P, boxes[4], boxes, "60");
-typeInto(P, boxes[0], boxes, "95");
-check(values(boxes).slice(4).join(",") === "60,60,60,60",
-  "typing in one exercise leaves the next exercise's column alone");
-tapBackspace(P, boxes[5], boxes);
-check(values(boxes).slice(0, 4).join(",") === "95,95,95,95",
-  "and clearing a set of the second exercise does not reach back up into the first");
-check(boxes[6].value === "60" && boxes[7].value === "60",
-  "while its own sets 3 and 4 keep the 60 above them");
-
-// ---------------- "Save and continue" says so on the way out ----------------
+typeInto(P, openCard(P, 0)[0], "50");
+P.warnRefusedWeights();
+check(toasts.length === 0, "a card with nothing refused says nothing on the way out");
 
 P = makePlayer();
-boxes = column(["Goblet Squats"]);
-toasts = [];
-typeInto(P, boxes[0], boxes, "50");
+tapType(P, openCard(P, 1)[0], "2500");
 P.warnRefusedWeights();
-check(toasts.length === 0, "a clean screen says nothing on the way out");
-
-tapType(P, boxes[1], boxes, "2500");
-toasts = [];
-P.warnRefusedWeights();
-check(toasts.length === 1, "a refused box is named when the member leaves the screen");
+check(toasts.length === 1, "a refused box is named when the member leaves the card");
 check(String(toasts[0]).indexOf("Set 2") !== -1,
-  "and it is named by the row the member was in (got " + JSON.stringify(toasts[0]) + ")");
+  "by the set it was (got " + toasts[0] + ")");
 
-tapType(P, boxes[2], boxes, "3000");
-toasts = [];
-P.warnRefusedWeights();
-check(toasts.length === 1 && String(toasts[0]).indexOf("Set 2") !== -1
-  && String(toasts[0]).indexOf("Set 3") !== -1,
-  "two refused boxes are both named (got " + JSON.stringify(toasts[0]) + ")");
+// Driven directly above, so the ordering that makes it a warning rather than a
+// wall is asserted on the real source: said BEFORE the card is dismissed and
+// before the workout moves on.
+var fin = braceMatch(CODE, CODE.indexOf("\n  finishRest() {") + 1);
+check(fin.indexOf("this.warnRefusedWeights()") !== -1,
+  "finishRest warns on the way out");
+check(fin.indexOf("this.warnRefusedWeights()") < fin.indexOf("this.dismissRestOverlay()"),
+  "before the card is dismissed");
 
-// Driven through the button's own path rather than by calling the warning
-// directly, because "Save and continue" being silent is half the finding.
-P = makePlayer();
-boxes = column(["Goblet Squats"]);
-eval("P.advance = " + liftMethod("advance()"));
-P.phases = [{ kind: "log-weights" }, { kind: "rest" }];
-P.index = 0;
-P.remaining = 0;
-P.cardioChoice = null;
-P.cardioMinutes = 0;
-P.stop = function () {};
-P.renderPhase = function () { P.rendered = (P.rendered || 0) + 1; };
-P.finish = function () { P.finished = (P.finished || 0) + 1; };
-P.currentPhase = function () { return this.phases[this.index]; };
-
-typeInto(P, boxes[0], boxes, "50");
-toasts = [];
-P.advance();
-check(P.index === 1 && P.rendered === 1, "Save and continue moves the member on");
-check(toasts.length === 0, "and says nothing when every box on the screen was saved");
-
-P.index = 0;
-tapType(P, boxes[1], boxes, "2500");
-toasts = [];
-P.advance();
-check(P.index === 1, "a refused box does not block the tap - mid-workout, they must get on");
-check(toasts.length === 1 && String(toasts[0]).indexOf("Set 2") !== -1,
-  "but they are told on the way out which set was not saved (got "
-  + JSON.stringify(toasts) + ")");
-
-// Leaving any other kind of phase says nothing, whatever is in the DOM.
-P.index = 1;
-toasts = [];
-P.advance();
-check(toasts.length === 0, "leaving a rest screen says nothing about weight boxes");
-
-var btnWiring = CODE.indexOf('on("player-complete-set-btn", "click",');
-check(btnWiring !== -1, "the button the member taps is still wired");
-check(CODE.slice(btnWiring, btnWiring + 300).indexOf("Player.advance()") !== -1,
-  "and it is wired to advance(), which is what runs the warning");
-
-// ---------------- the property, after every single keystroke ----------------
-// The rule in one line, computed here from the column rather than from the
-// code: an untouched box shows the nearest weight the app would store at or
-// above it. Checked after every key of a clumsy session, because what T-94
-// left behind appeared on one keystroke in the middle of one.
-
-function nearestStandingAbove(boxes, i) {
-  var standing = "";
-  for (var j = 0; j < i; j++) {
-    if (boxes[j].dataset.exName !== boxes[i].dataset.exName) continue;
-    var p = parseLoggedWeight(boxes[j].value);
-    if (p.state === "ok") standing = String(p.value);
-  }
-  return standing;
-}
-
-P = makePlayer();
-boxes = column(["Goblet Squats", "KB Swing"]);
-var script = [
-  [0, "50"], [1, "\b"], [1, "\b"], [0, "2500"], [0, "\b\b"], [2, "120"],
-  [1, "37,5"], [4, "60"], [5, "2500"], [6, "\b"], [0, "\b\b\b"], [3, "7.5"],
-  [5, "\b\b\b\b40"], [2, "9000"], [4, "\b\b"],
-];
-var broken = null, steps = 0, touchedEx = {};
-script.forEach(function (step) {
-  var box = boxes[step[0]];
-  for (var i = 0; i < step[1].length; i++) {
-    if (step[1][i] === "\b") backspace(P, box, boxes); else typeChar(P, box, boxes, step[1][i]);
-    steps++;
-    touchedEx[box.dataset.exName] = true;
-    boxes.forEach(function (b, idx) {
-      if (b.dataset.touched === "1" || !touchedEx[b.dataset.exName]) return;
-      var want = nearestStandingAbove(boxes, idx);
-      if (b.value !== want && !broken) {
-        broken = b.dataset.key + " shows " + JSON.stringify(b.value) + " with "
-          + JSON.stringify(want) + " standing above it, column "
-          + JSON.stringify(values(boxes));
-      }
-    });
-  }
-});
-check(steps > 30, "the clumsy session is long enough to be worth checking (" + steps + " keystrokes)");
-check(broken === null,
-  "after every one of them, an untouched set shows the nearest weight standing above it"
-  + (broken ? " - " + broken : ""));
-// And nothing the member can see is left unstored, or stored unseen.
-// Compared through parseLoggedWeight rather than Number(), because a box can
-// still legitimately show a comma the app reads as a thousands separator
-// ("1,500" storing 1500). The decimal case that used to leave "37,5" on
-// screen is fixed - see silent-weight-box.test.js - but this comparison is
-// about what the box MEANS, not how it is spelled.
-var stray = Object.keys(P.setWeights).filter(function (k) {
-  return !boxes.some(function (b) {
-    return b.dataset.key === k && parseLoggedWeight(b.value).value === P.setWeights[k];
-  });
-});
-check(stray.length === 0,
-  "and every stored set matches the box it belongs to (stray: " + JSON.stringify(stray) + ")");
-var unstored = boxes.filter(function (b) {
-  return parseLoggedWeight(b.value).state === "ok" && P.setWeights[b.dataset.key] === undefined;
-});
-check(unstored.length === 0,
-  "and every box holding a good number is stored (missing: "
-  + JSON.stringify(unstored.map(function (b) { return b.dataset.key; })) + ")");
-
-// ---------------- the screen really does run all of this ----------------
-
-var screenStart = CODE.indexOf("const inputs = [...logEl.querySelectorAll(\".weight-log-input\")]");
-var screenEnd = CODE.indexOf("player-complete-set-btn", screenStart);
-check(screenStart !== -1 && screenEnd > screenStart, "found the end-of-block screen's own code");
-var screen = CODE.slice(screenStart, screenEnd);
-check(/setWeights\[input\.dataset\.key\] != null\) \{\s*input\.dataset\.touched = "1";/.test(screen),
-  "the seeding pass marks an already-stored set as touched, so the carry-down leaves it alone");
-
-var advanceBody = braceMatch(CODE, CODE.indexOf("\n  advance() {") + 1);
-check(advanceBody.indexOf("this.warnRefusedWeights()") !== -1,
-  "and leaving a phase runs the refused-weight warning");
-check(/kind === "log-weights"\) this\.warnRefusedWeights\(\)/.test(advanceBody),
-  "for the weights screen specifically, which is the screen that has boxes");
-
-var carry = braceMatch(CODE, CODE.indexOf("\n  carryWeightDown(input, inputs) {") + 1);
-check(carry.indexOf("parseLoggedWeight(other.value)") !== -1,
-  "the carry-down reads what the boxes SHOW, not what the keystroke said");
-print("\n  " + pass + " passed, " + fail + " failed");
+print("");
+print(pass + " passed, " + fail + " failed");
