@@ -8153,7 +8153,11 @@ const Player = {
     document.getElementById("get-ready-sub").textContent =
       document.getElementById("player-sub-pill").textContent;
     document.getElementById("get-ready-num").textContent = GET_READY_SECONDS;
-    document.getElementById("get-ready-overlay").classList.add("visible");
+    // showOverlay(), not classList.add() — every other overlay in this app is
+    // opened through it, and it resets the scroll of the overlay and anything
+    // scrollable inside it. Get Ready arrived during the redesign setting the
+    // class directly and was the only stray left (move-picker-opens-at-top).
+    showOverlay("get-ready-overlay");
     // "Start now" arrives under a thumb that was just on the Start button, so
     // it gets the same dead window every other newly-placed control gets
     // (tester T-66).
