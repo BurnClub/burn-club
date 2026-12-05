@@ -73,6 +73,12 @@ function clearInterval() {}
 function makePlayer() {
   var P = {
     setsChecked: [false, false, false],
+    // toggleSetChecked() records the ORDER sets were ticked in, so Back can
+    // untick the last one tapped rather than the last one in the row. The
+    // player initialises it to [] (app.js, `tickOrder: []`); this harness
+    // did not, so the file threw on the first tick and the 20-odd checks
+    // below never ran (2026-12-05).
+    tickOrder: [],
     screenChangedAt: 0,
     persisted: 0, popups: 0, markedRows: [],
     restIntervalId: null, restDeadlineAt: 123, restSetIndex: 2, restIsLastSet: true,
@@ -80,13 +86,31 @@ function makePlayer() {
     showSetPopup: function () { this.popups++; },
     currentPhase: function () { return { kind: "sets", exerciseName: "Russian Twists" }; },
   };
+  // The screen redraw. toggleSetChecked() called the free function
+  // markSetRowDone(i) until 2026-12-03; it now ticks the row in setsChecked
+  // and re-renders the whole list with renderSetRows(), which decides each
+  // row's struck-through state from `!!this.setsChecked[i]` (app.js, inside
+  // renderSetRows). So "which rows are struck through" is still exactly
+  // "which entries of setsChecked are true at redraw time" - this records
+  // that, and markedRows below keeps asserting the same thing it always did.
+  // The real renderSetRows is NOT lifted: it needs a live list element and
+  // setLogSlot, and what these checks are about is whether the redraw happens
+  // at all, not how a row is painted.
+  P.renderSetRows = function () {
+    this.markedRows = this.setsChecked
+      .map(function (done, i) { return done ? i : -1; })
+      .filter(function (i) { return i >= 0; });
+  };
   eval("P.noteScreenChanged = " + liftMethod("noteScreenChanged()"));
   eval("P.tapCameFromTheLastScreen = " + liftMethod("tapCameFromTheLastScreen()"));
   eval("P.toggleSetChecked = " + liftMethod("toggleSetChecked(setIndex)"));
   eval("P.dismissRestOverlay = " + liftMethod("dismissRestOverlay()"));
   return P;
 }
-function markSetRowDone(i) { CURRENT.markedRows.push(i); }
+// markSetRowDone() is gone from the app (app.js:4003 records where it lived).
+// Kept as a no-op guard: if a future edit reintroduces a call to it, this
+// throws loudly here instead of silently marking nothing.
+function markSetRowDone() { throw new Error("markSetRowDone() is gone - the set rows are re-rendered now"); }
 var CURRENT = null;
 
 // ---------------- the finding ----------------
@@ -161,10 +185,18 @@ check(braceMatch(CODE, CODE.indexOf("\n  advance() {") + 1)
 var render = braceMatch(CODE, CODE.indexOf("\n  renderPhase() {") + 1);
 check(render.indexOf("this.noteScreenChanged()") !== -1,
   "a phase rendering arms it - this is the one the finding is about");
+// The rest card moved on 2026-12-03: showSetPopup() no longer opens anything
+// itself, it hands off to openRestCard(), the single card now shared by
+// straight sets and supersets. So the arming lives there. Both links are
+// checked, because an openRestCard that arms correctly is worth nothing if
+// showSetPopup has stopped calling it.
 var popup = braceMatch(CODE, CODE.indexOf("\n  showSetPopup(setIndex, phase, isLastSet) {") + 1);
-check(popup.indexOf("this.noteScreenChanged()") !== -1,
+check(popup.indexOf("this.openRestCard(") !== -1,
+  "the set popup opens the shared rest card");
+var card = braceMatch(CODE, CODE.indexOf("\n  openRestCard(opts) {") + 1);
+check(card.indexOf("this.noteScreenChanged()") !== -1,
   "the rest popup opening arms it");
-check(popup.indexOf('showOverlay("rest-timer-overlay")') < popup.indexOf("this.noteScreenChanged()"),
+check(card.indexOf('showOverlay("rest-timer-overlay")') < card.indexOf("this.noteScreenChanged()"),
   "after the popup is actually shown, not before");
 
 // ---------------- the two buttons the member taps ----------------
@@ -184,7 +216,17 @@ check(saveBtn !== -1, "the Save and continue button is wired");
 var saveHandler = handlerFor("player-complete-set-btn");
 check(saveHandler.indexOf("if (Player.tapCameFromTheLastScreen()) return;") !== -1,
   "and ignores a tap that arrived with the screen - the same button appears on more than one phase");
-check(saveHandler.indexOf("Player.advance()") !== -1, "while still advancing on a real tap");
+// The button calls completeSupersetSet() rather than advance() since the
+// superset rebuild: for a superset it opens the rest card (dismissing THAT is
+// what advances), and for anything else its first line is `this.advance()`.
+// Either way a real tap still moves the workout on, which is what this check
+// is for.
+check(saveHandler.indexOf("Player.completeSupersetSet()") !== -1,
+  "while still advancing on a real tap");
+var completeSet = braceMatch(CODE, CODE.indexOf("\n  completeSupersetSet() {") + 1);
+check(completeSet.indexOf("this.advance()") !== -1
+      && completeSet.indexOf("this.showSupersetRest(phase)") !== -1,
+  "and that is still a route onward - advance() off a superset, the rest card on one");
 
 var skipBtn = CODE.indexOf('on("rest-overlay-skip-btn", "click",');
 check(skipBtn !== -1, "the Skip Rest button is wired");

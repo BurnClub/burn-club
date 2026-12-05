@@ -113,6 +113,11 @@ function makePlayer(kind, names) {
   eval("P.currentEmomMinute = " + liftMethod("currentEmomMinute()"));
   eval("P.emomSlotForNow = " + liftMethod("emomSlotForNow()"));
   eval("P.roundsForBlock = " + liftMethod("roundsForBlock(blockIndex)"));
+  // bumpRounds() calls syncRoundControls() to move the counter and grey out
+  // "-1" at zero. Lifted rather than stubbed: it only touches getElementById,
+  // which this harness answers, so the real one runs. Without it the file
+  // threw here and every check below never ran (2026-12-05).
+  eval("P.syncRoundControls = " + liftMethod("syncRoundControls(count)"));
   eval("P.bumpRounds = " + liftMethod("bumpRounds(delta)"));
   eval("P.dropRoundsAbove = " + liftMethod("dropRoundsAbove(count)"));
   eval("P.weightSlotFor = " + liftMethod("weightSlotFor(name)"));
