@@ -2798,16 +2798,60 @@ h1, h2, h3 {
   padding: var(--pad-panel);
 }
 .exercise-video-overlay.visible { display: flex; }
+/* The border is not decoration (2026-12-05, Chris: "the instruction card
+   needs an outline in dark mode or it gets lost"). The card is var(--bg) and
+   the scrim above is a fixed rgba(23,36,63,0.6); in dark mode --bg is --night
+   #1E2237 and that scrim over that page composites to #1A233C, so card
+   against scrim measures 1.01:1 - not a faint edge, NO edge, with the name
+   and the cue floating loose on the scrim. Light mode is 4.12:1 and was
+   always fine, which is why this only ever showed up dark.
+
+   .rest-timer-card four rules up is the same card with the same problem and
+   already carries the answer, so this copies it rather than inventing a
+   second one: --border-strong normally, lifted to 0.38 white in dark where
+   0.18 measured 1.78:1. On this scrim 0.38 is 3.45:1, past the 3:1
+   non-text threshold. */
 .exercise-video-card {
   background: var(--bg);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: var(--pad-panel);
   width: 100%;
   max-width: 300px;
   position: relative;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .exercise-video-card { border-color: rgba(255, 255, 255, 0.38); }
+}
+:root[data-theme="dark"] .exercise-video-card { border-color: rgba(255, 255, 255, 0.38); }
 .exercise-video-card .player-exit { position: absolute; top: -10px; right: -10px; z-index: 1; }
-.exercise-video-card .player-video { margin-bottom: 0; }
+/* The popup is a CARD; the work screen is not (2026-12-05). .player-video
+   went full-bleed on 12-04 - width:100vw, margin-left/right:calc(50% - 50vw),
+   border-radius:0 - so the demo could run edge to edge behind the player.
+   That is right there and wrong here: this popup's card is max-width 300px
+   with 20px of padding, so a 100vw child spanned the viewport, square
+   cornered, with the name and technique text in a 260px column underneath.
+   Measured before this rule existed: 375x375 video in a 260px box at 375
+   wide (115px of overflow), 530x298 at 901 wide (270px).
+
+   The desktop and landscape media queries do NOT save it - they only swap
+   the cap from 100vw to calc(32vh * 16/9), which is 530px on a 931-tall
+   window. So this is scoped by two classes (0,2,0) rather than written into
+   a media query: specificity beats source order, so it holds at every width
+   no matter which cap is in play underneath.
+
+   aspect-ratio is deliberately NOT pinned here. The square crop on a tall
+   phone and 16/9 on a short or wide window are the same trade the work
+   screen makes, for the same reason - a square eats a laptop's height - and
+   that decision belongs in one place, not two. */
+.exercise-video-card .player-video {
+  margin-bottom: 0;
+  width: 100%;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: var(--radius-sm);
+}
 .exercise-video-name {
   margin: 14px 0 0;
   text-align: center;

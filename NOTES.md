@@ -8124,3 +8124,77 @@ rules, which are real logic rather than config and want their own design pass.
   the mockup's right-hand number. Chris chose to keep the mockup and live
   with the wrapping. **Do not re-open this by shrinking the thumbnail** —
   the numbers above are why it will not help.
+
+- **The demo popup's video broke out of its card at every width, and the
+  card itself was invisible in dark mode** (Chris, 2026-12-05, screenshots of an
+  AMRAP block on v130). Two faults, one of them a knock-on of the 12-04
+  full-bleed decision. **Both fixed the same day, in CSS only.**
+
+  *The video.* `#exercise-video-overlay`'s card is `max-width: 300px` with
+  `--radius-lg` and `--pad-panel`, so it was built to contain its contents.
+  The popup reuses `.player-video`, the same class as the work screen, and
+  on 12-04 that class took `width: 100vw`, `margin-left/right: calc(50% -
+  50vw)` and `border-radius: 0` so the demo could go edge to edge behind
+  the player. Inside a 300px card those three win: the clip spans the
+  viewport, square-cornered, with the name and the technique text sitting
+  in a 300px column underneath it. The only override today is
+  `.exercise-video-card .player-video { margin-bottom: 0; }`, which does
+  not undo the bleed.
+
+  **Not phones only — I said that first and it was wrong.** Measured in the
+  browser rather than read off the stylesheet:
+
+  | viewport | card content box | video | overflow |
+  |---|---|---|---|
+  | 375 × 812 | 258px | 375 × 375 | 115px |
+  | 768 × 1024 | 258px | 530 × 298 | 270px |
+  | 901 × 931 | 258px | 530 × 298 | 270px |
+
+  The landscape and desktop media queries do **not** box the popup. They put
+  `margin-left/right: auto` back and swap the cap from `100vw` to
+  `calc(32vh * 16 / 9)` — 530px on a 931-tall window — which still overflows
+  a 258px content box, and `margin: auto` cannot centre a child wider than
+  its parent. It was broken at every width, worst in absolute terms on a
+  laptop.
+
+  **Fixed** by scoping the bleed off: `width: 100%`, `max-width: 100%`,
+  `margin-left/right: 0`, `border-radius: var(--radius-sm)` on
+  `.exercise-video-card .player-video`. Deliberately a **two-class selector
+  (0,2,0) rather than another media query** — specificity beats source
+  order, so it holds whichever cap is underneath, at every width. After:
+  258 × 258 at 375 wide, 258 × 145 at 768 and 901, 21px of gap both sides
+  throughout.
+
+  `aspect-ratio` is **not** re-declared in the popup rule, on purpose. Square
+  on a tall phone and 16:9 on a short or wide window is the work screen's
+  trade, made for the same reason — a square eats a laptop's height — and it
+  belongs in one place, not two.
+
+  The work screen is untouched and must stay that way: verified live after
+  the fix that `#player-video` is still `375px` wide with
+  `margin-left: calc(50% - 187.5px)` and radius 0 at 375. Full bleed is
+  right edge to edge and wrong in a modal; this fix is not a reversal of
+  12-04.
+
+  *The outline.* `.exercise-video-card` has a background and no border. In
+  dark mode that background is `var(--bg)` = `--night` `#1E2237`, and the
+  overlay scrim is a fixed `rgba(23,36,63,0.6)` which over that same page
+  composites to `#1A233C`. Card against scrim is **1.01:1** — not a faint
+  edge, no edge at all, which is exactly what the screenshot shows: the
+  name and the cue float on the scrim with nothing around them. In light
+  mode the same card sits at 4.12:1 and reads fine, which is why this only
+  shows up in dark.
+
+  `.rest-timer-card` four rules above has the same shape and was already
+  fixed this way, so this **copies it rather than inventing a second value**:
+  `border: 1px solid var(--border-strong)` in the base rule, lifted to
+  `rgba(255, 255, 255, 0.38)` under both the `prefers-color-scheme` and the
+  `[data-theme="dark"]` selectors. On this scrim that hairline measures
+  **3.45:1**, clear of the 3:1 non-text threshold. Both halves are needed —
+  the app honours the OS *and* has a manual theme switch, so a fix written in
+  only one of them is invisible to half the members. `box-sizing: border-box`
+  is global, so the added 1px does not make the 300px card 302px.
+
+  Pinned by `tests/sync/demo-popup-is-a-card.test.js` (15 checks), including
+  the work screen keeping its bleed. Mutation-checked both ways: putting the
+  bleed back fails 4, removing the outline fails 3.
