@@ -4091,7 +4091,9 @@ const PLAYER_NAME_LINE_RATIO = 1.12;
 let playerHeadingText = "";
 
 function setPlayerExerciseHeading(text) {
-  const el = document.getElementById("player-exercise-name");
+  // The TEXT only. The swap control is a sibling span inside the same <p>,
+  // so writing to the paragraph's textContent would delete it (2026-12-06).
+  const el = document.getElementById("player-exercise-text");
   playerHeadingText = text || "";
   el.textContent = playerHeadingText;
   fitPlayerHeading();
@@ -6801,6 +6803,13 @@ const Player = {
     return [];
   },
 
+  // Is the name on screen a substitute rather than the coach's choice?
+  // Asked in three places now (the heading control and both row lists), so it
+  // lives in one.
+  isSwappedName(name) {
+    return Object.values(this.swaps || {}).includes(name);
+  },
+
   // Shows or hides the swap button, and remembers which exercise it means.
   updateSwapButton(name) {
     const btn = document.getElementById("player-swap-btn");
@@ -6810,12 +6819,27 @@ const Player = {
     // nothing to match against, and an empty picker is worse than no button.
     const known = name && EXERCISE_LIBRARY.some((e) => e.name === name);
     this.swapTarget = known ? name : null;
-    btn.style.display = known ? "block" : "none";
+    // One control on every screen, and it is the small one (Chris, 2026-12-06:
+    // "use the small swap everywhere"). This was a full-width pill reading
+    // "Swap this exercise" while the superset card and the AMRAP rows already
+    // used a 26px icon, so the same verb had three different sizes depending
+    // on the block. The icon is the only form that fits all three: measured at
+    // 320px, putting the WORD on an AMRAP row drops one-line exercise names
+    // from 64% to 43%.
+    const row = document.getElementById("player-swap-row");
+    if (row) row.style.display = known ? "inline-flex" : "none";
     if (known) {
       // Says so when this screen is already showing a substitute, so a member
       // is never confused about why the name differs from the coach's plan.
-      const swapped = Object.values(this.swaps || {}).includes(name);
-      btn.textContent = swapped ? "\u21c4 Swapped \u00b7 change or undo" : "\u21c4 Swap this exercise";
+      // The button no longer has room to say it, so the tag beside it does.
+      const swapped = this.isSwappedName(name);
+      btn.textContent = "\u21c4";
+      btn.classList.toggle("is-swapped", swapped);
+      const label = swapped ? "Swapped \u2014 change or undo" : "Swap this exercise";
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      const tag = document.getElementById("player-swapped-tag");
+      if (tag) tag.hidden = !swapped;
     }
   },
 
@@ -7595,7 +7619,10 @@ const Player = {
               : `<span class="superset-move-sub">${esc(ref)}</span>`}
           </span>
           ${open ? "" : `<span class="superset-move-reps">${esc(short)}</span>`}
-          ${open ? `<span class="superset-swap" data-swap="1">\u21c4 Swap</span>` : ""}
+          ${open ? `<span class="superset-swap${this.isSwappedName(e.name) ? " is-swapped" : ""}"
+                          data-swap="1"
+                          title="${this.isSwappedName(e.name) ? "Swapped \u2014 change or undo" : "Swap this exercise"}"
+                          aria-label="Swap this exercise">\u21c4</span>` : ""}
         </button>`;
     }).join("");
 
@@ -8857,8 +8884,31 @@ const Player = {
     }
 
     if (phase.kind === "amrap") {
-      setPlayerExerciseHeading(phase.blockLabel);
-      document.getElementById("player-sub-pill").textContent = phase.progressLabel;
+      // The big slot holds what CHANGES; the block's name moves to the pill
+      // (Chris, 2026-12-06, ruling on the three heading treatments).
+      //
+      // This screen was the one that still had it upside down. The heading
+      // was phase.blockLabel - "12-Minute AMRAP", or just "AMRAP" on the demo
+      // block - which cannot change while you are inside the block, printed
+      // in the largest type on the screen, with "As Many Rounds As Possible"
+      // in the pill directly above it saying the same thing again. That is
+      // the same fault 2026-10-16 fixed on the superset screen, left standing
+      // here.
+      //
+      // The heading comes off rather than becoming the round, because the
+      // round is ALREADY on this screen, bigger and better placed: the
+      // "Rounds Completed" counter sits with the + Add Round / -1 buttons
+      // that change it. Putting it in the heading too would print the same
+      // number twice, and moving it UP there would leave the member tapping
+      // + Add Round with its only feedback half a screen away.
+      //
+      // So what is left is the clock and the round counter, both of which
+      // move - the same shape the cardio screen took on 2026-12-05.
+      setPlayerExerciseHeading("");
+      // Falls back to the type for a block the coach left unlabelled;
+      // block.label is optional and at least one seeded block has none.
+      document.getElementById("player-sub-pill").textContent =
+        phase.blockLabel || blockTypeLabel(phase.blockType);
       document.getElementById("player-video").style.display = "none";
       setPlayerExerciseTechnique(null);
       document.getElementById("player-center").style.display = "flex";
@@ -8888,7 +8938,9 @@ const Player = {
                 <!-- Beside the name here too, so the control means the same
                      thing on every screen. It leaves the demo button alone on
                      the right, which is where a play button belongs. -->
-                <button class="amrap-swap-btn" data-swap-row="${esc(e.name)}" title="Swap this exercise">⇄</button>
+                <button class="amrap-swap-btn${this.isSwappedName(e.name) ? " is-swapped" : ""}"
+                        data-swap-row="${esc(e.name)}"
+                        title="${this.isSwappedName(e.name) ? "Swapped — change or undo" : "Swap this exercise"}">⇄</button>
               </div>
               <button class="amrap-play-btn" data-ex-name="${esc(e.name)}" title="Watch demo">▶</button>
             </div>

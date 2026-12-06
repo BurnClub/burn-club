@@ -515,14 +515,28 @@
           <p class="player-video-label" id="player-video-label">Demo Video Placeholder</p>
         </div>
 
-        <p class="player-exercise-name" id="player-exercise-name">Exercise</p>
+        <!-- The swap control sits INSIDE the heading, right after the name
+             (2026-12-06). Standing on its own under the name it read as a
+             stray dot above "Technique"; beside the name it reads as being
+             about the name, which is the 2026-11-05 argument for where the
+             row controls sit. The text has its own span because
+             fitPlayerHeading() measures this <p> and setPlayerExerciseHeading
+             would otherwise wipe the button out with textContent. -->
+        <p class="player-exercise-name" id="player-exercise-name"><span
+            id="player-exercise-text">Exercise</span><span
+            class="player-swap-row" id="player-swap-row" style="display:none;"><span
+              class="player-swapped-tag" id="player-swapped-tag" hidden>swapped</span><button
+              class="player-swap-btn" id="player-swap-btn" type="button"
+              title="Swap this exercise" aria-label="Swap this exercise">⇄</button></span></p>
         <!-- Swap an exercise you can't do today for one that works the same
              muscles (2026-11-04, Chris). Hidden on phases with no single named
              exercise - rest, cardio, a superset screen - where the per-row
              buttons in the list below do the same job. -->
-        <button class="player-swap-btn" id="player-swap-btn" type="button" style="display:none;">
-          ⇄ Swap this exercise
-        </button>
+        <!-- The "swapped" word used to live on the button ("⇄ Swapped ·
+             change or undo"). Now that the button is a bare icon it has its
+             own tag, up in the heading beside the name - without it nothing
+             would tell a member why the exercise differs from the coach's
+             plan, which is what the 2026-11-04 note asked the label for. -->
         <!-- The rep target, directly under the name (2026-08-23, Chris). It
              used to ride along in the sub-pill above the video — "Minute 3 of
              10 · 8 reps" — where it was both tiny and nowhere near the

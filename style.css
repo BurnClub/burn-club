@@ -3081,13 +3081,45 @@ h1, h2, h3 {
   font-weight: var(--weight-body);
   color: var(--text-muted);
 }
+/* ONE swap control, and it is the small one (Chris, 2026-12-06: "use the
+   small swap everywhere"). This was a full-width pill reading "Swap this
+   exercise" on straight sets, circuit stations and EMOM, while the superset
+   card used a small "Swap" pill and the AMRAP rows used a bare 26px icon:
+   the same verb at three sizes, picked by block type.
+
+   The ICON is the form that works on all three, and the measurement is why.
+   Natural one-line width of all 688 library names against the room an AMRAP
+   row leaves beside the name:
+
+     control            375px wide    320px wide
+     bare icon              85%           64%
+     "⇄ Swap" pill          72%           43%
+
+   A labelled pill would have put a second line on a third of the library's
+   names at 320. So the icon wins and the two bigger controls come down to
+   meet it, rather than the small one growing a word it has no room for.
+
+   Matches .amrap-swap-btn exactly - same box, same colours - because they
+   are now the same control. */
+/* inline-flex, inside the heading: the control rides with the last line of
+   the name instead of being centred under it. vertical-align keeps a 26px
+   circle sitting on the text's middle rather than its baseline, where it
+   would hang below a descender. */
+.player-swap-row {
+  display: none;              /* inline-flex, set by updateSwapButton() */
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
 .player-swap-btn {
-  display: block;
-  margin: 6px auto 0;
-  padding: var(--pill-sm);
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   font-family: inherit;
   font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  line-height: var(--leading-flat);
   /* --accent-text, not --deepblue: a light-mode navy on a surface that goes
      dark measured 1.32:1. Note --surface-2 below is undefined app-wide, so
      the fallback is what actually renders - that is logged separately. */
@@ -3097,6 +3129,25 @@ h1, h2, h3 {
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
+/* The button used to SAY "Swapped · change or undo". A bare icon cannot, so
+   the word moves to a tag beside it and the icon takes a border - otherwise
+   the only sign that the exercise on screen is not the coach's choice would
+   be gone, which the 2026-11-04 note calls out by name. */
+.player-swap-btn.is-swapped,
+.superset-swap.is-swapped,
+.amrap-swap-btn.is-swapped { border: 1.5px solid var(--periwinkle); }
+.player-swapped-tag {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-body);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+  color: var(--accent-text);
+  border: 1.5px solid var(--periwinkle);
+  border-radius: var(--radius-pill);
+  padding: var(--tag-inline);
+  white-space: nowrap;
+}
+.player-swapped-tag[hidden] { display: none; }
 /* Sits against the exercise NAME, not at the end of the row (2026-11-05).
    line1 is justify-content: space-between, so on a superset card this was
    pushed hard right and landed directly above the reps on line2 - close
@@ -5666,26 +5717,35 @@ h1, h2, h3 {
    against and would collapse to auto. 24px is about 20% of an open card at
    390px wide. If the card grows, this does not - say so rather than let it
    look like it tracks. */
+/* Same control as everywhere else now (2026-12-06) - it was a "⇄ Swap" pill,
+   which made three sizes of the same button across the player. Kept in its
+   corner of the open card rather than moved: the position is the 2026-11-05
+   fix for it sitting beside the reps, and that argument has not changed. */
 .superset-swap {
   position: absolute;
   right: 10px;
   bottom: 8px;
-  height: 24px;
-  padding: 0 10px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   display: none;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   border-radius: var(--radius-pill);
   background: var(--field-bg);
   color: var(--accent-on-tint);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-body);
-  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--leading-flat);
 }
 .superset-move { position: relative; }
 .superset-move.is-open .superset-swap { display: inline-flex; }
-/* The standalone swap pill is replaced by the in-card one on this screen. */
-#screen-player[data-phase-kind="superset"] #player-swap-btn { display: none !important; }
+/* The standalone control is replaced by the in-card one on this screen.
+   Targets the ROW, not the button: renderSupersetRows() calls
+   updateSwapButton(openEx.name) to keep this.swapTarget pointing at the open
+   movement, so the row is switched ON every render here. Hiding only the
+   button would leave the row - and the "swapped" tag that now sits beside it
+   - standing on their own above the list. */
+#screen-player[data-phase-kind="superset"] #player-swap-row { display: none !important; }
 
 /* ---------- SUPERSET CARD: WEIGHT AND BREATHING ROOM (2026-10-16) ----------
    Chris: "the text is too bold, and I think we can add 20% more space in the

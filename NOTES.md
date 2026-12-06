@@ -8198,3 +8198,109 @@ rules, which are real logic rather than config and want their own design pass.
   Pinned by `tests/sync/demo-popup-is-a-card.test.js` (15 checks), including
   the work screen keeping its bleed. Mutation-checked both ways: putting the
   bleed back fails 4, removing the outline fails 3.
+
+## One heading rule, one swap control (2026-12-06)
+
+Chris ruled on the three heading treatments after seeing the four work
+screens side by side: **"option 2, and use the small swap everywhere."**
+
+### The big slot holds what CHANGES
+
+The slot under the video held three different kinds of fact depending on the
+block — the exercise (straight sets, circuit station, EMOM), your position
+(superset: "Set 1 of 4"), or the block's name (AMRAP). 2026-10-16 had already
+settled the principle for supersets: the slot used to hold "2-Exercise
+Superset", a description of the block's SHAPE which cannot change while you
+are inside the block, printed in the largest type on the screen, while the
+round — the one thing that does change — sat small underneath. The round took
+the slot.
+
+**AMRAP was the same fault, left standing.** Heading `phase.blockLabel`, with
+"As Many Rounds As Possible" in the pill directly above it. Two biggest lines
+on the screen, saying the same thing.
+
+The heading comes **off** rather than becoming the round. The round is already
+on this screen, bigger and better placed — "Rounds Completed" sits with the
+`+ Add Round` / `−1` buttons that change it. Putting it in the heading too
+would print the same number twice, and moving it up there would leave a member
+tapping `+ Add Round` with its only feedback half a screen away. The block's
+name goes to the pill, with a fallback to the type for a block the coach left
+unlabelled (`block.label` is optional, and at least one seeded block has none).
+
+After, verified live at 320 and 375 on all five block types:
+
+| screen | pill | big heading |
+|---|---|---|
+| Straight sets | *(empty)* | Barbell Bench Press |
+| Circuit station | Station 1 of 3 | DB Thruster |
+| EMOM | Minute 1 of 10 | the exercise, per minute |
+| Superset | *(empty)* | Set 1 of 4 |
+| AMRAP | **AMRAP** *(the block's label)* | *(empty, 0px tall)* |
+
+Same shape the cardio screen took on 2026-12-05. **This extends 10-16, it does
+not reverse it** — the exercise name still wins wherever there is one.
+
+### One swap control, and it is the small one
+
+There were three: a full-width "⇄ Swap this exercise" pill on straight sets,
+circuit and EMOM; a small "⇄ Swap" pill in the open superset card; a bare 26px
+⇄ on AMRAP rows. Same verb, three sizes, picked by block type.
+
+**The icon won on a measurement, not a preference.** Natural one-line width of
+all 688 library names against the room an AMRAP row leaves beside the name:
+
+| control | 375px | 320px |
+|---|---|---|
+| bare ⇄ icon | 85% | 64% |
+| "⇄ Swap" pill | 72% | 43% |
+
+A labelled pill would have put a second line on a third of the library at 320,
+so the two bigger controls came down to the small one rather than the small one
+growing a word it has no room for.
+
+**It rides with the name.** Standing alone under the heading a 26px circle read
+as a stray dot above "Technique", so it moved inside the heading paragraph,
+inline after the name — the same argument as 2026-11-05 for where the row
+controls sit. The heading's text needed its own `#player-exercise-text` span,
+because `setPlayerExerciseHeading` writes `textContent` and would otherwise
+delete the button sharing the paragraph.
+
+**The one thing that nearly went with the label.** The button used to *say*
+"⇄ Swapped · change or undo", and that was the only thing telling a member why
+the name on screen is not the coach's choice (2026-11-04). A bare icon cannot
+say it, so the word moved to a `swapped` tag beside the name and the icon takes
+a `--periwinkle` border — the same signal `.row-seg-tag` already uses. AMRAP
+rows now carry that state too; they never did, so a member who swapped on one
+previously had nothing at all to go on.
+
+The superset hides the whole **row**, not the button: `renderSupersetRows()`
+calls `updateSwapButton(openEx.name)` to keep `swapTarget` on the open
+movement, so the row is switched on every render there, and hiding only the
+button would strand the row and its tag above the list.
+
+Pinned by `tests/sync/one-heading-rule-one-swap.test.js` (26 checks),
+mutation-checked four ways: reverting the AMRAP heading fails 4, putting the
+word back fails 2, deleting the tag fails 1, hiding the button instead of the
+row fails 1.
+
+### Found while testing this, NOT fixed: swapping bounces you to the block preview
+
+**Confirmed on shipped v131, pre-existing.** Swap an exercise while on the
+first phase of a block and the block's preview screen comes back over the
+running clock, CTA and all.
+
+`swapExercise()` rebuilds the queue and calls `renderPhase()`, which ends with
+`if (this.isNewBlockStart() && !this.steppingBack && phase.kind !== "rest")
+this.showBlockTransition();` — and `isNewBlockStart()` is purely **positional**:
+true whenever the current phase is the first of its block. There is no "this
+block has already started" flag.
+
+**A straight-sets block is a single phase**, so it is always the first phase of
+its block — every swap on one hits this. Jordan's programme is 240 straight
+blocks and 16 interval blocks, so for a real member this is the common case.
+
+Not fixed here because it is a behaviour change Chris has not ruled on, and
+because `isNewBlockStart()` also drives the Start button, the Get Ready card
+and the rest exclusion — redefining it moves four things at once. The likely
+shape is a flag set in `beginBlockFromTransition()` and consulted alongside it,
+which would have to survive `persist()`/`restore()`.
