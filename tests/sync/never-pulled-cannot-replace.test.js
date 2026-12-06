@@ -139,13 +139,26 @@ function setLocalSaved(ids) {
   markDirty("savedWorkouts");
   // The push has to keep failing, or reconcile sends it before the pull runs
   // and there is no dirty store left for the pull to protect.
+  //
+  // UPSERT as well as INSERT since 2026-12-05: pushReplace() writes the new
+  // list with an upsert now and only then tidies (tester T-100), so blocking
+  // insert alone stopped holding the push and this check went red - the store
+  // went clean and the pull had nothing to protect. Block the verbs a dead
+  // connection would, rather than the one this function happened to use.
   var realInsert2 = Q.prototype.insert;
+  var realUpsert2 = Q.prototype.upsert;
+  var refuse = function () { return Promise.resolve({ error: { message: "Failed to fetch" } }); };
   Q.prototype.insert = function (rows) {
-    if (this.t === "saved_workouts") return Promise.resolve({ error: { message: "Failed to fetch" } });
+    if (this.t === "saved_workouts") return refuse();
     return realInsert2.call(this, rows);
+  };
+  Q.prototype.upsert = function (rows, opt) {
+    if (this.t === "saved_workouts") return refuse();
+    return realUpsert2.call(this, rows, opt);
   };
   var rep2 = await hydrateMemberData();
   Q.prototype.insert = realInsert2;
+  Q.prototype.upsert = realUpsert2;
   check(String(rep2.report.savedWorkouts).indexOf("unsynced local edit") !== -1,
     "a dirty list on a device that has pulled before is still protected from the pull (got "
     + JSON.stringify(rep2.report.savedWorkouts) + ")");

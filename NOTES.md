@@ -6030,6 +6030,59 @@ never), clean failure (0.2s), healthy (0.2s, 77ms to the real server), and one
 of each. Button recovers in all four, copy button appears in all four, panel
 fits at 375 wide.
 
+### A half-finished backup emptied the server, and the member's other device followed (2026-12-05, tester T-100)
+
+Filed as **Suspected** — "reasoned from code; I did not run the destructive
+half", because confirming it meant deleting a real member's notes and trusting
+a retry to put them back. It is **confirmed**, in
+`tests/sync/half-finished-backup.test.js`, against the real `sync.js`:
+
+| | server rows | the PC's local list |
+|---|---|---|
+| phone's first backup | 3 | — |
+| PC pulls | 3 | w1, w2, w3 |
+| phone edits, push's insert fails | **0** | w1, w2, w3 |
+| PC hydrates, nothing dirty | 0 | **[]** — `"empty on server — cleared"` |
+
+Six stores back up this way: `showcasedPRs`, `notebookNotes`,
+`scheduledItems`, `preferences`, `myHabits`, `savedWorkouts`. `pushReplace()`
+deleted every row the member had in the table and then inserted the list
+again — two requests, no transaction, no rollback. The delete landing without
+the insert left the table empty.
+
+The pushing device was never at risk: the push returns false, the store stays
+dirty, it retries. The damage lands on a **second** device, which has nothing
+dirty and has pulled before, so none of the guards apply — it reads the empty
+table, treats it as the member's real answer, and clears its own copy.
+
+**The reading side is not where this could be fixed.** An empty table really
+does mean "the member removed everything", and teaching `hydrateMemberData` to
+doubt it would reintroduce the bug replacing stores exist to prevent — your
+last unpinned PR would never disappear from your other device.
+
+So the window is closed where it is opened. `pushReplace()` now **writes
+first and tidies after**: upsert the new list, read back what the member has,
+then delete only the rows the list no longer mentions, named one at a time.
+The server moves from the old list to the new one and is never empty between
+them. Failure degrades the right way — a failed upsert leaves the OLD list
+standing instead of nothing, and a failed tidy leaves a superset (a stale pin)
+with the store still dirty, so the next push clears it. One row too many until
+a retry is a different order of problem from none.
+
+The one case that still empties the table is `rows.length === 0`: the member
+removed everything, which is a delete and nothing else. Pinned by a check.
+
+**Two existing tests had to change, and neither was a product regression.**
+`offline-quiet` and `never-pulled-cannot-replace` both simulated a dead
+connection by breaking `Q.prototype.insert` only. `pushReplace` reaches for
+`upsert` now, so those pushes started succeeding and six checks went red. No
+real connection fails inserts while serving upserts; both now break the verbs
+a dead connection would. The mock's `.eq()` was also made to **accumulate**
+rather than overwrite — it had been keeping only the last filter, so a delete
+narrowed by two columns would have matched far more rows than the real client,
+which is exactly the wrong direction for a mock standing in front of a
+destructive path.
+
 ### The invite form reset itself while the account was still loading (2026-11-19, tester T-17)
 
 The T-2 fix went on the Log In button and not on the set-a-password form,

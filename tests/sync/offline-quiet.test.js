@@ -7,9 +7,19 @@ async function settle() { for (var i = 0; i < 60; i++) { await null; if (!SYNC_S
 function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
 
 // Every push fails, the way it does with no connection.
+//
+// BOTH verbs, not just insert. This broke only `insert` until 2026-12-05, and
+// when pushReplace() changed to write-first (upsert, then tidy - tester T-100)
+// the store this test drives, notebookNotes, is a REPLACING one: its pushes
+// started succeeding and five of this file's checks went red. The test was
+// modelling a dead connection as "inserts fail", which no connection has ever
+// done - a phone in a gym basement fails every verb. Breaking both is the
+// honest model and does not care which one sync.js reaches for next.
 var realInsert = Q.prototype.insert;
-function breakPushes() { Q.prototype.insert = function () { return Promise.resolve({ error: { message: "Failed to fetch" } }); }; }
-function fixPushes() { Q.prototype.insert = realInsert; }
+var realUpsert = Q.prototype.upsert;
+function dead() { return Promise.resolve({ error: { message: "Failed to fetch" } }); }
+function breakPushes() { Q.prototype.insert = dead; Q.prototype.upsert = dead; }
+function fixPushes() { Q.prototype.insert = realInsert; Q.prototype.upsert = realUpsert; }
 
 async function failPushes(n) {
   for (var i = 0; i < n; i++) { SYNC_STATE.queue.add("notebookNotes"); await drainSyncQueue(); await settle(); }

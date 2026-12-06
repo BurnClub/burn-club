@@ -3,10 +3,20 @@
 // own localStorage, which is the thing that differed between phone and PC.
 var SERVER = {};
 function tbl(n) { return SERVER[n] = SERVER[n] || []; }
-function Q(table) { this.t = table; this.f = null; }
+function Q(table) { this.t = table; this.eqs = null; }
+function matchesEqs(q, row) {
+  if (!q.eqs) return true;
+  return q.eqs.every(function (p) { return row[p[0]] === p[1]; });
+}
 Q.prototype.select = function () { this.op = "select"; return this; };
 Q.prototype.order = function () { return this; };
-Q.prototype.eq = function (col, val) { this.f = [col, val]; return this; };
+// Filters ACCUMULATE. This used to overwrite, so a query narrowed by two
+// columns - .eq("member_id",…).eq("kind","coach") - silently kept only the
+// last one and matched far more rows than the real client would. Nothing
+// exercised it until pushReplace() started deleting by a composite identity
+// (tester T-100); a mock that is wrong in the permissive direction is the
+// kind that lets a destructive bug pass.
+Q.prototype.eq = function (col, val) { (this.eqs = this.eqs || []).push([col, val]); return this; };
 Q.prototype.in = function (col, vals) { this.inf = [col, vals]; return this; };
 Q.prototype.limit = function () { return this; };
 Q.prototype.maybeSingle = function () {
@@ -51,14 +61,14 @@ Q.prototype.then = function (res) {
     // looked identical to a blanket one - which is precisely the difference
     // the session-note removal turns on (tester T-20).
     SERVER[this.t] = tbl(this.t).filter(function (r) {
-      var hit = (!self.f || r[self.f[0]] === self.f[1])
+      var hit = matchesEqs(self, r)
              && (!self.inf || self.inf[1].indexOf(r[self.inf[0]]) !== -1);
       return !hit;
     });
     return Promise.resolve({ error: null }).then(res);
   }
   var rows = tbl(this.t).slice();
-  if (this.f) rows = rows.filter(function (r) { return r[self.f[0]] === self.f[1]; });
+  rows = rows.filter(function (r) { return matchesEqs(self, r); });
   if (this.inf) rows = rows.filter(function (r) { return self.inf[1].indexOf(r[self.inf[0]]) !== -1; });
   return Promise.resolve({ data: rows, error: null }).then(res);
 };

@@ -1397,15 +1397,105 @@ async function pushRowsSplitting(table, rows, onConflict, run) {
 // For stores where removal is meaningful — unpinning a PR, deleting a note.
 // An upsert alone would leave the removed rows behind, so the member's list
 // and the server's would quietly diverge.
+//
+// WRITE FIRST, TIDY AFTER (2026-12-05, tester T-100).
+//
+// This used to delete every row the member had in the table and then insert
+// the list again: two requests, no transaction, no rollback. If the delete
+// landed and the insert did not — a dropped connection, one bad row — the
+// server was left EMPTY, and that is not a private problem. The pushing
+// device is protected by its dirty flag and retries. A SECOND device has
+// nothing dirty and has pulled before, so no guard applies to it: it reads
+// the empty table, treats it as the member's real answer (which for a
+// replacing store it normally IS — that is how unpinning a PR on the phone
+// disappears from the PC), and clears its own copy. Their notebook goes
+// blank on a device that had it a minute earlier.
+//
+// T-100 was filed as Suspected because confirming it meant deleting a real
+// member's notes. half-finished-backup.test.js confirms it against this file
+// instead: server 3 rows -> 0, and the PC's list emptied to match.
+//
+// The reading side cannot be the fix. An empty table genuinely does mean "the
+// member removed everything", and teaching hydrate to doubt that would bring
+// back the bug replacing stores exist to prevent. So the window is closed
+// here, where it is opened: the new list goes up FIRST, then the rows that
+// are no longer in it are removed by name. The server moves from the old list
+// to the new one and is never empty in between.
+//
+// Failure now degrades the right way. A failed upsert leaves the OLD list
+// standing rather than nothing; a failed tidy leaves a superset — a stale pin
+// the member removed — and the store stays dirty so the next push clears it.
+// Showing one row too many until the retry is a different order of problem
+// from showing none.
 async function pushReplace(table, rows, key) {
-  // Same trap as the upsert path: the delete clears what the SERVER holds, so
-  // a collision here is always between two rows in the batch being inserted.
+  // Same trap as the upsert path: a collision here is between two rows in the
+  // batch being written, not with anything already on the server.
   rows = dedupeRows(rows, key);
-  const { error: delError } = await SB.from(table).delete().eq("member_id", AUTH_MEMBER.id);
-  if (delError) { recordSyncError(table, "clear: " + delError.message); return false; }
-  if (!rows.length) return true;
-  const { error } = await SB.from(table).insert(rows);
-  if (error) { recordSyncError(table, error.message); return false; }
+
+  // What makes a row THIS row, beyond belonging to the member. Every caller
+  // passes a composite: "member_id,workout_id", "member_id,kind,position".
+  const idCols = String(key || "").split(",")
+    .map((c) => c.trim()).filter((c) => c && c !== "member_id");
+
+  // An empty list is the one case where this table SHOULD end up with nothing
+  // for the member: they removed everything. A delete and no more.
+  if (!rows.length) {
+    const { error } = await SB.from(table).delete().eq("member_id", AUTH_MEMBER.id);
+    if (error) { recordSyncError(table, "clear: " + error.message); return false; }
+    delete SYNC_STATE.errors[table];
+    return true;
+  }
+
+  // No identity columns means one row per member, so an upsert alone is the
+  // whole job — nothing can be stale. Nothing routes here today (preferences
+  // has its own upsert), but guessing at a delete without an identity is how
+  // this function got into trouble in the first place.
+  if (!idCols.length) {
+    const { error } = await SB.from(table).upsert(rows, { onConflict: key });
+    if (error) { recordSyncError(table, error.message); return false; }
+    delete SYNC_STATE.errors[table];
+    return true;
+  }
+
+  // 1. The new list goes up first. From here the server holds old ∪ new.
+  const { error: upError } = await SB.from(table).upsert(rows, { onConflict: key });
+  if (upError) { recordSyncError(table, upError.message); return false; }
+
+  // 2. Ask what the member now has, and work out what the list no longer
+  //    mentions. Read back rather than trusting this device's idea of the
+  //    server: rows another device added are stale to this list too, which is
+  //    exactly what a replacing store is for.
+  const { data: existing, error: readError } = await SB.from(table)
+    .select(idCols.join(","))
+    .eq("member_id", AUTH_MEMBER.id);
+  if (readError) { recordSyncError(table, "tidy: " + readError.message); return false; }
+
+  // \u0000 as the joiner: it cannot occur in any of these values, so two
+  // different tuples can never collide into one key.
+  const identity = (r) => idCols.map((c) => String(r[c])).join("\u0000");
+  const keep = new Set(rows.map(identity));
+  const stale = (existing || []).filter((r) => !keep.has(identity(r)));
+  if (!stale.length) { delete SYNC_STATE.errors[table]; return true; }
+
+  // 3. Remove exactly those, named one by one — never "everything for this
+  //    member", which is the shape that caused this.
+  if (idCols.length === 1) {
+    const col = idCols[0];
+    const { error } = await SB.from(table).delete()
+      .eq("member_id", AUTH_MEMBER.id)
+      .in(col, stale.map((r) => r[col]));
+    if (error) { recordSyncError(table, "tidy: " + error.message); return false; }
+  } else {
+    // notebook_notes is keyed (kind, position), which no single `in` can
+    // express without matching the cross product. These lists are a handful
+    // of rows, so one delete each is cheaper than being clever.
+    for (const r of stale) {
+      let q = SB.from(table).delete().eq("member_id", AUTH_MEMBER.id);
+      idCols.forEach((c) => { q = q.eq(c, r[c]); });
+      const { error } = await q;
+      if (error) { recordSyncError(table, "tidy: " + error.message); return false; }
+    }
+  }
   delete SYNC_STATE.errors[table];
   return true;
 }
