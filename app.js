@@ -6716,6 +6716,16 @@ const Player = {
   // Phase indexes the member skipped through the confirm dialog. A block
   // counts as done if any of its real phases was not skipped (tester T-73).
   skippedPhases: new Set(),
+  // Which blocks the member has already BEGUN, by blockIndex (2026-12-06).
+  // The block transition screen is chosen positionally — isNewBlockStart() is
+  // true whenever the current phase is the first of its block — and nothing
+  // recorded that the block had already been started. So any renderPhase()
+  // while parked on a block's first phase put the preview back up over a block
+  // in progress: a swap did it every time on a straight-sets block (one phase,
+  // therefore always its block's first), and with the clock still running
+  // underneath on an interval. Keyed on blockIndex rather than phase index
+  // because a swap rebuilds the queue, and because it has to outlive one.
+  startedBlocks: new Set(),
   setsChecked: [],
   tickOrder: [],
   restIntervalId: null,
@@ -6753,6 +6763,7 @@ const Player = {
     this.startedAt = Date.now();
     this.awayMs = 0;
     this.skippedPhases = new Set();
+    this.startedBlocks = new Set();
     this.deadlineAt = null;
     this.lastShownRemaining = null;
     this.sessionWeights = {};
@@ -6912,6 +6923,10 @@ const Player = {
       startedAt: this.startedAt,
       awayMs: this.awayMs,
       skippedPhases: [...this.skippedPhases],
+      // A Set cannot be JSON, so the same array round-trip skippedPhases uses
+      // above. Without this a resume re-showed the preview for a block the
+      // member was already in the middle of (Chris, 2026-12-06).
+      startedBlocks: [...this.startedBlocks],
       lastSeenAt: Date.now(),
       amrapRoundsByBlock: this.amrapRoundsByBlock,
       sessionWeights: this.sessionWeights,
@@ -6977,6 +6992,10 @@ const Player = {
     // the workout. Accumulated, so a second resume does not forget the first.
     this.awayMs = (rec.awayMs || 0) + Math.max(0, Date.now() - (rec.lastSeenAt || Date.now()));
     this.skippedPhases = new Set(rec.skippedPhases || []);
+    // An in-flight record written before 2026-12-06 carries no startedBlocks,
+    // so it resumes with an empty set and shows the preview once, exactly as
+    // it did before the fix. Nothing to migrate.
+    this.startedBlocks = new Set(rec.startedBlocks || []);
     this.sessionWeights = rec.sessionWeights || {};
     this.setWeights = rec.setWeights || {};
     // Carried across a resume like the others: a session picked up after a
@@ -8595,6 +8614,14 @@ const Player = {
   // anything - it just gets out of the way.
   beginBlockFromTransition() {
     const awaitingStart = document.getElementById("player-start-btn").style.display === "block";
+    // This tap is the only way into a block, so it is the one place that knows
+    // the block has been begun. Written down BEFORE anything else happens, and
+    // persisted on the spot: a sets or superset block takes the branch below
+    // that starts no clock, and so would otherwise reach no persist() of its
+    // own until the next heartbeat. awaitingStart is read above, so this
+    // cannot disturb it.
+    this.startedBlocks.add(this.currentPhase().blockIndex);
+    this.persist();
     this.hideBlockTransition();
     if (awaitingStart) {
       // The same gesture-unlock the Start button does, for the same reason:
@@ -8626,6 +8653,38 @@ const Player = {
         this.persist();
       });
     });
+  },
+
+  // Is the member ARRIVING at a block, or merely standing on its first phase?
+  // Its own method, and not inline at the tail of renderPhase(), because the
+  // answer is four separate rules and because the bug below could not be
+  // tested while it was an expression halfway down a 400-line render.
+  //
+  // Four exclusions, each for its own reason:
+  //   - not mid-block. isNewBlockStart() is the same test the explainer
+  //     popup used, so the screen arrives exactly where that did.
+  //   - not a block already begun. isNewBlockStart() is purely POSITIONAL, so
+  //     on its own it cannot tell "arriving at this block" from "still
+  //     standing on its first phase" — and a straight-sets block is a SINGLE
+  //     phase, so it is always on its block's first one. Every swap on one
+  //     threw the member back to the preview, with the clock still running
+  //     underneath on an interval. startedBlocks is consulted here rather than
+  //     folded into isNewBlockStart(), which also drives the Start button, the
+  //     Get Ready card and the rest exclusion; redefining that helper would
+  //     have moved four behaviours to fix one.
+  //   - not on a step back. A rewind is a correction, not an introduction;
+  //     being made to re-read the block you are already in the middle of
+  //     would make Back feel like starting over.
+  //   - not in front of a REST. Same rule the Start button and the Get
+  //     Ready card already follow: the app refuses to put anything between
+  //     a member and a break they are already taking.
+  shouldShowBlockTransition() {
+    const phase = this.currentPhase();
+    if (!phase) return false;
+    return this.isNewBlockStart()
+      && !this.startedBlocks.has(phase.blockIndex)
+      && !this.steppingBack
+      && phase.kind !== "rest";
   },
 
   renderPhase() {
@@ -9037,17 +9096,7 @@ const Player = {
     // The block transition screen, over the top of everything above
     // (2026-12-04). Last, so the screen it covers is finished and correct
     // underneath: the CTA hands straight over to it.
-    //
-    // Three exclusions, each for its own reason:
-    //   - not mid-block. isNewBlockStart() is the same test the explainer
-    //     popup used, so the screen arrives exactly where that did.
-    //   - not on a step back. A rewind is a correction, not an introduction;
-    //     being made to re-read the block you are already in the middle of
-    //     would make Back feel like starting over.
-    //   - not in front of a REST. Same rule the Start button and the Get
-    //     Ready card already follow: the app refuses to put anything between
-    //     a member and a break they are already taking.
-    if (this.isNewBlockStart() && !this.steppingBack && phase.kind !== "rest") {
+    if (this.shouldShowBlockTransition()) {
       this.showBlockTransition();
     } else {
       this.hideBlockTransition();
