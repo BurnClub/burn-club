@@ -8320,3 +8320,93 @@ Two details worth keeping:
   exactly how this would come back.
 
 Pinned by `tests/sync/swap-does-not-reopen-the-preview.test.js`.
+
+## A swap wiped the sets you had already done (tester T-102) — FIXED 2026-12-07
+
+**Pre-existing, confirmed on shipped v135, fixed and shipped as `burnclub-v136`.
+Closes T-102 and T-104 together, plus a third thing found while fixing them.**
+
+Swapping an exercise part-way through a straight-sets block wiped every set
+the member had already ticked — off the screen **and** out of the saved
+record, with no undo and nothing said. Measured in the browser on the demo
+`block-straight-sets` circuit, driving the real controls:
+
+```
+tick set 1, tick set 2      setsChecked [t,t,f,f]   record [t,t,f,f]
+swap -> Eccentric Push Up   setsChecked [f,f,f,f]   record [f,f,f,f]
+```
+
+A member who notices redoes two sets. One who does not stops two sets short of
+the workout and never learns why.
+
+**The cause.** `swapExercise()` rebuilds the queue and calls `renderPhase()`,
+whose `sets` branch runs `this.setsChecked = phase.sets.map(() => false)` and
+`this.tickOrder = []` unconditionally — it has to, it is the same code that
+opens a fresh phase. `renderPhase()` then ends with `persist()`, which is what
+carried the wipe into storage. `resume()` has always re-applied the ticks
+after its own `renderPhase()`; `swapExercise()` never did.
+
+**The fix** is the one `resume()` already uses: snapshot `setsChecked` and
+`tickOrder`, call `renderPhase()`, then `restoreSetTicks()`, then `persist()`.
+Order matters in both directions and both are pinned by checks — restoring
+*before* the render is wiped by the very call it is guarding against, and
+skipping the trailing `persist()` leaves the record holding the wipe while the
+screen looks right, which a member only meets on reload.
+
+**Why the saved array still fits the rebuilt phase.** `applyExerciseSwaps()`
+rewrites `name` and nothing else, so the new queue has the same blocks, sets,
+rounds and kinds. That invariant is what the restore rests on, and it has a
+check of its own.
+
+### It took T-104 with it
+
+`exit()` keeps a half-done session by asking what the member **recorded**, not
+where the queue got to (the T-6 rule). On a **bodyweight** first block the
+ticks are the whole of that evidence — nothing was weighed, and `index` is
+still 0. So the wipe let one tap of the ✕ bin the session with no prompt.
+
+The tester could not drive this: Jordan's straight-sets blocks all sit at
+block 4, where `index > 0` rescues it. Reached here instead on **Fit &
+Functional Week 1 Chest & Tris (Home)**, which opens on Push-Ups, and measured
+both ways — with the wipe the record was binned, with the ticks carried it
+survives.
+
+### Found while fixing it, and fixed here too: Back could not undo a mis-tap
+
+Back is shown on a sets phase **because there is a tick to undo**
+(`canGoBack()` → `setsBackTarget()`), but nothing re-rendered the button when
+a tick was made. `back()` has always re-rendered it after changing
+`tickOrder`; `toggleSetChecked()` never did.
+
+On any block but the first, `index > 0` had already shown Back on arrival, so
+this was invisible. On a workout whose **first** block is straight sets —
+**Week 1 Shoulders & Abs (Home)** opens on Push Press — `canGoBack()` returned
+true while the button's display stayed `none`, so a mis-tapped set could not
+be taken back at all. Measured on that workout.
+
+`renderBackBtn()` is now called from `toggleSetChecked()` and from
+`restoreSetTicks()`. The second covers the resume path for free: `resumeInto()`
+also renders the button while `tickOrder` is still empty, so a resume onto a
+first block showed restored ticks with no way to undo them.
+
+### Deliberately NOT changed: the weight on a swapped set
+
+Set weights are keyed `blockIndex|exerciseName|label`, so the key moves with
+the name. After a weighted→weighted swap the rows already done drop from
+`185 lb` to `logged`.
+
+**That is correct, not a gap.** The number stays in `setWeights` under the
+exercise it was actually lifted on (`0|Barbell Bench Press|Set 1`),
+`topWeightsFrom()` still attributes it there, and `logCompletion()` copies the
+whole map — so nothing is lost from the record or from personal bests.
+Printing `185 lb` against a row now headed "Alternating Neutral DB Chest
+Press" would be a claim the member never made. Verified in the browser.
+
+Pinned by `tests/sync/a-swap-is-not-an-undo.test.js` (31 checks),
+mutation-checked five ways: the original bug restored fails 9, restoring
+before the render fails 9, dropping the trailing `persist()` fails 3, removing
+`renderBackBtn()` from `toggleSetChecked()` fails 2, removing it from
+`restoreSetTicks()` fails 1.
+
+`tests/sync/second-tap-not-a-set.test.js` gained a `renderBackBtn` stub — its
+miniature player lifts the real `toggleSetChecked()`, which now calls it.

@@ -84,6 +84,11 @@ function makePlayer() {
     restIntervalId: null, restDeadlineAt: 123, restSetIndex: 2, restIsLastSet: true,
     persist: function () { this.persisted++; },
     showSetPopup: function () { this.popups++; },
+    // Ticking a set now also re-renders Back, the control that undoes it
+    // (2026-12-07, with T-102). Nothing here cares which way it goes — this
+    // file is about the dead-time guard — so it is counted, not driven.
+    backRenders: 0,
+    renderBackBtn: function () { this.backRenders++; },
     currentPhase: function () { return { kind: "sets", exerciseName: "Russian Twists" }; },
   };
   // The screen redraw. toggleSetChecked() called the free function

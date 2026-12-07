@@ -6870,8 +6870,27 @@ const Player = {
     const at = this.index;
     this.phases = buildPhaseQueue(this.circuit);
     this.index = Math.min(at, this.phases.length - 1);
-    this.persist();
+    // A swap renames an exercise. It does not undo work already done.
+    //
+    // The sets branch of renderPhase() rebuilds the checklist empty - it has
+    // to, it is the same code that opens a fresh phase - and renderPhase()
+    // ends with persist(). So before this, swapping part-way through a
+    // straight-sets block took the ticked sets off the screen AND out of the
+    // saved record, with no undo and nothing said (tester T-102). A member
+    // who did not notice stopped short of the sets they were owed.
+    //
+    // Carried across exactly as a resume carries them. The saved array still
+    // lines up set for set, because applyExerciseSwaps() rewrites `name` and
+    // nothing else: same blocks, same sets, same rounds, same kinds.
+    const checked = Array.isArray(this.setsChecked) ? this.setsChecked.slice() : null;
+    const order = Array.isArray(this.tickOrder) ? this.tickOrder.slice() : null;
     this.renderPhase();
+    // After renderPhase(), not before: it is renderPhase() that clears them,
+    // and its own persist() runs on the way out, so restoring first would be
+    // overwritten on the screen and in the record both. The persist() below
+    // is what writes the restored ticks down.
+    this.restoreSetTicks(checked, order);
+    this.persist();
   },
 
   // A member can swap a substitute for a different substitute. The map is
@@ -7124,6 +7143,14 @@ const Player = {
       ? savedOrder.filter((i) => saved[i])
       : saved.map((c, i) => (c ? i : -1)).filter((i) => i >= 0));
     this.renderSetRows();
+    // Back is shown on a sets phase BECAUSE there is a tick to undo
+    // (canGoBack -> setsBackTarget), and both callers render it while the
+    // order is still empty: renderPhase()'s tail, and resumeInto() before
+    // this runs. Without this the button stayed hidden over restored ticks
+    // on the workout's first block, where `index > 0` is not there to carry
+    // it. back() has always re-rendered it after changing tickOrder; this is
+    // the other half of that.
+    this.renderBackBtn();
   },
 
   currentPhase() {
@@ -7466,6 +7493,13 @@ const Player = {
     // and Back has to undo the last action rather than the highest number.
     this.tickOrder.push(setIndex);
     this.renderSetRows();
+    // The tick is the thing Back undoes, so the button has to appear with it.
+    // On a block that is not the first, `index > 0` had already shown Back on
+    // arrival and hid this; on a workout whose FIRST block is straight sets -
+    // Fit & Functional Week 1 Shoulders & Abs opens on Push Press - a
+    // mis-tapped set could not be taken back at all. Found 2026-12-07 while
+    // fixing T-102; pre-existing, and the same shape as it.
+    this.renderBackBtn();
     const phase = this.currentPhase();
     const isLastSet = this.setsChecked.every(Boolean);
     this.persist();
