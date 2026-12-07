@@ -8283,24 +8283,40 @@ mutation-checked four ways: reverting the AMRAP heading fails 4, putting the
 word back fails 2, deleting the tag fails 1, hiding the button instead of the
 row fails 1.
 
-### Found while testing this, NOT fixed: swapping bounces you to the block preview
+### Found while testing this, and FIXED the same day: swapping bounced you to the block preview
 
-**Confirmed on shipped v131, pre-existing.** Swap an exercise while on the
-first phase of a block and the block's preview screen comes back over the
-running clock, CTA and all.
+**Found 2026-12-06 while testing the swap control, confirmed on shipped v131
+from a clean `git archive HEAD` snapshot so it was not introduced by that
+day's work, and fixed the same day in `ee88f45`, shipped as v133.**
 
-`swapExercise()` rebuilds the queue and calls `renderPhase()`, which ends with
-`if (this.isNewBlockStart() && !this.steppingBack && phase.kind !== "rest")
-this.showBlockTransition();` — and `isNewBlockStart()` is purely **positional**:
-true whenever the current phase is the first of its block. There is no "this
-block has already started" flag.
+Swapping an exercise while on the first phase of a block brought that block's
+preview screen back over the running clock, CTA and all.
 
-**A straight-sets block is a single phase**, so it is always the first phase of
-its block — every swap on one hits this. Jordan's programme is 240 straight
-blocks and 16 interval blocks, so for a real member this is the common case.
+`swapExercise()` rebuilds the queue and calls `renderPhase()`, whose tail
+asked `isNewBlockStart()` — which is purely **positional**, true whenever the
+current phase is the first of its block, with no record of whether the block
+had already been started. **A straight-sets block is a single phase**, so it
+is always the first phase of its block and every swap on one hit this.
+Jordan's programme is 240 straight blocks and 16 interval blocks, so for a
+real member it was the common case, not an edge case.
 
-Not fixed here because it is a behaviour change Chris has not ruled on, and
-because `isNewBlockStart()` also drives the Start button, the Get Ready card
-and the rest exclusion — redefining it moves four things at once. The likely
-shape is a flag set in `beginBlockFromTransition()` and consulted alongside it,
-which would have to survive `persist()`/`restore()`.
+**The fix does not touch `isNewBlockStart()`**, deliberately — that helper
+also drives the Start button, the Get Ready card and the rest exclusion, so
+redefining it would have moved four behaviours at once. Instead the Player
+keeps a `startedBlocks` set: `beginBlockFromTransition()` adds the block
+index, and a new `shouldShowBlockTransition()` consults it *beside*
+`isNewBlockStart()`.
+
+Two details worth keeping:
+
+- **It is persisted.** `persist()` writes `[...this.startedBlocks]` and
+  `restore()` reads `rec.startedBlocks || []`, so resuming an in-progress
+  session does not re-show the preview — and an in-flight record written
+  before 2026-12-06 carries no `startedBlocks` and restores as empty rather
+  than throwing.
+- **The tail of `renderPhase()` calls the method rather than testing the
+  condition inline**, and a check pins that shape. Inlined again, the
+  behavioural tests still pass while the real screen breaks — which is
+  exactly how this would come back.
+
+Pinned by `tests/sync/swap-does-not-reopen-the-preview.test.js`.
