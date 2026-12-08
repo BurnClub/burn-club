@@ -8490,3 +8490,71 @@ Two existing files moved with it: `a-swap-is-not-an-undo.test.js` lifts the
 new clock methods (they must return null on a sets phase — the two carries are
 mutually exclusive by phase kind) and its ordering check now allows the clock
 restore between the tick restore and `persist()`.
+
+## OPEN: two tabs on the same account lose each other's completions
+
+**Raised by the tester on 2026-12-07 as "two tabs keep two different round
+counts, and whichever tab finishes wins". Mechanism traced 2026-12-08. NOT
+FIXED — written up so it stops falling between sessions.**
+
+The round count is a symptom. The cause is bigger and has nothing to do with
+AMRAP.
+
+**`saveCompletions()` writes the WHOLE in-memory `COMPLETIONS` array**, and
+that array is snapshotted from localStorage at page load. `logCompletion()`
+does `COMPLETIONS.push(entry); saveCompletions();`. So a tab's write does not
+add a row — it replaces the entire list with its own idea of the list.
+
+Driven with two real tabs on `localhost:8422`, same demo profile:
+
+```
+tab A  logCompletion(core-crusher)      stored 246 -> 247, row present
+tab B  logCompletion(lower-body-blast)  stored 247 -> 247, ITS row present,
+                                        tab A's core-crusher row GONE
+```
+
+Two different workouts, logged from two tabs, and only one survives. The
+tester's round count is the same mechanism seen through one workout: tab A's
+15-second heartbeat overwrites the shared in-progress record with its own
+stale `amrapRoundsByBlock`, so a round logged in tab B disappears without
+anyone touching anything. Measured — tab B logged a third round, and tab A's
+next heartbeat put it back to 2.
+
+**There is no cross-tab coordination for a workout in progress.** The two
+`storage` listeners in `app.js` are scoped to `LIVE_CIRCUITS_KEY` and
+`LIVE_MESSAGES_KEY` — the admin/staff bridges. Neither watches the
+in-progress record or the completions list.
+
+**`finish()`'s once-only guard does not cross tabs.** `this.finished` is
+per-tab memory. Its own comment already names "a second tab on the same
+workout" as a way in (T-77), and that is exactly right: tab A finished, logged
+the workout and called `clearInProgress()`; tab B's heartbeat then re-created
+the in-progress record, and tab B finished too. It did not produce a duplicate
+row — because of the overwrite above, it produced tab A's completion being
+*replaced* by tab B's, with tab B's duration and round count.
+
+### How bad, honestly
+
+`completions` is a MERGING store in `sync.js`, not in `REPLACE_STORES`, and
+`queueSync()` drains immediately. So for a **signed-in** member tab A's row is
+upserted to the server as soon as it is logged, the server keeps it, and the
+next pull brings it back. The local loss is real but usually recoverable.
+
+It is NOT recoverable in two cases:
+
+- **The push had not landed** — offline, failed, or held — when the other tab
+  overwrote localStorage. The row is then gone locally before it ever went up.
+- **Demo mode.** `queueSync()` returns early on `!SB || !AUTH_MEMBER`, so
+  nothing is pushed at all and the loss is permanent.
+
+### Not investigated
+
+Whether the same whole-array overwrite affects the other merging stores that
+`saveX()` writes the same way (check-ins, habits, the cardio log). The pattern
+looks identical, but I only drove completions. **Worth checking before
+anything is designed** — a fix aimed at completions alone may be solving one
+instance of a general problem.
+
+A `storage` listener on the completions key that re-reads before writing, or
+a read-modify-write on each log, would both plausibly fix it. Not proposed as
+a decision — Chris has not ruled on this, and it has no tester finding number.
