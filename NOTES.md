@@ -8410,3 +8410,83 @@ before the render fails 9, dropping the trailing `persist()` fails 3, removing
 
 `tests/sync/second-tap-not-a-set.test.js` gained a `renderBackBtn` stub — its
 miniature player lifts the real `toggleSetChecked()`, which now calls it.
+
+## A swap no longer breaks a timed block (tester T-103) — FIXED 2026-12-07
+
+**Pre-existing, confirmed on shipped v136, fixed and shipped as `burnclub-v137`.
+The other half of T-102's cause.**
+
+Swapping an exercise part-way through a timed block broke the block. Measured
+in the browser on the deployed site:
+
+```
+live 8-min AMRAP, 3:00 left     Pause, Skip and the round counter GONE, a
+                                "Start" button up over a clock the member
+                                could watch counting down
+PAUSED AMRAP, 3:00 left         remaining 180 -> 480, paused -> false: the
+                                whole eight minutes handed back
+PAUSED mid-interval, 15s left   remaining 15 -> 40, the pause cancelled AND
+                                the clock set running on its own
+```
+
+The tester found the first. The other two are worse and were found here —
+**pausing before you fix an exercise is the natural order to do it in**, so
+the paused path is the likelier one, not the edge.
+
+**The cause.** The amrap, emom and cardio branches of `renderPhase()` — and
+the first work phase of an interval block — choose between a Start button and
+a running clock with `isNewBlockStart()`, which is purely **positional**. Each
+of those blocks is a single phase, so it is for ever the first phase of its
+block and every re-render took the `awaitStart()` branch. The branches also
+assign `remaining = phase.duration` before deciding, and `renderPhase()`'s
+reset block turns off `player-controls`, the round counter and the Resume
+label on the way in.
+
+**Why mid-block work was never hit** — worth keeping, because it explains the
+paused case. That branch falls through to `beginPhaseTimer()` → `runTimer()` →
+`stop()`, and `stop()`'s `syncRemaining()` quietly rescues `remaining` off the
+live deadline. So a *running* mid-block interval self-heals. `stop()` is
+guarded on `intervalId`, so with no interval there was nothing to rescue it and
+`remaining` kept the full duration the branch had just assigned. That is the
+whole of why PAUSED was the worst case of the set.
+
+**The fix** is the one `resumeInto()` has always used — its own comment says
+"renderPhase() decides the clock and the Start button for itself, so resuming
+re-runs it and then overrides both". `swapExercise()` now takes a
+`liveClockSnapshot()` and calls `restoreLiveClock()`, beside the set ticks it
+already carries.
+
+Three details with checks on them:
+
+- **The snapshot refuses a block that has not been started**
+  (`!intervalId && !paused` → null). That one line is what stands between
+  this fix and a swap that starts a block early.
+- **The restore stops a stray timer BEFORE writing `remaining`.** The other
+  way round, `stop()`'s `syncRemaining()` overwrites it with `phase.duration`
+  — the same trap the bug itself was built from.
+- **A clock that is already right is left exactly where it is.** `keepTicking`
+  compares `deadlineAt` against the snapshot, so the live AMRAP case does not
+  re-anchor at all and the deadline comes out byte-identical.
+
+**`isNewBlockStart()` is still untouched**, for the third time now. It drives
+the block preview, the Start button, the Get Ready card and the rest
+exclusion; redefining it would move four behaviours to fix one. The 12-06
+preview pass added `startedBlocks` *beside* it; this pass overrides the clock
+*after* it. Both leave every other caller of `renderPhase()` alone. A check
+pins that all three positional decisions are still there and still positional
+— if they ever change shape, this fix is guarding nothing.
+
+`beginPhaseTimer()` is now `showRunningControls()` + `runTimer()`, split so a
+re-render can put the controls back without restarting the clock.
+
+Pinned by `tests/sync/a-swap-does-not-restart-the-clock.test.js` (46 checks),
+mutation-checked eight ways — the original bug restored fails 13, no `stop()`
+before the restore fails 2, `stop()` after `remaining` fails 2, never keeping
+a good deadline fails 4, a snapshot that ignores whether the block started
+fails 3, the paused state not carried fails 2, the pause label not restored
+fails 1, the controls not put back fails 3.
+
+Two existing files moved with it: `a-swap-is-not-an-undo.test.js` lifts the
+new clock methods (they must return null on a sets phase — the two carries are
+mutually exclusive by phase kind) and its ordering check now allows the clock
+restore between the tick restore and `persist()`.

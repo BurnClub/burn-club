@@ -6884,12 +6884,18 @@ const Player = {
     // nothing else: same blocks, same sets, same rounds, same kinds.
     const checked = Array.isArray(this.setsChecked) ? this.setsChecked.slice() : null;
     const order = Array.isArray(this.tickOrder) ? this.tickOrder.slice() : null;
+    // The same carry for a timed block: a swap must not take the clock, the
+    // controls or a pause off a block already under way (tester T-103).
+    // Mutually exclusive with the ticks above - a sets phase has no duration
+    // and a timed phase has no set list - so the two never both apply.
+    const clock = this.liveClockSnapshot();
     this.renderPhase();
     // After renderPhase(), not before: it is renderPhase() that clears them,
     // and its own persist() runs on the way out, so restoring first would be
     // overwritten on the screen and in the record both. The persist() below
     // is what writes the restored ticks down.
     this.restoreSetTicks(checked, order);
+    if (clock) this.restoreLiveClock(clock);
     this.persist();
   },
 
@@ -8420,12 +8426,87 @@ const Player = {
   },
 
   beginPhaseTimer() {
+    this.showRunningControls();
+    this.runTimer();
+  },
+
+  // The controls that belong on screen when this phase's clock has been
+  // started. Split out of beginPhaseTimer() so a re-render can put them back
+  // WITHOUT restarting the clock, which is the whole difficulty of swapping
+  // an exercise part-way through a timed block (tester T-103).
+  showRunningControls() {
     document.getElementById("player-start-btn").style.display = "none";
     document.getElementById("player-controls").style.display = "flex";
     if (this.currentPhase().kind === "amrap") {
       document.getElementById("player-round-counter").style.display = "flex";
     }
-    this.runTimer();
+  },
+
+  // The clock state renderPhase() is about to decide for itself, captured so
+  // it can be put back afterwards — the same thing resumeInto() does for a
+  // resume, and for the same reason: "renderPhase() decides the clock and the
+  // Start button for itself".
+  //
+  // Null unless this phase's clock has actually been STARTED. A block still
+  // waiting on Start wants exactly what renderPhase() gives it, and a phase
+  // with no clock has nothing to put back.
+  liveClockSnapshot() {
+    const phase = this.currentPhase();
+    if (!phase || !phase.duration) return null;
+    if (!this.intervalId && !this.paused) return null;
+    // Settles `remaining` off the live deadline, so what goes back is the
+    // true figure and not the last repaint's.
+    if (this.intervalId) this.syncRemaining();
+    return {
+      remaining: this.remaining,
+      paused: this.paused,
+      running: !!this.intervalId,
+      deadlineAt: this.deadlineAt,
+    };
+  },
+
+  // Puts a started clock back after a re-render.
+  //
+  // WHY THIS IS NEEDED AT ALL. The amrap, emom and cardio branches of
+  // renderPhase() - and the first work phase of an interval block - decide
+  // between Start and a running clock with isNewBlockStart(), which is purely
+  // POSITIONAL. Each of those blocks is a single phase, so it is for ever the
+  // first phase of its block, and every re-render took the awaitStart()
+  // branch: Pause, Skip and the round counter came off the screen and a Start
+  // button went up over a clock the member could watch counting down.
+  //
+  // A mid-block work phase was never hit, because its branch falls through to
+  // beginPhaseTimer() -> runTimer() -> stop(), whose syncRemaining() quietly
+  // rescues `remaining` from the live deadline. That is also why the PAUSED
+  // case was the worst of the set: stop() is guarded on intervalId, so with no
+  // interval to read there was nothing to rescue it, and `remaining` kept the
+  // phase.duration the branch had just assigned. A member who paused an
+  // 8-minute AMRAP five minutes in and swapped an exercise got the whole
+  // eight minutes back, with the pause silently cancelled.
+  restoreLiveClock(snap) {
+    // Is the clock the member was actually running still the one ticking? If
+    // so it is left completely alone: re-anchoring would move a deadline that
+    // is already right. renderPhase() only starts one of its own on the paths
+    // through beginPhaseTimer(), and there it is anchored to phase.duration,
+    // which is the one thing it must not be.
+    const keepTicking = snap.running
+      && !!this.intervalId
+      && this.deadlineAt === snap.deadlineAt;
+    // Anything else renderPhase() left running has to go, and go FIRST:
+    // stop() settles `remaining` off the deadline it is clearing, so stopping
+    // after the restore below would overwrite it with phase.duration. A
+    // PAUSED phase in particular must come out of here with no timer at all —
+    // the mid-block work branch starts one unconditionally, which is how a
+    // swap used to cancel a pause and set the clock running.
+    if (!keepTicking) this.stop();
+    this.remaining = snap.remaining;
+    this.paused = snap.paused;
+    this.updateClock();
+    this.showRunningControls();
+    // togglePause() owns this label, so it has to be put back with the state.
+    document.getElementById("player-pause-btn").textContent =
+      snap.paused ? "Resume" : "Pause";
+    if (snap.running && !keepTicking) this.runTimer();
   },
 
   runTimer() {

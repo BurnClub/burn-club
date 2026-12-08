@@ -102,6 +102,14 @@ function makePlayer(opts) {
     tickOrder: [],
     setWeights: {},
     screenChangedAt: 0,
+    // swapExercise() also carries a live CLOCK across the re-render now
+    // (2026-12-07, tester T-103). Nothing in this file has one: a sets phase
+    // has no duration, and the amrap case below is never started. So the real
+    // liveClockSnapshot() is lifted rather than stubbed — it should return
+    // null throughout, and a check below says so.
+    intervalId: null,
+    paused: false,
+    deadlineAt: null,
     stored: null,
     renders: 0,
     rowRenders: 0,
@@ -142,6 +150,9 @@ function makePlayer(opts) {
   eval("P.emomBackTarget = " + liftMethod("emomBackTarget()"));
   eval("P.canGoBack = " + liftMethod("canGoBack()"));
   eval("P.renderBackBtn = " + liftMethod("renderBackBtn()"));
+  eval("P.liveClockSnapshot = " + liftMethod("liveClockSnapshot()"));
+  eval("P.restoreLiveClock = " + liftMethod("restoreLiveClock(snap)"));
+  eval("P.syncRemaining = " + liftMethod("syncRemaining()"));
   eval("P.tapCameFromTheLastScreen = " + liftMethod("tapCameFromTheLastScreen()"));
   eval("P.toggleSetChecked = " + liftMethod("toggleSetChecked(setIndex)"));
   SCREEN = {};
@@ -283,6 +294,14 @@ check(didSomething === true,
   + "member did something — nothing was weighed, so the ticks are all there "
   + "is, and the wipe used to let one tap of the X bin the session (T-104)");
 
+// ---------------- the clock carry stays out of this one's way ----------------
+
+var noClock = makePlayer();
+noClock.renderPhase();
+check(noClock.liveClockSnapshot() === null,
+  "a sets phase has no duration, so the T-103 clock carry never fires on one "
+  + "— the two halves of swapExercise() are mutually exclusive by phase kind");
+
 // ---------------- the wiring that cannot be lifted ----------------
 
 var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -299,9 +318,13 @@ swapSrc = swapSrc.slice(0, swapSrc.indexOf("\n  },"));
 check(/const checked = [\s\S]*?this\.renderPhase\(\);[\s\S]*?this\.restoreSetTicks\(checked, order\);/.test(swapSrc),
   "swapExercise() snapshots the ticks, re-renders, THEN restores — restoring "
   + "before renderPhase() would be wiped by the very call it is guarding against");
-check(/this\.restoreSetTicks\(checked, order\);\s*this\.persist\(\);/.test(swapSrc),
-  "and persists after restoring, or the record keeps the wipe while the "
-  + "screen looks right — the half of this bug a member only meets on reload");
+// The clock carry (T-103) is allowed to sit between the two, and nothing else:
+// persist() has to be the last thing swapExercise() does, whatever is being
+// carried across the re-render.
+check(/this\.restoreSetTicks\(checked, order\);\s*(if \(clock\) this\.restoreLiveClock\(clock\);\s*)?this\.persist\(\);$/.test(swapSrc.trimEnd()),
+  "and persists after restoring, as the LAST thing it does, or the record "
+  + "keeps the wipe while the screen looks right — the half of this bug a "
+  + "member only meets on reload");
 
 var restoreSrc = CODE.slice(CODE.indexOf("restoreSetTicks(saved, savedOrder) {"));
 restoreSrc = restoreSrc.slice(0, restoreSrc.indexOf("\n  },"));
