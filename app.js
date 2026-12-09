@@ -5887,13 +5887,30 @@ function renderSwapPickerList(query) {
       <span class="swap-row-tags">${swapPickerFor === original ? "Doing this now" : "Back to your coach's pick"}</span>
     </button>` : "";
 
-  host.innerHTML = undoRow + rows.map((e) => `
-    <button class="swap-row${e.name === swapPickerFor ? " is-current" : ""}"
-            type="button" data-swap-to="${esc(e.name)}">
+  host.innerHTML = undoRow + rows.map((e) => {
+    // Shown, not hidden, and told why. exerciseSubstitutes() ranks on shared
+    // muscle groups - which is exactly why two movements get supersetted
+    // together in the first place - so for 77 of the 199 superset/AMRAP blocks
+    // in the library the picker was offering the OTHER row of the block by
+    // name, no searching, both directions. Silently dropping those rows would
+    // leave a member hunting for a substitute the app had decided not to
+    // mention.
+    //
+    // No data-swap-to on a refused row: the delegated handler matches on that
+    // attribute, so leaving it off is what makes the row inert.
+    const clash = Player.swapWouldCollide(swapPickerFor, e.name);
+    const tags = clash
+      ? "Already in this block"
+      : `${esc((e.bodyParts || []).join(", "))}${
+          (e.equipment || []).length ? " \u00b7 " + esc(e.equipment.join(", ")) : ""}`;
+    return `
+    <button class="swap-row${e.name === swapPickerFor ? " is-current" : ""}${
+              clash ? " is-unavailable" : ""}"
+            type="button"${clash ? " disabled" : ` data-swap-to="${esc(e.name)}"`}>
       <span class="swap-row-name">${esc(e.name)}</span>
-      <span class="swap-row-tags">${esc((e.bodyParts || []).join(", "))}${
-        (e.equipment || []).length ? " \u00b7 " + esc(e.equipment.join(", ")) : ""}</span>
-    </button>`).join("");
+      <span class="swap-row-tags">${tags}</span>
+    </button>`;
+  }).join("");
 
   if (!host.innerHTML) {
     host.innerHTML = `<p class="swap-picker-empty">Nothing matches "${esc(query)}".</p>`;
@@ -6897,6 +6914,54 @@ const Player = {
     this.restoreSetTicks(checked, order);
     if (clock) this.restoreLiveClock(clock);
     this.persist();
+  },
+
+  // Would swapping `fromName` to `toName` put the same weighted movement
+  // twice in one block? (tester T-107)
+  //
+  // Two rows of a block that share a name AND a cue share a weight SLOT:
+  // restLogSlotsFor() keys a superset row `blockIndex|name|Set n` and
+  // weightSlotFor() keys an AMRAP row `index|name|amrap-n`, neither carrying
+  // the row's position. So the last number typed overwrites the first, and
+  // since topWeightsFrom() then takes the heaviest of what SURVIVED, the
+  // heavier lift is the one thrown away - out of the session, the finished
+  // record and the personal-best history. Confirmed through to the database
+  // on 2026-12-09: five `lifts` rows for nine sets of work.
+  //
+  // The cue is what normally keeps two copies of a lift apart - `Set 1 · left`
+  // against `Set 1 · right` - and a swap cannot set a cue, so a swapped-in row
+  // always collides with a cue-less row of the same name.
+  //
+  // Asked of the circuit the swap WOULD produce, not of the block on screen: a
+  // swap applies to the WHOLE workout, so picking a substitute while on block
+  // 1 can collide two rows of block 3 that the member is not even looking at.
+  //
+  // Only superset and amrap. A `sets` phase holds one exercise, and an EMOM's
+  // field belongs to the current minute alone, keyed by emomSlotForNow(), so
+  // neither can have two boxes open at once to collide.
+  swapWouldCollide(fromName, toName) {
+    if (!fromName || !toName || !this.sourceCircuit) return false;
+    const original = this.originalNameFor(fromName);
+    const next = { ...(this.swaps || {}) };
+    if (toName !== original) next[original] = toName;
+    else delete next[original];
+    const circuit = applyExerciseSwaps(this.sourceCircuit, next);
+    return (circuit.blocks || []).some((b) => {
+      if (b.type !== "superset" && b.type !== "amrap") return false;
+      const seen = new Set();
+      return (b.exercises || [])
+        // The same three exclusions the weight boxes themselves use: a hold is
+        // held at whatever the lift was just done at, a drop is always lighter
+        // than the set before it, and a bodyweight movement is never asked.
+        // A row with no box cannot collide with anything.
+        .filter((e) => !e.hold && !e.drop && exerciseTracksWeight(e.name))
+        .some((e) => {
+          const slot = `${e.name}|${e.cue || ""}`;
+          if (seen.has(slot)) return true;
+          seen.add(slot);
+          return false;
+        });
+    });
   },
 
   // A member can swap a substitute for a different substitute. The map is

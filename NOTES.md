@@ -8558,3 +8558,97 @@ instance of a general problem.
 A `storage` listener on the completions key that re-reads before writing, or
 a read-modify-write on each log, would both plausibly fix it. Not proposed as
 a decision — Chris has not ruled on this, and it has no tester finding number.
+
+## T-107: a swap onto an exercise already in the block lost the heavier lift
+
+Shipped in `burnclub-v138`, 2026-12-09.
+
+A member playing a superset or AMRAP could swap one row for an exercise
+**already in that block**. The two rows then shared one weight slot, and the
+last number typed overwrote the first.
+
+Confirmed through to the database by the tester, as Jordan Tester on his real
+programme. QUADS/GLUTES block 1 is a 4-round superset of two weighted,
+cue-less movements. It swapped row 2 to row 1's exercise, logged 45 and 30,
+then agreed with the pre-fill for rounds 2–4 — the designed way to use the
+screen — and finished. The server kept **five `lifts` rows for nine sets of
+work**, four of them at 30. The 45 lb movement appeared nowhere: not in
+`lifts`, not in the completion's `weights`, not in the personal-best history.
+Kelly would open that session and see half of it at the lighter weight, with
+nothing marking it incomplete.
+
+### Why
+
+Two rows of a block that share a name AND a cue share a slot:
+
+| screen | built by | key |
+|---|---|---|
+| superset | `restLogSlotsFor()` | `blockIndex\|name\|Set n` |
+| AMRAP | `weightSlotFor()` | `index\|name\|amrap-n` |
+
+Neither carries the row's position. Measured on that block with the guard
+switched off, both rows resolve to the identical
+`1|Dual DB Top Loaded Squat|Set 1`. `topWeightsFrom()` then takes the heaviest
+of what **survived**, which is why the genuinely heaviest lift is the one
+thrown away rather than kept.
+
+The cue is what normally keeps two copies of a lift apart — `Set 1 · left`
+against `Set 1 · right` — and a swap cannot set a cue.
+
+The AMRAP screen made it visible as well as silent: each box renders
+`value="sessionWeights[e.name]"`, keyed on the bare name, so both boxes showed
+one number and the first changed under the member on the next redraw.
+
+**And the picker steered members into it.** `exerciseSubstitutes()` ranks the
+library on shared muscle groups — which is exactly why two movements get
+supersetted together in the first place — so the other row of the block ranked
+high. Counted over the content loaded on a signed-in page: **199** superset and
+AMRAP blocks, **98** with two or more weighted cue-less rows, and **77 (39%)**
+where the picker offered the sibling by name, in both directions. A two-tap
+mistake with no searching. That 77 was arrived at independently and matches the
+tester's figure from a different denominator.
+
+### The fix, and the one that was not taken
+
+Chris's call, of two on the table: **stop the duplicate happening**, rather
+than give every box its own slot.
+
+`Player.swapWouldCollide(fromName, toName)` is asked about every row the picker
+draws. A refused row is shown, dimmed, reading "Already in this block", and
+carries **no `data-swap-to`** — the delegated handler matches on that
+attribute, so leaving it off is the whole of what makes the row inert. Keep
+those two together.
+
+It is asked of the circuit the swap **would produce**, not the block on screen:
+a swap applies to the whole workout, so picking a substitute on block 1 can
+collide two rows of block 3 the member is not even looking at. No content in
+the library has that shape today, so the test builds it.
+
+Deliberately not refused: rows separated by a cue (Kelly's left/right pairs),
+holds, drop segments, bodyweight movements (none of which are asked for a
+weight), two straight-sets blocks of the same lift (one exercise per phase, so
+never two boxes at once), and **the undo row** — going back to the coach's pick
+removes a swap rather than adding one, and refusing it would trap a member.
+
+The key format is untouched. It round-trips through `lifts.set_label`, segment
+1 is read as the exercise name by both `topWeightsFrom()` and sync.js
+`liftsToRows()`, and that format has already caused one row-duplication bug —
+see the T-23 comment in sync.js, "6 rows to 12 to 16 to 19 to 20 over five
+opens". So nothing stored changes and there is nothing to migrate.
+
+### OPEN: what this deliberately leaves
+
+If a coach ever programs two identical weighted cue-less rows into one block
+from Admin, **the data loss is still there and nothing catches it**. No content
+does today — all 170 circuits checked, zero collisions — and the picker was the
+only route a member could reach. The second fix, row position in the weight
+key, stays available and is the one to reach for if Admin ever grows a way to
+hit this.
+
+Also untouched: `noteWeight()` writes `sessionWeights[name]` on the bare
+exercise name, last-write-wins. That is harmless now the slots cannot collide,
+because `topWeightsFrom()` starts from it and then takes the heaviest of the
+per-slot maps. It would need looking at again alongside any key change.
+
+`tests/sync/a-swap-cannot-double-a-movement.test.js` — 22 checks,
+mutation-checked six ways.

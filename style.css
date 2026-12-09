@@ -3068,6 +3068,29 @@ h1, h2, h3 {
 .swap-row.is-current { background: var(--blue); }
 .swap-row.is-current .swap-row-name,
 .swap-row.is-current .swap-row-tags { color: #fff; }
+/* A substitute that would put the same weighted movement twice in one block
+   (tester T-107). Shown rather than removed, so the member can see the app
+   considered it and why it is not on offer - exerciseSubstitutes() ranks on
+   shared muscle groups, so the other row of their own superset is often the
+   FIRST suggestion.
+
+   NOT `opacity` on the row, which was the first attempt: at 0.55 the reason
+   line measured 2.14:1 on the light sheet. WCAG exempts a disabled control
+   from its 4.5:1, so that passed - and it was still the wrong call, because
+   "Already in this block" is the ONLY explanation the member gets. A reason
+   nobody can read leaves a row that is mysteriously grey. Muting the name
+   instead carries "not on offer" at the weight the eye scans, and leaves the
+   reason at the same contrast as every other row's second line. */
+.swap-row.is-unavailable {
+  cursor: default;
+  background: transparent;
+  border-color: var(--hairline, rgba(127, 127, 127, 0.22));
+}
+.swap-row.is-unavailable .swap-row-name {
+  color: var(--text-muted);
+  font-weight: var(--weight-body);
+}
+.swap-row.is-unavailable:active { transform: none; }
 .swap-picker-empty {
   margin: 12px 0;
   text-align: center;
