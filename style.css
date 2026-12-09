@@ -2783,10 +2783,8 @@ h1, h2, h3 {
 /* --border-strong alone (0.18) measured 1.78:1 on the scrim - a hairline you
    have to look for. 0.38 puts the edge at 3.44:1 and clears the 3:1 non-text
    threshold. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .rest-timer-card { border-color: rgba(255, 255, 255, 0.38); }
-}
-:root[data-theme="dark"] .rest-timer-card { border-color: rgba(255, 255, 255, 0.38); }
+/* The dark edge moved to the shared popup list (2026-12-09); the 0.38
+   measurement that drove it is recorded there. */
 .exercise-video-overlay {
   display: none;
   position: absolute;
@@ -2820,10 +2818,7 @@ h1, h2, h3 {
   max-width: 300px;
   position: relative;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .exercise-video-card { border-color: rgba(255, 255, 255, 0.38); }
-}
-:root[data-theme="dark"] .exercise-video-card { border-color: rgba(255, 255, 255, 0.38); }
+/* Dark edge: see the shared popup list (2026-12-09). */
 .exercise-video-card .player-exit { position: absolute; top: -10px; right: -10px; z-index: 1; }
 /* The popup is a CARD; the work screen is not (2026-12-05). .player-video
    went full-bleed on 12-04 - width:100vw, margin-left/right:calc(50% - 50vw),
@@ -6612,6 +6607,69 @@ h1, h2, h3 {
 :root[data-theme="dark"] .motivation-card,
 :root[data-theme="dark"] .calendar-item-btn {
   border: 1px solid var(--border-strong);
+}
+
+/* ---------- DARK: EVERY POPUP EDGED (2026-12-09, Chris) ----------
+   "i think all pop ups in dark mode should get an outline by default. they
+   all disappear."
+
+   He is describing the same fault the 11-30 card sweep above fixed for cards,
+   left undone for popups. A popup is `background: var(--bg)` sitting on a
+   scrim. In light that is 4.12:1 against the scrim and was always fine. In
+   dark the card face and the scrim are near enough the same value that the
+   edge measures 1.01:1 - not a faint edge, NO edge - and the popup's contents
+   float loose on the page.
+
+   It had been fixed TWICE already, one popup at a time: .rest-timer-card and
+   .exercise-video-card each grew their own pair of rules, each with its own
+   copy of the reasoning. Every other popup was left to disappear, which is
+   what Chris is looking at. One list now, and the two bespoke pairs fold into
+   it, so the next popup inherits an edge instead of waiting to be noticed.
+
+   .cardio-log-card is the shared base for almost all of them - the swap
+   picker, the check-in, the health profile, the skip confirm and the rest of
+   the cardio-log family are modifiers on top of it - so edging it reaches
+   them all.
+
+   --border-strong is not enough on its own here: at 0.18 in dark it measured
+   1.78:1 on the scrim, a hairline you have to look for. 0.38 white puts the
+   edge at 3.44:1, past the 3:1 non-text threshold.
+
+   .tour-card was missed on the first pass of this very change and caught by
+   the test below, which walks index.html rather than a list written by hand.
+   It is the welcome tour's card: same --bg fill, same scrim, same vanishing
+   act, and nobody had looked at the tour in dark.
+
+   .overview-card is the one bottom sheet: it is flush to the screen edge with
+   only its top corners rounded, so it takes three sides, the way
+   .team-challenge does above. .toast is NOT here - it is an inverted --chip
+   pill, not a --bg card, so it never disappeared. .tour-spotlight is not here
+   either: it is a cut-out ring, and its whole job is to have no fill.
+
+   Light is untouched, same as the 11-30 pass. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cardio-log-card,
+  :root:not([data-theme="light"]) .rest-timer-card,
+  :root:not([data-theme="light"]) .exercise-video-card,
+  :root:not([data-theme="light"]) .tour-card {
+    border: 1px solid rgba(255, 255, 255, 0.38);
+  }
+  :root:not([data-theme="light"]) .overview-card {
+    border-top: 1px solid rgba(255, 255, 255, 0.38);
+    border-left: 1px solid rgba(255, 255, 255, 0.38);
+    border-right: 1px solid rgba(255, 255, 255, 0.38);
+  }
+}
+:root[data-theme="dark"] .cardio-log-card,
+:root[data-theme="dark"] .rest-timer-card,
+:root[data-theme="dark"] .exercise-video-card,
+:root[data-theme="dark"] .tour-card {
+  border: 1px solid rgba(255, 255, 255, 0.38);
+}
+:root[data-theme="dark"] .overview-card {
+  border-top: 1px solid rgba(255, 255, 255, 0.38);
+  border-left: 1px solid rgba(255, 255, 255, 0.38);
+  border-right: 1px solid rgba(255, 255, 255, 0.38);
 }
 
 /* ---------- DARK: THE LAST THREE NON-UNIFORM SURFACES (2026-11-30) ----------

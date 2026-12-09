@@ -8652,3 +8652,93 @@ per-slot maps. It would need looking at again alongside any key change.
 
 `tests/sync/a-swap-cannot-double-a-movement.test.js` — 22 checks,
 mutation-checked six ways.
+
+## T-108: the worker handed members error pages on top of a good cache
+
+Shipped in `burnclub-v139`, 2026-12-09.
+
+`fetch()` only **rejects** when the network itself fails. A 404, a 502 or a
+503 **resolves**, with `ok` false — so the fetch handler's `.catch()`, which is
+the entire offline fallback, never ran for any of them. The error response went
+straight to the page.
+
+Confirmed against the deployed `burnclub-v138` worker rather than reasoned
+about: put a good copy of a file in the cache, point the request at a URL the
+origin answers 404 for, and ask for it the way the page would. The page
+received GitHub's 404 HTML. For `app.js` that is a member whose working,
+installed app breaks because the server had a bad minute.
+
+Not a freak case. Pages serves the shell from a CDN that does not update
+everywhere at once — v136, v137 and v138 each took two to three polls to come
+round — so a file briefly 404ing or 503ing mid-deploy is the expected
+behaviour, not an outlier.
+
+### The fix
+
+A failed **response** now falls back to the cache exactly as a failed **fetch**
+already did, and both paths share one helper so they cannot drift apart.
+
+Only when there is something cached to fall back to: a genuine 404 for a file
+nobody has must still arrive as a 404 rather than be dressed up as something
+else. Dropping the `|| res` at the end would turn every uncached 404 into a
+broken promise and a dead page.
+
+Everything else is deliberately untouched — a 200 still beats the cache
+(network-first is the strategy, because a member stuck on an old build is a bug
+nobody can see), failed responses are still never written to the cache, the
+navigation fallback to `index.html` still fires, and the `?v=<CACHE>` stamp that
+makes the shell move as a unit is unchanged.
+
+`tests/sync/a-bad-response-is-not-a-good-one.test.js` — 15 checks against the
+real handler lifted out of `sw.js`, mutation-checked six ways.
+
+**A note on the harness:** the browser pane will not register a service worker
+on a local origin, so the local reproduction was a dead end. Proving it against
+the live deployed worker turned out to be the better test anyway.
+
+## Every popup gets an edge in dark
+
+Chris, 2026-12-09: *"i think all pop ups in dark mode should get an outline by
+default. they all disappear."*
+
+He is describing, for popups, the fault the 2026-11-30 sweep fixed for cards.
+A popup is `background: var(--bg)` on a scrim. Light is 4.12:1 and was always
+fine. Dark is **1.01:1** — not a faint edge, no edge — and the contents float
+loose on the page.
+
+It had been fixed twice already, one popup at a time: `.rest-timer-card` and
+`.exercise-video-card` each grew their own pair of rules, each with its own
+copy of the reasoning. Every other popup was left to disappear. **The third
+time is a list**, and the two bespoke pairs fold into it, so the next popup
+inherits an edge instead of waiting to be noticed by eye.
+
+| card | covers |
+|---|---|
+| `.cardio-log-card` | the shared base — swap picker, check-in, health profile, skip confirm and the rest of the family ride on it |
+| `.overview-card` | the one bottom sheet; three sides, since it is flush to the screen edge with only its top corners rounded |
+| `.rest-timer-card` | folded in from its bespoke pair |
+| `.exercise-video-card` | folded in from its bespoke pair |
+| `.tour-card` | **missed on the first pass and caught by the test** |
+
+`.tour-card` is worth calling out: the test walks `index.html` rather than a
+list written by hand, and it found a popup I had not. Nobody had looked at the
+welcome tour in dark.
+
+`--border-strong` is not enough on its own — at 0.18 in dark it measures
+1.78:1, a hairline you have to look for. 0.38 white puts every popup at
+**3.44:1**, past the 3:1 non-text threshold. Verified in the browser on all
+eight card variants, and the cards do not move: `box-sizing: border-box` is
+global, so the swap picker is still exactly 320px wide with the border on.
+
+**Light is untouched**, the same promise the 11-30 pass made. Chris asked about
+dark.
+
+Deliberately excluded, so they read as decisions rather than oversights:
+`.toast` is an inverted `--chip` pill, not a `--bg` card, so it never
+disappeared; `.tour-spotlight` is a cut-out ring whose whole job is to have no
+fill.
+
+`tests/sync/every-popup-has-an-edge.test.js` — 21 checks, mutation-checked six
+ways. It pins both dark paths (chosen in settings, and the phone's own
+preference) for every popup: covering only one would leave the edge missing for
+half the members in dark.

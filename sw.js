@@ -17,7 +17,7 @@
 // it is how a deploy actually reaches a member. Bump it on any deploy that
 // changes app.js, sync.js, data.js, style.css or index.html — not just on
 // changes to this file.
-const CACHE = "burnclub-v138";
+const CACHE = "burnclub-v139";
 
 // The shell: enough to open the app and run a workout from local data.
 // Deliberately not the demo videos — they are ~1MB each and the browser's own
@@ -127,21 +127,42 @@ self.addEventListener("fetch", (event) => {
     fresh = new Request(req, { cache: "no-cache" });
   }
 
+  // What we have on the phone for this request, if anything.
+  const cached = () =>
+    caches.match(req).then((hit) =>
+      // A navigation that misses still has to render something, and the
+      // member asked for the app, so give them the app.
+      hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined)
+    );
+
   event.respondWith(
     fetch(fresh)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+          return res;
         }
-        return res;
+        // A FAILED RESPONSE IS NOT A FAILED FETCH (tester T-108).
+        //
+        // fetch() only REJECTS when the network itself fails, so the .catch()
+        // below never saw a 404 or a 502 — those RESOLVE, and the error page
+        // was handed straight to the member on top of a cache that was fine.
+        // Confirmed on the live worker 2026-12-09: with a good copy of a file
+        // in the cache and the origin answering 404, the page got GitHub's
+        // 404 HTML. For app.js that is a member whose working app breaks
+        // because the server had a bad minute.
+        //
+        // Pages serves the shell from a CDN that does not update everywhere at
+        // once — v136, v137 and v138 each took two to three polls to come
+        // round — so a file briefly 404ing mid-deploy is the expected case,
+        // not a freak one.
+        //
+        // Only when we HAVE something. A genuine 404 for a file nobody has
+        // cached must still arrive as a 404 rather than be dressed up as
+        // something else.
+        return cached().then((hit) => hit || res);
       })
-      .catch(() =>
-        caches.match(req).then((hit) =>
-          // A navigation that misses still has to render something, and the
-          // member asked for the app, so give them the app.
-          hit || (req.mode === "navigate" ? caches.match("./index.html") : undefined)
-        )
-      )
+      .catch(cached)
   );
 });

@@ -83,9 +83,15 @@ var card = rule(".exercise-video-card");
 check(!!card && /border:\s*1px solid var\(--border-strong\)/.test(card),
   "the card carries a border in both themes, like .rest-timer-card");
 
-check(/:root:not\(\[data-theme="light"\]\) \.exercise-video-card \{[^}]*border-color:\s*rgba\(255, 255, 255, 0\.38\)/.test(CSS),
+// Written against this popup's own bespoke pair of rules. On 2026-12-09 Chris
+// asked for the edge on EVERY popup ("they all disappear"), so the pair folded
+// into a shared selector list and the declaration went from `border-color` to
+// `border` - same 0.38, same two dark paths, now stated once. The intent here
+// is unchanged, so these match the grouped form rather than the bespoke one.
+// `every-popup-has-an-edge.test.js` owns the list itself.
+check(/:root:not\(\[data-theme="light"\]\) \.exercise-video-card[^{}]*\{[^}]*rgba\(255, 255, 255, 0\.38\)/.test(CSS),
   "dark by system preference lifts it to 0.38 white (3.45:1 on the scrim)");
-check(/:root\[data-theme="dark"\] \.exercise-video-card \{[^}]*border-color:\s*rgba\(255, 255, 255, 0\.38\)/.test(CSS),
+check(/:root\[data-theme="dark"\] \.exercise-video-card[^{}]*\{[^}]*rgba\(255, 255, 255, 0\.38\)/.test(CSS),
   "and dark chosen explicitly in settings does the same");
 
 // Both halves matter: the app has a manual theme switch AND honours the OS,
