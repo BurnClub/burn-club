@@ -1,0 +1,236 @@
+// The completions fix (v141) was one instance of a general bug: a saveX() that
+// writes the whole structure back replaces the list rather than adding to it,
+// so a second tab erases the first tab's entry. Chris asked for the rest to be
+// checked; SEVEN stores lose data, and these are the four that can take the
+// same fix. Reproduced with two real tabs each before anything was written.
+//
+// The other three - myHabits, notebookNotes, showcasedPRs - must NOT take it.
+// They are REPLACE_STORES with no delete tracking anywhere, and applying this
+// merge to a real deletion brings the deleted row back. Same error class as
+// merging round counts by maximum. There is a check at the bottom pinning that
+// they were left alone.
+//
+// dailyStats is not here either: DAILY_STATS is assigned once at boot and no
+// member action writes it, so two tabs cannot lose each other's.
+var pass = 0, fail = 0;
+function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); ok ? pass++ : fail++; }
+
+var APP = readFile("../../app.js");
+function braceMatch(src, from) {
+  var depth = 0;
+  for (var i = src.indexOf("{", from); i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") { depth--; if (depth === 0) return src.slice(from, i + 1); }
+  }
+  throw new Error("unbalanced braces");
+}
+function liftFunction(name) {
+  var at = APP.indexOf("\nfunction " + name + "(");
+  if (at < 0) throw new Error(name + "() is gone from app.js");
+  return braceMatch(APP, at + 1);
+}
+
+var STORE = {};
+var localStorage = {
+  getItem: function (k) { return Object.prototype.hasOwnProperty.call(STORE, k) ? STORE[k] : null; },
+  setItem: function (k, v) { STORE[k] = String(v); },
+  removeItem: function (k) { delete STORE[k]; },
+};
+var SUFFIX = "-chris-v";
+function memberKey(k) { return k + SUFFIX; }
+var BENCHMARK_RESULTS_STORAGE_KEY = "burnclub-benchmark-results";
+var CHECKIN_STORAGE_KEY = "burnclub-checkins";
+var SESSION_NOTES_KEY = "burnclub-session-notes";
+var SESSION_NOTE_DELETES_KEY = "burnclub-session-note-deletes";
+var HABIT_CHECKS_STORAGE_KEY = "burnclub-habit-checks";
+var BENCHMARK_RESULTS = [], CHECKINS = [], SESSION_NOTES = {}, HABIT_CHECKS = {};
+var SESSION_NOTE_DELETES = [];
+var SYNCED = [];
+function queueSync(name) { SYNCED.push(name); }
+
+eval(liftFunction("mergeWithStoredRows"));
+eval(liftFunction("mergeWithStoredMap"));
+eval(liftFunction("mergeWithStoredChecks"));
+eval(liftFunction("mergeStoredIdList"));
+eval(liftFunction("saveBenchmarkResults"));
+eval(liftFunction("saveCheckins"));
+eval(liftFunction("saveSessionNotes"));
+eval(liftFunction("saveSessionNoteDeletes"));
+eval(liftFunction("saveHabitChecks"));
+eval(liftFunction("setSessionNote"));
+
+function disk(key) { try { return JSON.parse(STORE[key + SUFFIX]); } catch (e) { return "unparseable"; } }
+
+// ---------------- benchmark results: keyed on id ----------------
+
+STORE[BENCHMARK_RESULTS_STORAGE_KEY + SUFFIX] = JSON.stringify([{ id: "br-old" }]);
+var tabA = [{ id: "br-old" }], tabB = [{ id: "br-old" }];   // one snapshot, two tabs
+
+tabA.push({ id: "br-A" });
+BENCHMARK_RESULTS = tabA; saveBenchmarkResults(); tabA = BENCHMARK_RESULTS;
+tabB.push({ id: "br-B" });
+BENCHMARK_RESULTS = tabB; saveBenchmarkResults(); tabB = BENCHMARK_RESULTS;
+
+var ids = disk(BENCHMARK_RESULTS_STORAGE_KEY).map(function (r) { return r.id; });
+check(ids.indexOf("br-A") > -1 && ids.indexOf("br-B") > -1,
+  "a benchmark result logged in each tab survives - before this, tab B's save "
+  + "wrote a list that did not contain tab A's");
+check(ids.length === 3, "three rows, not a pile-up");
+check(tabB.some(function (r) { return r.id === "br-A"; }),
+  "and tab B's own list picks tab A's up, so its next save does not drop it");
+
+// ---------------- check-ins: keyed on the date ----------------
+
+STORE[CHECKIN_STORAGE_KEY + SUFFIX] = JSON.stringify([{ date: "2026-10-01", mental: 3 }]);
+tabA = [{ date: "2026-10-01", mental: 3 }];
+tabB = [{ date: "2026-10-01", mental: 3 }];
+
+tabA.push({ date: "2026-11-01", mental: 5 });
+CHECKINS = tabA; saveCheckins(); tabA = CHECKINS;
+tabB.push({ date: "2026-11-02", mental: 1 });
+CHECKINS = tabB; saveCheckins(); tabB = CHECKINS;
+
+var dates = disk(CHECKIN_STORAGE_KEY).map(function (c) { return c.date; });
+check(dates.indexOf("2026-11-01") > -1 && dates.indexOf("2026-11-02") > -1,
+  "a check-in made in each tab survives");
+
+// A second check-in on a date that exists EDITS that row. The merge must not
+// turn an edit into a second row for the same day.
+CHECKINS = disk(CHECKIN_STORAGE_KEY);
+CHECKINS.find(function (c) { return c.date === "2026-11-01"; }).mental = 1;
+var was = CHECKINS.length;
+saveCheckins();
+var edited = disk(CHECKIN_STORAGE_KEY);
+check(edited.length === was
+   && edited.filter(function (c) { return c.date === "2026-11-01"; }).length === 1
+   && edited.find(function (c) { return c.date === "2026-11-01"; }).mental === 1,
+  "and editing one keeps a single row for that day, with the new value - the "
+  + "date IS the identity here, so an edit must not become a duplicate");
+
+// ---------------- session notes: a map, with tombstones ----------------
+
+STORE[SESSION_NOTES_KEY + SUFFIX] = JSON.stringify({ "entry-old": "old note" });
+SESSION_NOTE_DELETES = [];
+SESSION_NOTES = { "entry-old": "old note" };
+setSessionNote("entry-A", "Tab A note");
+var tabANotes = SESSION_NOTES, tabADeletes = SESSION_NOTE_DELETES;
+
+SESSION_NOTES = { "entry-old": "old note" };            // tab B's stale map
+SESSION_NOTE_DELETES = [];
+setSessionNote("entry-B", "Tab B note");
+
+var notes = disk(SESSION_NOTES_KEY);
+check(!!notes["entry-A"] && !!notes["entry-B"],
+  "a session note written in each tab survives - SESSION_NOTES is an object, "
+  + "so the same whole-structure write loses a note on a different entry");
+
+// A deletion must still delete, and must not take the other tab's note with it.
+SESSION_NOTES = disk(SESSION_NOTES_KEY);
+SESSION_NOTE_DELETES = [];
+setSessionNote("entry-A", "");
+check(!disk(SESSION_NOTES_KEY)["entry-A"],
+  "clearing a note still removes it - the merge must not read it back off the "
+  + "disk, which is the T-20 removal failing all over again");
+check(disk(SESSION_NOTE_DELETES_KEY).indexOf("entry-A") > -1,
+  "and the removal is still recorded, so the server is told");
+check(!!disk(SESSION_NOTES_KEY)["entry-B"],
+  "while the other tab's note is untouched by that delete");
+
+// Writing it again settles the tombstone. This is the bug I wrote first: a
+// union cannot express "cleared", so the rewrite has to NAME the id.
+setSessionNote("entry-A", "changed my mind");
+check(disk(SESSION_NOTE_DELETES_KEY).indexOf("entry-A") === -1,
+  "writing a note again takes it off the removal list - a plain union read "
+  + "the tombstone straight back and the member's rewritten note would have "
+  + "been deleted on the server after all");
+check(!!disk(SESSION_NOTES_KEY)["entry-A"], "and the note itself is back");
+
+// sync.js empties the list once the server has accepted the deletes. Same
+// trap: without naming them, the merge resurrects every one.
+SESSION_NOTES = {};
+SESSION_NOTE_DELETES = ["settled-1", "settled-2"];
+saveSessionNoteDeletes();
+SESSION_NOTE_DELETES = [];
+saveSessionNoteDeletes(["settled-1", "settled-2"]);
+check(disk(SESSION_NOTE_DELETES_KEY).length === 0,
+  "and ids the SERVER has settled stay gone - sync.js clears this list after "
+  + "the delete lands, which a union on its own would undo");
+
+// ---------------- habit checks: nested, and the same day is the likely case --
+
+STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify({});
+HABIT_CHECKS = {};
+HABIT_CHECKS["2026-11-05"] = { "habit-A": true };
+saveHabitChecks();
+
+HABIT_CHECKS = {};                                       // tab B's stale map
+HABIT_CHECKS["2026-11-05"] = { "habit-B": true };
+saveHabitChecks();
+
+var day = disk(HABIT_CHECKS_STORAGE_KEY)["2026-11-05"] || {};
+check(day["habit-A"] === true && day["habit-B"] === true,
+  "TWO HABITS TICKED ON THE SAME DAY IN DIFFERENT TABS both survive - this is "
+  + "why the merge goes a level deeper than the others. Merging whole dates "
+  + "would lose one, and the same morning in two tabs is the likeliest case "
+  + "of all");
+
+HABIT_CHECKS = disk(HABIT_CHECKS_STORAGE_KEY);
+HABIT_CHECKS["2026-11-05"]["habit-A"] = false;
+saveHabitChecks();
+var after = disk(HABIT_CHECKS_STORAGE_KEY)["2026-11-05"];
+check(after["habit-A"] === false,
+  "unchecking a habit sticks - it stores an explicit false rather than "
+  + "deleting the key, which is the only reason per-habit 'mine wins' is safe");
+check(after["habit-B"] === true, "and does not disturb the other tab's tick");
+
+// ---------------- the disk being unreadable ----------------
+
+STORE[SESSION_NOTES_KEY + SUFFIX] = "{ not json";
+SESSION_NOTES = { mine: "kept" };
+SESSION_NOTE_DELETES = [];
+saveSessionNotes();
+check(disk(SESSION_NOTES_KEY).mine === "kept",
+  "an unreadable map falls back to this tab's copy rather than throwing");
+
+// Asserting my own key survived was NOT enough: with the Array guard removed,
+// Object.keys([1,2,3]) is ["0","1","2"] and those leak in as dates alongside
+// it, so the check passed either way. The absence of the indices is the test.
+STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify([1, 2, 3]);
+HABIT_CHECKS = { "2026-01-01": { h: true } };
+saveHabitChecks();
+var checksKeys = Object.keys(disk(HABIT_CHECKS_STORAGE_KEY));
+check(checksKeys.length === 1 && checksKeys[0] === "2026-01-01",
+  "an ARRAY where a map of habit checks belongs is not trusted - typeof [] is "
+  + "'object', so without the Array check its indices arrive as dates (got "
+  + JSON.stringify(checksKeys) + ")");
+
+STORE[SESSION_NOTES_KEY + SUFFIX] = JSON.stringify(["a", "b"]);
+SESSION_NOTES = { "entry-mine": "kept" };
+SESSION_NOTE_DELETES = [];
+saveSessionNotes();
+var noteKeys = Object.keys(disk(SESSION_NOTES_KEY));
+check(noteKeys.length === 1 && noteKeys[0] === "entry-mine",
+  "and the same for a map of session notes - both merges carry that guard and "
+  + "both need it");
+
+// ---------------- they all still sync ----------------
+
+SYNCED = [];
+saveBenchmarkResults(); saveCheckins(); saveSessionNotes(); saveHabitChecks();
+check(SYNCED.indexOf("benchmarkResults") > -1 && SYNCED.indexOf("checkins") > -1
+   && SYNCED.indexOf("sessionNotes") > -1 && SYNCED.indexOf("habitChecks") > -1,
+  "all four still queue their sync - the server copy is what rescues a "
+  + "signed-in member and the merge must not cost that");
+
+// ---------------- the three that must NOT have been touched ----------------
+
+var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+["saveMyHabits", "saveNotebookNotes", "saveShowcasedPRs"].forEach(function (name) {
+  var body = braceMatch(CODE, CODE.indexOf("function " + name + "("));
+  check(!/merge(WithStored|StoredIdList)/.test(body),
+    name + "() is NOT merged - it is a REPLACE store with no delete tracking, "
+    + "and this merge applied to a real deletion brings the deleted row back");
+});
+
+print("");
+print(pass + " passed   " + fail + " failed");

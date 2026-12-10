@@ -314,6 +314,89 @@ function saveCompletions(removedIds) {
   queueSync("completions");
 }
 
+// A MAP on disk, with `mine` laid over it key by key. Same bug as the row
+// merge below, different shape: SESSION_NOTES is an object keyed by the
+// completion entry's id, so a whole-object write loses a note the other tab
+// made on a different entry (measured 2026-12-09, two tabs).
+//
+// `removedKeys` is what stops the merge handing a deleted note straight back
+// off the disk. Session notes already carry that list - SESSION_NOTE_DELETES,
+// which exists so a removal reaches the server (tester T-20) - so unlike
+// completions this needed no new bookkeeping.
+function mergeWithStoredMap(key, mine, removedKeys) {
+  let stored = {};
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed;
+  } catch (e) {
+    // Unreadable disk copy: this tab's map is the only one left.
+    return mine || {};
+  }
+  const gone = new Set(removedKeys || []);
+  const out = {};
+  Object.keys(stored).forEach((k) => { if (!gone.has(k)) out[k] = stored[k]; });
+  Object.keys(mine || {}).forEach((k) => { if (!gone.has(k)) out[k] = mine[k]; });
+  return out;
+}
+
+// NESTED: HABIT_CHECKS is { date: { habitId: boolean } }, so this has to merge
+// a level deeper than the others. Merging whole dates would still lose a habit
+// ticked in the other tab ON THE SAME DAY, which is the likeliest case of all
+// - two tabs open on the same morning.
+//
+// Per-habit "mine wins" is safe here because unchecking stores an explicit
+// false rather than deleting the key (toggleHabit), so an unchecked habit is
+// distinguishable from one the other tab has never touched. If that ever
+// changes to a delete, this merge starts resurrecting unchecked habits.
+function mergeWithStoredChecks(key, mine) {
+  let stored = {};
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) stored = parsed;
+  } catch (e) {
+    return mine || {};
+  }
+  const out = {};
+  Object.keys(stored).forEach((d) => {
+    const day = stored[d];
+    out[d] = day && typeof day === "object" ? { ...day } : day;
+  });
+  Object.keys(mine || {}).forEach((d) => {
+    const mineDay = mine[d];
+    if (!mineDay || typeof mineDay !== "object") { out[d] = mineDay; return; }
+    out[d] = { ...(out[d] && typeof out[d] === "object" ? out[d] : {}), ...mineDay };
+  });
+  return out;
+}
+
+// An id list, unioned with what is on disk. Only used for the session-note
+// tombstones.
+//
+// `settledIds` is not optional in practice, and leaving it out is the bug I
+// wrote first: a UNION CANNOT EXPRESS "CLEARED". sync.js empties this list
+// once the server has accepted the deletes, and a plain union read the stale
+// disk copy straight back - six checks in session-note-removal.test.js went
+// red, which is the T-20 removal failing all over again. Whoever settled the
+// ids has to name them, exactly as the one local delete names its completion.
+function mergeStoredIdList(key, mine, settledIds) {
+  let stored = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+    if (Array.isArray(parsed)) stored = parsed;
+  } catch (e) {
+    return mine || [];
+  }
+  const settled = new Set(settledIds || []);
+  const out = (mine || []).filter((id) => !settled.has(id));
+  stored.forEach((id) => {
+    if (settled.has(id)) return;
+    if (out.indexOf(id) === -1) out.push(id);
+  });
+  return out;
+}
+
 // Rows on disk, with `mine` laid over them by id. Stored order is kept and
 // rows only this tab has are appended, so a list both tabs have been adding to
 // stays in the order it was written.
@@ -374,6 +457,10 @@ function loadBenchmarkResults() {
 }
 
 function saveBenchmarkResults() {
+  // Nothing removes a benchmark result locally - checked, there is no filter,
+  // splice or delete anywhere - so the merge needs no removal list.
+  BENCHMARK_RESULTS = mergeWithStoredRows(
+    memberKey(BENCHMARK_RESULTS_STORAGE_KEY), BENCHMARK_RESULTS, (r) => r && r.id);
   localStorage.setItem(memberKey(BENCHMARK_RESULTS_STORAGE_KEY), JSON.stringify(BENCHMARK_RESULTS));
   queueSync("benchmarkResults");
 }
@@ -797,6 +884,10 @@ function loadCheckins() {
 }
 
 function saveCheckins() {
+  // Keyed on the date: one row per day, and a second check-in on the same day
+  // edits that row rather than adding one. Nothing removes a check-in locally.
+  CHECKINS = mergeWithStoredRows(
+    memberKey(CHECKIN_STORAGE_KEY), CHECKINS, (c) => c && c.date);
   localStorage.setItem(memberKey(CHECKIN_STORAGE_KEY), JSON.stringify(CHECKINS));
   queueSync("checkins");
 }
@@ -915,6 +1006,8 @@ function loadSessionNotes() {
 }
 let SESSION_NOTES = {};
 function saveSessionNotes() {
+  SESSION_NOTES = mergeWithStoredMap(
+    memberKey(SESSION_NOTES_KEY), SESSION_NOTES, SESSION_NOTE_DELETES);
   localStorage.setItem(memberKey(SESSION_NOTES_KEY), JSON.stringify(SESSION_NOTES));
   queueSync("sessionNotes");
 }
@@ -943,7 +1036,9 @@ function loadSessionNoteDeletes() {
     return Array.isArray(v) ? v : [];
   } catch (e) { return []; }
 }
-function saveSessionNoteDeletes() {
+function saveSessionNoteDeletes(settledIds) {
+  SESSION_NOTE_DELETES = mergeStoredIdList(
+    memberKey(SESSION_NOTE_DELETES_KEY), SESSION_NOTE_DELETES, settledIds);
   localStorage.setItem(memberKey(SESSION_NOTE_DELETES_KEY), JSON.stringify(SESSION_NOTE_DELETES));
 }
 
@@ -956,11 +1051,16 @@ function setSessionNote(entryId, text) {
     SESSION_NOTES[entryId] = body;
     // Written again after being removed: not a deletion any more.
     SESSION_NOTE_DELETES = SESSION_NOTE_DELETES.filter((id) => id !== entryId);
+    // Named as settled, or the merge reads the tombstone back off the disk and
+    // the member's rewritten note gets deleted on the server after all. If the
+    // other tab is the one that deleted it, this rewrite wins - two tabs doing
+    // opposite things to one note, and somebody has to.
+    saveSessionNoteDeletes([entryId]);
   } else {
     delete SESSION_NOTES[entryId];
     if (SESSION_NOTE_DELETES.indexOf(entryId) === -1) SESSION_NOTE_DELETES.push(entryId);
+    saveSessionNoteDeletes();
   }
-  saveSessionNoteDeletes();
   saveSessionNotes();
 }
 
@@ -3423,6 +3523,8 @@ function loadHabitChecks() {
 }
 
 function saveHabitChecks() {
+  HABIT_CHECKS = mergeWithStoredChecks(
+    memberKey(HABIT_CHECKS_STORAGE_KEY), HABIT_CHECKS);
   localStorage.setItem(memberKey(HABIT_CHECKS_STORAGE_KEY), JSON.stringify(HABIT_CHECKS));
   queueSync("habitChecks");
 }

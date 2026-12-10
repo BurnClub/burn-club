@@ -48,6 +48,12 @@ function liftFn(name) {
 // The real write path from app.js, over the mock's stubs: the finding spans
 // both files - app.js records the removal, sync.js sends it - so faking
 // either half would be testing the fake.
+// saveSessionNotes() and saveSessionNoteDeletes() merge with what is on disk
+// as of 2026-12-09, so they depend on these two. Without them the first
+// setSessionNote() throws a ReferenceError inside an async function and jsc
+// exits 0 having printed nothing at all.
+eval(liftFn("mergeWithStoredMap"));
+eval(liftFn("mergeStoredIdList"));
 eval(liftFn("loadSessionNotes"));
 eval(liftFn("saveSessionNotes"));
 eval(liftFn("sessionNoteFor"));

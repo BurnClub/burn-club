@@ -1537,7 +1537,9 @@ async function pushSessionNotes() {
       .in("completion_client_id", gone);
     if (error) { recordSyncError("session_notes", "remove: " + error.message); return false; }
     SESSION_NOTE_DELETES = SESSION_NOTE_DELETES.filter((id) => gone.indexOf(id) === -1);
-    if (typeof saveSessionNoteDeletes === "function") saveSessionNoteDeletes();
+    // `gone` has to be named: the save merges with what is on disk, and a
+    // union on its own would read these settled ids straight back off it.
+    if (typeof saveSessionNoteDeletes === "function") saveSessionNoteDeletes(gone);
   }
   return await pushRows("session_notes", sessionNotesToRows(SESSION_NOTES),
     "member_id,completion_client_id");

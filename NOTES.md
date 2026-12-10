@@ -8957,7 +8957,9 @@ Checked 2026-12-09 at Chris's request, after the completions fix. **Reproduced
 with two real tabs on the same profile, not reasoned about** — both tabs holding
 one snapshot, tab A writes, then tab B writes from its stale copy.
 
-**Nothing here is fixed yet.** Six stores lose data; one does not.
+**The four merging stores were then fixed — `burnclub-v142`, 2026-12-09, see
+the section after this one. The three replace stores are still open.** Six
+stores lose data; one does not.
 
 | store | tab A's entry survived? | server rescues it? |
 |---|---|---|
@@ -9019,3 +9021,79 @@ that caused this". The guard the stale comment justifies (`!devicePulled(name)`
 holds the push) is still right for a different reason: a device that has never
 pulled would compute the stale set against a list it has never seen. Comment
 only; no behaviour depends on it.
+
+## The four merging stores, fixed
+
+Shipped in `burnclub-v142`, 2026-12-09. `benchmarkResults`, `checkins`,
+`sessionNotes`, `habitChecks`. The three replace stores are untouched and a
+test pins that they were left alone.
+
+Three shapes of merge, because the stores are three shapes:
+
+| store | key | helper |
+|---|---|---|
+| `benchmarkResults` | `id` | `mergeWithStoredRows` (the completions one) |
+| `checkins` | `date` | `mergeWithStoredRows` |
+| `sessionNotes` | entry id, a map | `mergeWithStoredMap` |
+| `habitChecks` | date then habit, nested | `mergeWithStoredChecks` |
+
+Verified with two real tabs on one profile, both holding the same snapshot:
+an entry written in each tab now survives in all four, where before tab A's
+was gone every time.
+
+### Two that needed no removal list
+
+Nothing removes a benchmark result or a check-in locally — no `filter`, no
+`splice`, no `delete` anywhere — so neither merge needs one. `removeHabit()`
+only touches `MY_HABITS` and leaves the habit's checks behind, so habit checks
+need none either.
+
+### Habit checks go a level deeper
+
+`HABIT_CHECKS` is `{ date: { habitId: boolean } }`. Merging whole **dates**
+would still lose a habit ticked in the other tab **on the same day**, which is
+the likeliest case of all — two tabs open on one morning. So the merge is
+per-habit within a date, and the test uses exactly that case.
+
+Per-habit "mine wins" is only safe because `toggleHabit()` stores an uncheck as
+an explicit `false` rather than deleting the key, so an unchecked habit is
+distinguishable from one the other tab never touched. **If that ever becomes a
+delete, this merge starts resurrecting unchecked habits.**
+
+### A union cannot express "cleared" — the bug I wrote first
+
+The session-note tombstones (`SESSION_NOTE_DELETES`) are themselves written
+whole, so they have the same problem. I merged them as a plain union, and six
+checks in `session-note-removal.test.js` went red: **sync.js empties that list
+once the server accepts the deletes**, and a union read the stale disk copy
+straight back. That is the T-20 removal failing all over again, caused by the
+fix for a different bug.
+
+`saveSessionNoteDeletes(settledIds)` now takes what was settled, the same shape
+as `saveCompletions(removedIds)`:
+
+- `sync.js` passes the ids the server accepted.
+- `setSessionNote()` passes the entry id when a note is **written again**,
+  because a rewrite settles that note's tombstone.
+
+My first attempt at the rewrite case was a prune inside `saveSessionNotes()` —
+"a note that exists is not a deleted one" — which was too clever, relied on the
+call order of two functions, and did not actually work. Naming the id at the
+one call site that un-deletes is shorter and obvious.
+
+If the other tab is the one that deleted a note and this tab rewrites it, the
+rewrite wins. Two tabs doing opposite things to one note; somebody has to.
+
+### The test had been silently dead
+
+`session-note-removal.test.js` lifts the real `saveSessionNotes()` out of
+app.js, which now depends on the new helpers. Without lifting them too, the
+first `setSessionNote()` threw a `ReferenceError` inside an async function and
+**jsc exited 0 having printed nothing at all** — `run.sh` caught it as "NO
+CHECKS RAN (crashed?)", which is the only reason it was noticed.
+
+`tests/sync/two-tabs-keep-the-other-four.test.js` — 22 checks, mutation-checked
+eleven ways. One of those mutations survived the first time: asserting my own
+key had survived an array-where-a-map-belongs proved nothing, because
+`Object.keys([1,2,3])` leaks `"0"`, `"1"`, `"2"` in **alongside** it. The
+absence of the indices is the test, not the presence of the key.
