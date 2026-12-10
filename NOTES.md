@@ -8491,11 +8491,14 @@ new clock methods (they must return null on a sets phase — the two carries are
 mutually exclusive by phase kind) and its ordering check now allows the clock
 restore between the tick restore and `persist()`.
 
-## OPEN: two tabs on the same account lose each other's completions
+## Two tabs on the same account lost each other's completions
 
 **Raised by the tester on 2026-12-07 as "two tabs keep two different round
-counts, and whichever tab finishes wins". Mechanism traced 2026-12-08. NOT
-FIXED — written up so it stops falling between sessions.**
+counts, and whichever tab finishes wins". Mechanism traced 2026-12-08.**
+
+**The completions half is FIXED in `burnclub-v141`, 2026-12-09 — see the
+section at the end of this file. The IN-PROGRESS half is still open, and the
+"How bad" and "Not investigated" notes below still describe it.**
 
 The round count is a symptom. The cause is bigger and has nothing to do with
 AMRAP.
@@ -8816,3 +8819,78 @@ seven and the session untouched.
 
 `tests/sync/demo-data-stays-in-the-demo.test.js` — 19 checks, mutation-checked
 eight ways.
+
+## Two tabs: the completions half, fixed
+
+Shipped in `burnclub-v141`, 2026-12-09. The in-progress half is **not** fixed;
+see the bottom of this section for why it needs a different answer.
+
+`COMPLETIONS` is snapshotted from localStorage at page load and
+`saveCompletions()` wrote the **whole array** back, so a save did not add a
+row — it replaced the list with one tab's idea of the list.
+
+`saveCompletions()` is now read-modify-write: re-read what is on disk, lay this
+tab's rows over it by id, keep the rest. **The merged list is assigned back to
+`COMPLETIONS`**, which is what stops the next save undoing the merge — without
+that the fix would last exactly one write.
+
+Driven with two real tabs on `localhost:8422`, same demo profile, both holding
+the same 243-row snapshot:
+
+| | before | after |
+|---|---|---|
+| tab A logs Core Crusher | on disk | on disk |
+| tab B logs a different workout | **tab A's row gone** | both on disk, 245 |
+| tab A saves again from its old list | — | both still there |
+
+### Deletes
+
+Merging is additive, so the one path that removes a completion —
+`removeScheduledItem()` dropping the completion a scheduled cardio created —
+would have had the row handed straight back off the disk. `saveCompletions()`
+takes a `removedIds` argument and that caller names the id it just removed.
+Tombstones were the other option and are what `SESSION_NOTE_DELETES` does; a
+parameter is enough here because there is exactly one caller.
+
+A row missing from memory **without** being named is kept, because that is the
+other tab having added it. The merge cannot tell the two apart on its own, and
+that is the whole reason the argument exists.
+
+### Held deliberately
+
+- A row with **no id** is kept rather than guessed at. A duplicate is a
+  cosmetic problem; a dropped workout is not.
+- An **unreadable or non-array** stored value falls back to this tab's list
+  rather than throwing. A save that throws loses the workout just finished.
+- `queueSync("completions")` still fires. The server copy is what rescues a
+  signed-in member, and the merge must not cost that.
+
+`tests/sync/two-tabs-keep-both-workouts.test.js` — 17 checks, mutation-checked
+eight ways.
+
+### STILL OPEN: the in-progress record, and why not the same fix
+
+The tester's round count is the same overwrite seen through
+`burnclub-in-progress-*`, and **it must not be fixed by merging.**
+
+The obvious merge — keep the larger round count — is wrong, because
+`bumpRounds(-1)` exists: a member can take a round **off**. A tab that merged
+by maximum would silently undo the minus button on the next heartbeat, which
+is a worse bug than the one being fixed. The same applies to weights, which
+can be edited downward.
+
+So this half is not a merge problem, it is an **ownership** problem: two tabs
+running one workout is an incoherent state, and something has to decide which
+one is real. Two candidates, both reasonable:
+
+1. **One tab owns the workout.** The record carries the owning tab; a tab that
+   does not own it stops heartbeating, and a tab taking ownership back adopts
+   the stored record first rather than writing its own stale copy.
+2. **Refuse the second tab** — "this workout is open in another tab" — which is
+   simpler, has no adoption logic to get wrong, and matches what the app
+   already does when a second workout is started over an unfinished one.
+
+Not investigated either way: whether the other merging stores that `saveX()`
+writes whole (check-ins, habit checks, session notes, benchmark results, daily
+stats) have the same loss. The pattern is identical; only completions has been
+driven with two tabs and only completions is fixed.

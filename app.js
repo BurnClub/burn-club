@@ -278,8 +278,80 @@ function loadCompletions() {
   return seeded;
 }
 
-function saveCompletions() {
-  localStorage.setItem(memberKey(COMPLETIONS_STORAGE_KEY), JSON.stringify(COMPLETIONS));  queueSync("completions");
+// TWO TABS ON ONE ACCOUNT USED TO ERASE EACH OTHER'S WORKOUTS (tester,
+// 2026-12-07; mechanism traced 12-08, fixed 12-09).
+//
+// COMPLETIONS is snapshotted from localStorage at page load, and this function
+// wrote the WHOLE array back. So a save did not add a row, it replaced the
+// list with one tab's idea of the list. Driven with two real tabs on the same
+// profile:
+//
+//   tab A  logCompletion(core-crusher)      stored 246 -> 247, row present
+//   tab B  logCompletion(lower-body-blast)  stored 247 -> 247, ITS row present,
+//                                           tab A's core-crusher row GONE
+//
+// For a signed-in member the server usually saved them: `completions` is a
+// merging store in sync.js, not in REPLACE_STORES, and queueSync() drains
+// immediately, so tab A's row was already upserted and came back on the next
+// pull. It was NOT recoverable when the push had not landed - offline, failed
+// or held - and never in demo mode, where queueSync() returns early on
+// !SB || !AUTH_MEMBER and nothing is pushed at all.
+//
+// So the write is now read-modify-write: re-read what is on disk, lay this
+// tab's rows over it by id, and keep the rest. The merged list becomes this
+// tab's list too, which is what stops the next save undoing the merge.
+//
+// `removedIds` is how a DELETE still works. Merging is additive by nature, so
+// without it the one path that drops a completion - removeScheduledItem(),
+// taking out the completion a scheduled cardio created - would have the row
+// handed straight back by the stored copy. Tombstones were the other option
+// and are what SESSION_NOTE_DELETES does; a parameter is enough here because
+// there is exactly one caller and it knows the id it just removed.
+function saveCompletions(removedIds) {
+  COMPLETIONS = mergeWithStoredRows(
+    memberKey(COMPLETIONS_STORAGE_KEY), COMPLETIONS, (c) => c && c.id, removedIds);
+  localStorage.setItem(memberKey(COMPLETIONS_STORAGE_KEY), JSON.stringify(COMPLETIONS));
+  queueSync("completions");
+}
+
+// Rows on disk, with `mine` laid over them by id. Stored order is kept and
+// rows only this tab has are appended, so a list both tabs have been adding to
+// stays in the order it was written.
+//
+// A row with no usable id cannot be matched, so it is kept rather than
+// guessed at: a duplicate is a cosmetic problem, a dropped workout is not.
+function mergeWithStoredRows(key, mine, idOf, removedIds) {
+  let stored = [];
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) stored = parsed;
+  } catch (e) {
+    // Unreadable disk copy: this tab's list is the only one left, so use it.
+    return mine;
+  }
+  const gone = new Set(removedIds || []);
+  const out = [];
+  const taken = new Set();
+  const byId = new Map();
+  (mine || []).forEach((row) => {
+    const id = idOf(row);
+    if (id !== undefined && id !== null && id !== "") byId.set(id, row);
+  });
+  stored.forEach((row) => {
+    const id = idOf(row);
+    if (id !== undefined && id !== null && id !== "" && gone.has(id)) return;
+    if (byId.has(id)) { out.push(byId.get(id)); taken.add(id); return; }
+    out.push(row);
+  });
+  (mine || []).forEach((row) => {
+    const id = idOf(row);
+    const hasId = id !== undefined && id !== null && id !== "";
+    if (hasId && (taken.has(id) || gone.has(id))) return;
+    if (hasId && out.some((r) => idOf(r) === id)) return;
+    out.push(row);
+  });
+  return out;
 }
 
 // Benchmark scores persist per member exactly like completions (2026-08-17).
@@ -10536,7 +10608,10 @@ function removeScheduledItem(id) {
     const idx = COMPLETIONS.findIndex((c) => c.id === item.completedId);
     if (idx !== -1) {
       COMPLETIONS.splice(idx, 1);
-      saveCompletions();
+      // Named, or the merge in saveCompletions() reads it back off disk and
+      // hands it straight back - this is the only place a completion is
+      // removed locally.
+      saveCompletions([item.completedId]);
     }
   }
   saveScheduledItems(CURRENT_MEMBER.id, list.filter((i) => i.id !== id));
