@@ -8497,8 +8497,8 @@ restore between the tick restore and `persist()`.
 counts, and whichever tab finishes wins". Mechanism traced 2026-12-08.**
 
 **BOTH HALVES ARE FIXED in `burnclub-v141`, 2026-12-09 — see the two sections
-at the end of this file. The "Not investigated" note below still stands: the
-other merging stores were never driven with two tabs.**
+at the end of this file. The note below about the other stores has since been
+answered — see "Every other store that writes itself whole".**
 
 The round count is a symptom. The cause is bigger and has nothing to do with
 AMRAP.
@@ -8550,13 +8550,14 @@ It is NOT recoverable in two cases:
 - **Demo mode.** `queueSync()` returns early on `!SB || !AUTH_MEMBER`, so
   nothing is pushed at all and the loss is permanent.
 
-### Not investigated
+### Investigated 2026-12-09 — six more stores, see the end of this file
 
-Whether the same whole-array overwrite affects the other merging stores that
-`saveX()` writes the same way (check-ins, habits, the cardio log). The pattern
-looks identical, but I only drove completions. **Worth checking before
-anything is designed** — a fix aimed at completions alone may be solving one
-instance of a general problem.
+Whether the same whole-array overwrite affects the other stores that `saveX()`
+writes the same way. **It does**, for six of them, reproduced with two tabs
+each: `benchmarkResults`, `checkins`, `sessionNotes`, `habitChecks`,
+`myHabits`, `notebookNotes` and `showcasedPRs` (seven, of which the last three
+need a different fix). `dailyStats` does not — nothing writes it. Full table
+and the reasoning in "Every other store that writes itself whole".
 
 A `storage` listener on the completions key that re-reads before writing, or
 a read-modify-write on each log, would both plausibly fix it. Not proposed as
@@ -8880,10 +8881,10 @@ by maximum would silently undo the minus button on the next heartbeat, which
 is a worse bug than the one being fixed. The same applies to weights, which
 can be edited downward. A test pins this: nothing may merge rounds by maximum.
 
-Not investigated: whether the other merging stores that `saveX()`
-writes whole (check-ins, habit checks, session notes, benchmark results, daily
-stats) have the same loss. The pattern is identical; only completions has been
-driven with two tabs and only completions is fixed.
+Investigated 2026-12-09, after this was written: six more stores lose data the
+same way and daily stats does not — nothing writes it, so listing it here was
+wrong. See "Every other store that writes itself whole" at the end of this
+file. Still only completions is fixed.
 
 ## Two tabs: one tab owns the workout
 
@@ -8949,3 +8950,72 @@ paren to survive a new argument also dropped the only thing distinguishing the
 silently started matching a call instead. Both fixed, and the check was
 re-verified to still fail when the behaviour it guards is removed — which is
 the only way to know a repaired test is still a test.
+
+## Every other store that writes itself whole
+
+Checked 2026-12-09 at Chris's request, after the completions fix. **Reproduced
+with two real tabs on the same profile, not reasoned about** — both tabs holding
+one snapshot, tab A writes, then tab B writes from its stale copy.
+
+**Nothing here is fixed yet.** Six stores lose data; one does not.
+
+| store | tab A's entry survived? | server rescues it? |
+|---|---|---|
+| `benchmarkResults` | no | usually — merging upsert |
+| `checkins` | no | usually — merging upsert |
+| `sessionNotes` | no | usually — merging upsert |
+| `habitChecks` | no | usually — merging upsert |
+| `myHabits` | no | **no — the loss reaches the server** |
+| `notebookNotes` | no | **no — the loss reaches the server** |
+| `showcasedPRs` | no | **no — the loss reaches the server** |
+| `dailyStats` | n/a — nothing writes it | n/a |
+
+### I was wrong about daily stats
+
+It was in the list I gave Chris. `DAILY_STATS` is assigned once by
+`loadDailyStats()` at boot and never mutated by a member action — there is no
+`saveDailyStats()`. Two tabs cannot lose each other's daily stats because
+neither tab writes any.
+
+### The four merging stores take the completions fix
+
+Each has a natural key already: `id` on a benchmark result, `date` on a
+check-in, the entry id on a session note, and date-then-habit on a habit check.
+
+Two helpful details found while checking:
+
+- **Session notes already keep tombstones** (`SESSION_NOTE_DELETES`), so the
+  merge has the delete information it needs without a new parameter.
+- **Unchecking a habit stores an explicit `false`** rather than deleting the
+  key (`HABIT_CHECKS[key][habitId] = !isHabitChecked(habit)`), so an unchecked
+  habit is distinguishable from an absent one and a per-habit merge is safe.
+  `habitChecks` is nested, so the merge has to go one level deeper than the
+  others: merging whole dates would still lose a habit ticked in the other tab
+  on the same day.
+
+### The three replace stores MUST NOT take it
+
+`myHabits`, `notebookNotes` and `showcasedPRs` are in `REPLACE_STORES`, and
+none of them has any delete tracking. Measured, by applying the completions
+merge to a real deletion: tab A's member deletes a habit, tab B still holds it,
+and **the merge brings the deleted habit back.** Same error class as merging
+round counts by maximum — the fix undoes a deliberate removal.
+
+They are also the worse group, which is the opposite of what their name
+suggests. `pushReplace()` upserts the pushed list and then removes the server
+rows missing from it — named one by one, not a blanket delete — so the losing
+tab's row is deleted server-side too. For the four merging stores the server
+usually hands the row back on the next pull; for these three it does not.
+
+Fixing them needs tombstones per store, or a deliberate decision that
+last-writer-wins is the behaviour. Not a merge.
+
+### Stale comment spotted in passing
+
+`pushStore()` says "Pushing a replacing store DELETES everything the member has
+in that table first". `pushReplace()` explicitly does not do that any more —
+its own comment says "never 'everything for this member', which is the shape
+that caused this". The guard the stale comment justifies (`!devicePulled(name)`
+holds the push) is still right for a different reason: a device that has never
+pulled would compute the stale set against a list it has never seen. Comment
+only; no behaviour depends on it.
