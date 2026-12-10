@@ -8958,8 +8958,9 @@ with two real tabs on the same profile, not reasoned about** — both tabs holdi
 one snapshot, tab A writes, then tab B writes from its stale copy.
 
 **The four merging stores were then fixed — `burnclub-v142`, 2026-12-09, see
-the section after this one. The three replace stores are still open.** Six
-stores lose data; one does not.
+the section after this one. The three replace stores keep last-writer-wins —
+Chris's decision, 2026-12-10, see "CLOSED" below.** Six stores lose data; one
+does not.
 
 | store | tab A's entry survived? | server rescues it? |
 |---|---|---|
@@ -9012,6 +9013,31 @@ usually hands the row back on the next pull; for these three it does not.
 Fixing them needs tombstones per store, or a deliberate decision that
 last-writer-wins is the behaviour. Not a merge.
 
+### CLOSED: last-writer-wins stands (Chris, 2026-12-10)
+
+Asked, with the measurement above in front of him: tombstones per store, or
+accept last-writer-wins. **He chose last-writer-wins.** No code change — this
+is what the three already do.
+
+So this is a decision, not an outstanding bug, and it should not be filed as
+one again. What it means in practice, for whoever reads this next:
+
+- Two tabs open, each adding a habit, a notebook note or a showcased PR: the
+  tab that saves second wins and the other entry is gone, locally and on the
+  server (`pushReplace()` removes the rows missing from the pushed list).
+- It takes two tabs on one account to happen at all, and these three are
+  low-traffic, set-and-forget lists rather than things a member adds to during
+  a session.
+- The alternative was a tombstone list per store. That is real new state to
+  keep, push, settle and clear — and the session-note tombstones, which are
+  the one existing instance, are exactly what produced the "a union cannot
+  express cleared" bug a day earlier. Three more of them to protect three
+  rarely-edited lists is a poor trade.
+
+If this ever does need fixing, the shape is `SESSION_NOTE_DELETES` plus a
+`settledIds` argument, and the trap is written up under "A union cannot express
+'cleared'".
+
 ### Stale comment spotted in passing
 
 `pushStore()` says "Pushing a replacing store DELETES everything the member has
@@ -9026,7 +9052,8 @@ only; no behaviour depends on it.
 
 Shipped in `burnclub-v142`, 2026-12-09. `benchmarkResults`, `checkins`,
 `sessionNotes`, `habitChecks`. The three replace stores are untouched and a
-test pins that they were left alone.
+test pins that they were left alone — which is now a settled decision rather
+than pending work (Chris, 2026-12-10).
 
 Three shapes of merge, because the stores are three shapes:
 

@@ -10,6 +10,12 @@
 // merging round counts by maximum. There is a check at the bottom pinning that
 // they were left alone.
 //
+// Chris was asked and chose to KEEP last-writer-wins on those three rather
+// than add a tombstone list to each (2026-12-10). So the checks at the bottom
+// guard a decision, not a gap waiting to be filled: if one of them fails,
+// somebody has merged a replace store, and deleted habits or notes will start
+// coming back.
+//
 // dailyStats is not here either: DAILY_STATS is assigned once at boot and no
 // member action writes it, so two tabs cannot lose each other's.
 var pass = 0, fail = 0;
