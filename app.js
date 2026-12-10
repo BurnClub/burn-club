@@ -186,6 +186,83 @@ function isDemoSession() {
   return typeof AUTH_MEMBER === "undefined" || !AUTH_MEMBER;
 }
 
+// A seed is WRITTEN, not just returned, so a demo survives a profile switch
+// and a reload. It must only be written when somebody actually asked for a
+// demo (tester T-106).
+//
+// isDemoSession() above means "nobody is signed in" - which is also true on
+// the sign-in screen, during the boot before auth resolves, and after a
+// session expires. So every real member's phone was seeded with a full set of
+// invented history under `chris-v`, the first demo profile in data.js, on the
+// way in, and nothing ever took it off again. Measured on a cleared store: a
+// plain open, no ?demo=1, nobody signed in, wrote SEVEN of them - completions,
+// check-ins, benchmark results, daily stats, showcased PRs, a fake wearable
+// and the habit defaults. The tester found these on Jordan's device and read
+// them as demo leftovers; they are not, they are what the app writes to
+// everybody.
+//
+// isDemoSession() itself is deliberately NOT redefined. It also decides
+// whether the nutrition card shows demo numbers and whether app settings are
+// fetched from the server, and giving it a new meaning would move those two
+// as well. What was wrong here is narrower than what it means: not what a
+// signed-out visitor is SHOWN, but what gets written to their phone and left
+// there for good.
+function persistSeed(key, value) {
+  if (!demoEntriesRequested()) return;
+  try {
+    localStorage.setItem(key, value);
+  } catch (e) {
+    // A full or blocked store costs the demo its persistence, nothing else.
+  }
+}
+
+// Demo-profile data already on a device, from before persistSeed() existed or
+// from a real demo someone ran here. Swept when a REAL member enters, because
+// that is the moment the device stops being a demo phone - sign-out's own
+// sweep is keyed to the signed-in member's id, and a demo id is not that id,
+// so these were the one thing it could never reach.
+//
+// Only the demo profile ids from data.js, and never the signed-in member's
+// own key. Real ids are UUIDs, so they cannot collide with "chris-v" or
+// "jordan-p", but the guard is cheap and the cost of being wrong is somebody's
+// training history.
+function forgetDemoProfileData() {
+  const ids = (typeof MEMBER_PROFILES === "undefined" ? [] : MEMBER_PROFILES)
+    .map((p) => p && p.id)
+    .filter((id) => id && !(AUTH_MEMBER && id === AUTH_MEMBER.id));
+  if (!ids.length) return [];
+  const removed = [];
+  Object.keys(localStorage).forEach((k) => {
+    // Pure defence: a Supabase key is `sb-<ref>-auth-token` and cannot end in
+    // a demo id. If one ever did, the session wins - discarding it would sign
+    // the member out in the middle of signing them in.
+    if (k.startsWith("sb-")) return;
+    // endsWith, not indexOf: a substring match would also take a key that
+    // merely CONTAINS a demo id, and the suffix is what "belongs to this
+    // member" actually means.
+    //
+    // No separate clause for the scheduled-items key, unlike
+    // discardLocalMemberData(), which carries one. The prefix ends in a dash,
+    // so `burnclub-scheduled-chris-v` ends in `-chris-v` and the suffix rule
+    // above has already caught it - there and here both. The clause is dead
+    // in the sibling too; it is left alone rather than tidied, because that
+    // function guards real members' data and is not what is being changed.
+    const isDemoKey = ids.some((id) => k.endsWith("-" + id));
+    if (!isDemoKey) return;
+    localStorage.removeItem(k);
+    removed.push(k);
+  });
+  // The health profile is a shared object keyed by member id rather than a
+  // suffixed key, the same exception discardLocalMemberData() has to make.
+  try {
+    const all = JSON.parse(localStorage.getItem(LIVE_HEALTH_PROFILES_KEY) || "{}");
+    let touched = false;
+    ids.forEach((id) => { if (all[id]) { delete all[id]; touched = true; } });
+    if (touched) localStorage.setItem(LIVE_HEALTH_PROFILES_KEY, JSON.stringify(all));
+  } catch (e) {}
+  return removed;
+}
+
 function loadCompletions() {
   const stored = localStorage.getItem(memberKey(COMPLETIONS_STORAGE_KEY));
   if (stored) {
@@ -197,7 +274,7 @@ function loadCompletions() {
   }
   if (!isDemoSession()) return [];
   const seeded = buildSeedCompletionsForMember(CURRENT_MEMBER);
-  localStorage.setItem(memberKey(COMPLETIONS_STORAGE_KEY), JSON.stringify(seeded));
+  persistSeed(memberKey(COMPLETIONS_STORAGE_KEY), JSON.stringify(seeded));
   return seeded;
 }
 
@@ -220,7 +297,7 @@ function loadBenchmarkResults() {
   }
   if (!isDemoSession()) return [];
   const seeded = buildSeedBenchmarkResults();
-  localStorage.setItem(memberKey(BENCHMARK_RESULTS_STORAGE_KEY), JSON.stringify(seeded));
+  persistSeed(memberKey(BENCHMARK_RESULTS_STORAGE_KEY), JSON.stringify(seeded));
   return seeded;
 }
 
@@ -431,7 +508,7 @@ function loadShowcasedPRs() {
     }
   }
   if (!isDemoSession()) return [];
-  localStorage.setItem(memberKey(SHOWCASED_PRS_KEY), JSON.stringify(SHOWCASED_PRS_SEED));
+  persistSeed(memberKey(SHOWCASED_PRS_KEY), JSON.stringify(SHOWCASED_PRS_SEED));
   return [...SHOWCASED_PRS_SEED];
 }
 
@@ -643,7 +720,7 @@ function loadCheckins() {
   }
   if (!isDemoSession()) return [];
   const seeded = buildSeedCheckins();
-  localStorage.setItem(memberKey(CHECKIN_STORAGE_KEY), JSON.stringify(seeded));
+  persistSeed(memberKey(CHECKIN_STORAGE_KEY), JSON.stringify(seeded));
   return seeded;
 }
 
@@ -3057,7 +3134,7 @@ function loadWearableState() {
     }
   }
   if (!isDemoSession()) return { provider: null };
-  localStorage.setItem(memberKey(WEARABLE_STORAGE_KEY), JSON.stringify(WEARABLE_DEFAULT));
+  persistSeed(memberKey(WEARABLE_STORAGE_KEY), JSON.stringify(WEARABLE_DEFAULT));
   return { ...WEARABLE_DEFAULT };
 }
 
@@ -3084,7 +3161,7 @@ function loadDailyStats() {
   }
   if (!isDemoSession()) return [];
   const seeded = buildSeedDailyStats();
-  localStorage.setItem(memberKey(DAILY_STATS_STORAGE_KEY), JSON.stringify(seeded));
+  persistSeed(memberKey(DAILY_STATS_STORAGE_KEY), JSON.stringify(seeded));
   return seeded;
 }
 
@@ -3254,7 +3331,7 @@ function loadMyHabits() {
   // No isDemoSession() guard here, unlike every other loader: three default
   // habits are a sensible starting set rather than invented history. They
   // start unchecked, so a real member is told nothing untrue.
-  localStorage.setItem(memberKey(MY_HABITS_STORAGE_KEY), JSON.stringify(MY_HABITS_DEFAULT));
+  persistSeed(memberKey(MY_HABITS_STORAGE_KEY), JSON.stringify(MY_HABITS_DEFAULT));
   return [...MY_HABITS_DEFAULT];
 }
 
@@ -11171,6 +11248,12 @@ async function enterAsAuthedMember() {
     return;
   }
   applyAuthMemberToProfile();
+  // A real member is entering, so this device is not a demo phone (T-106).
+  // Skipped when a demo was asked for, because then it IS one and wiping the
+  // data somebody is about to show would be the rude reading of the same rule.
+  if (!demoEntriesRequested()) {
+    try { forgetDemoProfileData(); } catch (e) {}
+  }
   // Before init(), deliberately: every loadX() reads localStorage
   // synchronously, so the server's copy has to be in place first. A fresh
   // browser's empty localStorage is not an opinion about the member's history.

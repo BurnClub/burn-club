@@ -8742,3 +8742,77 @@ fill.
 ways. It pins both dark paths (chosen in settings, and the phone's own
 preference) for every popup: covering only one would leave the edge missing for
 half the members in dark.
+
+## T-106: every phone was seeded with invented history, and nothing took it off
+
+Shipped in `burnclub-v140`, 2026-12-09.
+
+The tester found seven `burnclub-*-chris-v` keys on Jordan's device and read
+them as leftovers from somebody running a demo there. **They are not.** Measured
+here on a cleared store: a plain open of the app — no `?demo=1`, nobody signed
+in — wrote all seven. Completions, check-ins, benchmark results, daily stats,
+showcased PRs, a fake wearable and the habit defaults. That is what the app
+wrote to everybody who ever loaded it.
+
+### Why
+
+Each loader guards its seed with `if (!isDemoSession()) return []`, and
+
+```js
+isDemoSession() => typeof AUTH_MEMBER === "undefined" || !AUTH_MEMBER
+```
+
+means **"nobody is signed in"** — which is equally true on the sign-in screen,
+during the boot before auth resolves, and after a session expires. So the guard
+let the seed through for every real member on their way in.
+
+And sign-out could never clear it: `discardLocalMemberData()` matches keys
+ending in the *signed-in member's own id*, and a demo id is not that id. So the
+data went on sitting there, and if `?demo=1` was ever opened on that phone it
+was shown back.
+
+The habit defaults had no demo guard at all — deliberately, per a comment
+saying three unchecked habits are a sensible starting set rather than invented
+history. True, but it still wrote a `chris-v` key to every device.
+
+### The fix, in two halves
+
+Either half alone leaves it half-done.
+
+1. **`persistSeed()`** — a seed is only written when somebody actually asked
+   for a demo (`?demo=1`). All seven writes go through it. Returns are
+   unchanged, so nothing a visitor *sees* moves; only what gets left on their
+   phone.
+2. **`forgetDemoProfileData()`** — sweeps demo-profile keys when a **real**
+   member enters, which is the moment the device stops being a demo phone.
+   Skipped when a demo was asked for: then it *is* one, and wiping what
+   somebody is about to show would be the rude reading of the same rule.
+
+`isDemoSession()` itself is **deliberately not redefined.** It also decides
+whether the nutrition card shows demo numbers and whether app settings are
+fetched from the server, and giving it a new meaning would move those two as
+well. What was wrong is narrower than what it means.
+
+### Two things the mutation testing corrected
+
+- **The scheduled-items clause was dead code.** I copied
+  `k === SCHEDULED_ITEMS_STORAGE_PREFIX + id` from `discardLocalMemberData()`.
+  The prefix ends in a dash, so `burnclub-scheduled-chris-v` ends in
+  `-chris-v` and the suffix rule had already caught it. Dropped, and the test
+  now says so rather than claiming — as it first did — that the key "needs
+  naming separately". The identical clause in the sibling is left alone: that
+  function guards real members' data and is not what is being changed.
+- **Two guards had no test exercising them.** The suffix match and the `sb-`
+  skip both survived mutation because no fixture reached them. Added: a key
+  that *contains* a demo id without ending in one (a substring match would eat
+  it), and a key that both starts `sb-` and ends in a demo id (the session
+  wins). The second cannot happen with real Supabase key names — which is the
+  point of proving the guard does something.
+
+Verified in the browser: a plain open now writes **nothing at all**; a demo
+asked for with `?demo=1` still writes, survives a profile switch and survives a
+reload; and the sweep removes 14 demo keys while leaving the real member's
+seven and the session untouched.
+
+`tests/sync/demo-data-stays-in-the-demo.test.js` — 19 checks, mutation-checked
+eight ways.
