@@ -9124,3 +9124,64 @@ eleven ways. One of those mutations survived the first time: asserting my own
 key had survived an array-where-a-map-belongs proved nothing, because
 `Object.keys([1,2,3])` leaks `"0"`, `"1"`, `"2"` in **alongside** it. The
 absence of the indices is the test, not the presence of the key.
+
+## T-109: the stand-down was only half a stand-down
+
+Shipped in `burnclub-v143`, 2026-12-10. **A bug in the v141 fix two days
+earlier, found by the tester, confirmed in code and reproduced here.**
+
+v141 gave the in-progress workout a single owning tab, and guarded the tab that
+lost it — but guarded only `persist()`. `lostToAnotherTab` appeared six times in
+`app.js` and exactly one of them was a check. Three holes followed:
+
+1. **`finish()` did not check.** It calls `clearInProgress()` and then
+   `logCompletion()`, and did both for a tab that owned nothing: a workout the
+   member never performed written to the server, and the live tab's session
+   wiped. The tester got `local-1796929172567` onto a real member's account
+   this way.
+2. **`exit()` did not check.** It calls `clearInProgress()` whenever the
+   session looks unstarted, so the X on a stale tab threw away the workout the
+   other tab was in the middle of.
+3. **The tab still looked completely live.** The listener called `stop()`,
+   which only kills timers and overlays — it never leaves the player. Buttons
+   responded, the rest clock ticked, and the only notice was a toast that
+   faded. Everything recorded after that went nowhere.
+
+Guarding the write path says nothing about the terminal paths. That is the
+lesson, and it is why the fix is a method rather than three more `if`s.
+
+### `Player.standDown()`
+
+One place that hands the workout over: stops the heartbeat and the clock,
+closes the panels, **leaves the player**, and raises the resume overlay —
+"Taken over in another tab", with *OK* and *Open it here instead*. It writes
+and clears nothing, because this tab owns none of it and the tab that does is
+mid-workout.
+
+Idempotent in its state but it always explains itself, because `finish()`
+routes here too and a member tapping Finish on a tab that has already stood
+down must not get silence.
+
+*Open it here instead* is the same takeover as from the resume banner, record
+and all — it re-reads the stored record rather than resuming this tab's stale
+copy. Verified: handed back at 3 rounds, bumped to 4, persisting again, and the
+other tab stood down in its turn.
+
+### Measured, in two tabs
+
+| | before (v141/v142) | after |
+|---|---|---|
+| Finish on the abandoned tab | bogus completion logged, live session wiped | nothing logged, record intact, explained again |
+| X on the abandoned tab | live session binned | nothing touched |
+| The abandoned tab itself | looks live, silently discards | left the player, dialog that stays |
+| Finish on the OWNING tab | logs and clears | logs and clears — unchanged |
+
+### The test passed while this was live
+
+`one-tab-owns-the-workout.test.js` asked only whether the stale tab could
+**write**. It could not. It could still **finish**. Nineteen checks, eight
+mutations, and not one of them touched `finish()` or `exit()` — the file tested
+the guard I had written instead of the behaviour I wanted. It now has seven
+more checks, including that the guard sits **before** the clear and the log
+rather than after them, and the mutation that restores the exact v141 state is
+caught.

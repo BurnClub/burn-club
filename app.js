@@ -5274,10 +5274,7 @@ window.addEventListener("storage", (e) => {
   // is not a takeover and this tab's own finish() still has work to do.
   if (!rec || !rec.ownerTab || rec.ownerTab === TAB_ID) return;
   if (rec.circuitId !== Player.circuit.id) return;
-  Player.lostToAnotherTab = true;
-  Player.stopHeartbeat();
-  Player.stop();
-  showToast("This workout was taken over in another tab.");
+  Player.standDown();
 });
 
 function handleResumeBannerAction(action) {
@@ -7355,6 +7352,53 @@ const Player = {
     requestWakeLock();
   },
 
+  // Hand the workout over for real (tester T-109, 2026-12-10).
+  //
+  // v141 set a flag and left the member looking at a player that still worked:
+  // buttons responded, the rest clock ticked, and the only word they got was a
+  // toast that faded. Everything they then recorded went nowhere, because
+  // persist() was refusing - and that was the GOOD half. finish() and exit()
+  // were not checking at all, so the abandoned tab could still log a workout
+  // nobody did and clear the record the live tab was using.
+  //
+  // So leave the screen. A player that cannot save anything has no business
+  // looking like a player, and the resume overlay says it in a way that does
+  // not disappear on its own.
+  // Idempotent in its STATE, but it always explains itself: finish() routes
+  // here too, and a member who taps Finish on a tab that has already stood
+  // down must not get silence.
+  standDown() {
+    if (!this.lostToAnotherTab) {
+      this.lostToAnotherTab = true;
+      this.stopHeartbeat();
+    }
+    this.stop();
+    this.closeSkipConfirm();
+    this.hideBlockTransition();
+    const title = this.circuit ? this.circuit.title : "That workout";
+    // Nothing is persisted or cleared on the way out: this tab owns none of
+    // it, and the tab that does is mid-workout.
+    showTab("tab-home");
+    renderResumeBanner();
+    showResumeOverlay({
+      title: "Taken over in another tab",
+      body: `${title} is now being tracked in the other tab, and anything `
+        + `recorded on this one since is not saved. Carry on there.`,
+      primary: "OK",
+      secondary: "Open it here instead",
+      onPrimary: () => {},
+      // Taking it back is the same takeover as from the resume banner, record
+      // and all - not a resume of this tab's stale copy.
+      onSecondary: () => {
+        const rec = loadInProgress();
+        const circuit = rec && CIRCUITS.find((c) => c.id === rec.circuitId);
+        if (!rec || !circuit) { showToast("That workout has finished."); return; }
+        this.lostToAnotherTab = false;
+        this.resume(circuit, rec, { takeOver: true });
+      },
+    });
+  },
+
   stopHeartbeat() {
     if (this.heartbeatId) clearInterval(this.heartbeatId);
     this.heartbeatId = null;
@@ -8233,6 +8277,12 @@ const Player = {
     // enough: the completion screen below reads this.circuit's blocks and
     // title, so the crash would just move a few lines down (2026-09-16).
     if (!this.circuit) return;
+    // Another tab owns this workout, so there is nothing here to write down.
+    // Guarding persist() alone was not enough (tester T-109): finish() clears
+    // the in-progress record and logs a completion, and it did both for a tab
+    // that owned nothing - a workout the member never did, on top of wiping
+    // the session the other tab was still using.
+    if (this.lostToAnotherTab) { this.standDown(); return; }
     // Once, and once only (tester T-77). advance() calls finish() whenever the
     // index runs past the last phase, confirmSkip() calls advance(), and
     // nothing said "already done". Run twice, the workout is logged twice —
@@ -8345,6 +8395,18 @@ const Player = {
     // Persisted before stop(): stop() settles the clock and drops the
     // deadline, and an AMRAP's clock is supposed to keep running while you're
     // away — same as backgrounding.
+    // Leaving a taken-over tab touches NOTHING. persist() would refuse
+    // anyway, but clearInProgress() would not - and on this path it runs
+    // whenever the stale tab looks unstarted, binning the other tab's
+    // session on one tap of the X (tester T-109).
+    if (this.lostToAnotherTab) {
+      this.stop();
+      this.closeSkipConfirm();
+      this.hideBlockTransition();
+      showTab("tab-home");
+      renderResumeBanner();
+      return;
+    }
     if (worthKeeping) this.persist(); else clearInProgress();
     this.stop();
     this.closeSkipConfirm();

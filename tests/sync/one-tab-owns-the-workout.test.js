@@ -123,9 +123,54 @@ check(/if \(this\.lostToAnotherTab\) return;/.test(persist),
 
 var listener = CODE.slice(CODE.indexOf('window.addEventListener("storage", (e) => {\n  if (e.key !== memberKey(IN_PROGRESS_STORAGE_KEY))'));
 listener = listener.slice(0, listener.indexOf("\n});"));
-check(/Player\.lostToAnotherTab = true;/.test(listener) && /Player\.stopHeartbeat\(\);/.test(listener),
+check(/Player\.standDown\(\);/.test(listener),
   "the losing tab finds out through a storage event - which fires only in the "
-  + "OTHER tabs, precisely the one that needs telling");
+  + "OTHER tabs, precisely the one that needs telling - and hands off to "
+  + "standDown() rather than doing the work itself");
+
+// ---------------- T-109: the flag was not enough ----------------
+// This file passed while the bug below was live, because it only ever asked
+// whether the stale tab could WRITE. It could not. It could still FINISH:
+// clear the record the live tab was using and log a workout nobody did. The
+// tester logged `local-1796929172567` onto a real member's account that way.
+// A guard on the write path says nothing about the terminal paths.
+
+var standDown = CODE.slice(CODE.indexOf("  standDown() {"));
+standDown = standDown.slice(0, standDown.indexOf("\n  stopHeartbeat()"));
+
+check(/showTab\("tab-home"\)/.test(standDown),
+  "standing down LEAVES THE PLAYER - v141 left the member looking at a screen "
+  + "whose buttons still worked and whose clock still ticked while nothing "
+  + "they did was saved. A player that cannot save has no business looking "
+  + "like one");
+check(/showResumeOverlay\(/.test(standDown) && !/showToast\("This workout was taken/.test(CODE),
+  "and says so in something that does not fade - a toast was the only notice "
+  + "the member got, and it disappeared");
+check(!/clearInProgress\(\)/.test(standDown) && !/logCompletion\(/.test(standDown),
+  "while writing and clearing NOTHING: this tab owns none of it and the tab "
+  + "that does is mid-workout");
+
+var finish = CODE.slice(CODE.indexOf("  finish() {"));
+finish = finish.slice(0, finish.indexOf("\n  },"));
+var finishGuard = finish.indexOf("if (this.lostToAnotherTab)");
+check(finishGuard > -1,
+  "FINISH STANDS DOWN - the whole of T-109. Without this the abandoned tab "
+  + "logs a completion the member never performed");
+check(finishGuard > -1
+   && finishGuard < finish.indexOf("clearInProgress()")
+   && finishGuard < finish.indexOf("logCompletion("),
+  "and the guard comes BEFORE the clear and the log, or it guards nothing - "
+  + "those two are the damage, in that order");
+
+var exitBody = CODE.slice(CODE.indexOf("  exit() {"));
+exitBody = exitBody.slice(0, exitBody.indexOf("\n  },"));
+var exitGuard = exitBody.indexOf("if (this.lostToAnotherTab)");
+check(exitGuard > -1 && exitGuard < exitBody.indexOf("clearInProgress()"),
+  "and LEAVING a taken-over tab clears nothing either - exit() bins the "
+  + "session whenever it looks unstarted, so the X on a stale tab would throw "
+  + "away the workout the other tab is in the middle of");
+check(/return;/.test(exitBody.slice(exitGuard, exitGuard + 420)),
+  "that guard returns rather than falling through to the normal path");
 check(/if \(!rec \|\| !rec\.ownerTab \|\| rec\.ownerTab === TAB_ID\) return;/.test(listener),
   "a CLEARED record is not a takeover - the other tab finishing or discarding "
   + "must not make this tab stand down, because its own finish() still has "
