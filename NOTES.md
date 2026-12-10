@@ -8496,9 +8496,9 @@ restore between the tick restore and `persist()`.
 **Raised by the tester on 2026-12-07 as "two tabs keep two different round
 counts, and whichever tab finishes wins". Mechanism traced 2026-12-08.**
 
-**The completions half is FIXED in `burnclub-v141`, 2026-12-09 — see the
-section at the end of this file. The IN-PROGRESS half is still open, and the
-"How bad" and "Not investigated" notes below still describe it.**
+**BOTH HALVES ARE FIXED in `burnclub-v141`, 2026-12-09 — see the two sections
+at the end of this file. The "Not investigated" note below still stands: the
+other merging stores were never driven with two tabs.**
 
 The round count is a symptom. The cause is bigger and has nothing to do with
 AMRAP.
@@ -8868,29 +8868,84 @@ that is the whole reason the argument exists.
 `tests/sync/two-tabs-keep-both-workouts.test.js` — 17 checks, mutation-checked
 eight ways.
 
-### STILL OPEN: the in-progress record, and why not the same fix
+### The in-progress record: why NOT the same fix
 
 The tester's round count is the same overwrite seen through
-`burnclub-in-progress-*`, and **it must not be fixed by merging.**
+`burnclub-in-progress-*`, and it is **not** fixed by merging — see the next
+section for what was done instead.
 
 The obvious merge — keep the larger round count — is wrong, because
 `bumpRounds(-1)` exists: a member can take a round **off**. A tab that merged
 by maximum would silently undo the minus button on the next heartbeat, which
 is a worse bug than the one being fixed. The same applies to weights, which
-can be edited downward.
+can be edited downward. A test pins this: nothing may merge rounds by maximum.
 
-So this half is not a merge problem, it is an **ownership** problem: two tabs
-running one workout is an incoherent state, and something has to decide which
-one is real. Two candidates, both reasonable:
-
-1. **One tab owns the workout.** The record carries the owning tab; a tab that
-   does not own it stops heartbeating, and a tab taking ownership back adopts
-   the stored record first rather than writing its own stale copy.
-2. **Refuse the second tab** — "this workout is open in another tab" — which is
-   simpler, has no adoption logic to get wrong, and matches what the app
-   already does when a second workout is started over an unfinished one.
-
-Not investigated either way: whether the other merging stores that `saveX()`
+Not investigated: whether the other merging stores that `saveX()`
 writes whole (check-ins, habit checks, session notes, benchmark results, daily
 stats) have the same loss. The pattern is identical; only completions has been
 driven with two tabs and only completions is fixed.
+
+## Two tabs: one tab owns the workout
+
+Shipped in `burnclub-v141`, 2026-12-09. **Chris's call**, of the two candidates
+above: refuse the second tab.
+
+Two tabs on one workout both heartbeat to the same in-progress record, and the
+stale one's beat reverts whatever the other just did — the tester watched a
+third round logged in one tab go back to 2 on the other tab's next beat.
+
+`TAB_ID` is generated per page load and **never stored**: a tab that is gone
+must not still own anything. `persist()` stamps it into the record as
+`ownerTab`. `resume()` refuses when another **live** tab holds it, and offers a
+takeover.
+
+### Liveness is the part that can go wrong
+
+Nothing clears ownership when a tab is closed, so only staleness can. A record
+is held only if `lastSeenAt` is within **three heartbeats** (45s). Erring long
+on purpose: the cost of waiting is one dialog the member dismisses; the cost of
+being too eager is two tabs writing again. Getting this backwards locks a
+member out of their own workout with no way back, which is why it carries the
+loudest test in the file.
+
+A record written **before** this change has no `ownerTab` and resumes normally.
+
+### Three things that each had to be right
+
+- **The takeover skips the guard** rather than re-asking. The other tab still
+  owns the record at that moment, so without it the answer to the dialog raises
+  the dialog again, for ever.
+- **The takeover re-reads the record**, so it carries on from where the other
+  tab actually got to rather than from this tab's older copy. Verified: tab B
+  took over at tab A's 2 rounds and went to 3.
+- **Stopping the heartbeat is not enough.** Every tap on the stale screen also
+  persists, so the losing tab sets `lostToAnotherTab` and `persist()` returns
+  early. Proved by pushing tab A's in-memory rounds to **100** with a marker
+  weight and persisting twice: the record stayed at 2 with no marker.
+
+The losing tab learns through a `storage` event, which fires only in the *other*
+tabs — precisely the one that needs telling. A **cleared** record is not a
+takeover: the other tab finishing or discarding must not make this tab stand
+down, because its own `finish()` still has work to do.
+
+And the minus button still works in the owning tab: 3 → 2, persisted as 2.
+
+`tests/sync/one-tab-owns-the-workout.test.js` — 19 checks, mutation-checked ten
+ways.
+
+### Two existing tests had to be repaired, and one was lying
+
+`resume()` gained an `opts` argument, and both `finish-once` and
+`recorded-time` located the method by its exact signature. Re-pinning them to
+the new signature would hit the same wall next time, so they now anchor on the
+newline and indent.
+
+`recorded-time` needed two more corrections, and the second is the interesting
+one. It read a **fixed 900-character slice** of the method, and the new guard
+pushed the line it looks for past the end of that window — a method is not a
+fixed length, so it now reads to the method's end. Then, dropping the closing
+paren to survive a new argument also dropped the only thing distinguishing the
+**method** from the four `Player.resume(circuit, rec)` **call sites**, and it
+silently started matching a call instead. Both fixed, and the check was
+re-verified to still fail when the behaviour it guards is removed — which is
+the only way to know a repaired test is still a test.

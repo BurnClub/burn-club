@@ -4748,6 +4748,36 @@ const RESUME_WINDOW_MS = 2 * 60 * 60 * 1000;
 // look "left" at whenever the last set was ticked.
 const IN_PROGRESS_HEARTBEAT_MS = 15000;
 
+// WHICH TAB IS RUNNING THE WORKOUT (tester, 2026-12-07; Chris's call,
+// 2026-12-09: refuse the second tab).
+//
+// Two tabs on one workout both heartbeat to the same in-progress record, and
+// the stale one's beat reverts whatever the other just did - the tester
+// watched a third round logged in one tab go back to 2 on the other tab's
+// next beat.
+//
+// It cannot be fixed by merging the record. The obvious rule, keep the larger
+// round count, is wrong: bumpRounds(-1) means a member can take a round OFF,
+// so merging by maximum would silently undo the minus button. Weights can be
+// edited downward too. Two tabs running one workout is an incoherent state and
+// something has to decide which one is real, so one tab owns it.
+//
+// New per page load, not stored: a tab that is gone must not still own
+// anything.
+const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+// Three beats. The owner refreshes lastSeenAt every IN_PROGRESS_HEARTBEAT_MS,
+// so a record older than that belongs to a tab that has been closed, and a
+// closed tab must never lock a member out of their own workout. Erring long
+// rather than short: the cost of waiting is one dialog the member dismisses,
+// the cost of being too eager is two tabs writing again.
+const IN_PROGRESS_OWNER_STALE_MS = IN_PROGRESS_HEARTBEAT_MS * 3;
+
+function inProgressHeldByAnotherTab(rec) {
+  if (!rec || !rec.ownerTab || rec.ownerTab === TAB_ID) return false;
+  return Date.now() - (rec.lastSeenAt || 0) < IN_PROGRESS_OWNER_STALE_MS;
+}
+
 function loadInProgress() {
   try {
     return JSON.parse(localStorage.getItem(memberKey(IN_PROGRESS_STORAGE_KEY))) || null;
@@ -5126,6 +5156,27 @@ function renderResumeBanner() {
 
   els.forEach((el) => { el.innerHTML = html; el.style.display = "flex"; });
 }
+
+// The tab that LOST the workout finds out here. A "storage" event fires only
+// in the other tabs on the origin, which is precisely the tab that needs
+// telling - the one that took over already knows.
+//
+// Stopping the heartbeat is not enough on its own: every tap on the old screen
+// also persists. Hence the flag, which persist() checks.
+window.addEventListener("storage", (e) => {
+  if (e.key !== memberKey(IN_PROGRESS_STORAGE_KEY)) return;
+  if (!Player.circuit || Player.lostToAnotherTab) return;
+  let rec = null;
+  try { rec = e.newValue ? JSON.parse(e.newValue) : null; } catch (err) { return; }
+  // Cleared, not taken: the other tab finished or discarded the session. That
+  // is not a takeover and this tab's own finish() still has work to do.
+  if (!rec || !rec.ownerTab || rec.ownerTab === TAB_ID) return;
+  if (rec.circuitId !== Player.circuit.id) return;
+  Player.lostToAnotherTab = true;
+  Player.stopHeartbeat();
+  Player.stop();
+  showToast("This workout was taken over in another tab.");
+});
 
 function handleResumeBannerAction(action) {
   const rec = loadInProgress();
@@ -6882,6 +6933,11 @@ const Player = {
   // Phase indexes the member skipped through the confirm dialog. A block
   // counts as done if any of its real phases was not skipped (tester T-73).
   skippedPhases: new Set(),
+  // Another tab took this workout over, so this screen is a stale view of
+  // their session and must stop writing to the record (2026-12-09). Reset by
+  // beginFresh() and resume(), which are the two ways this tab takes a
+  // workout on.
+  lostToAnotherTab: false,
   // Which blocks the member has already BEGUN, by blockIndex (2026-12-06).
   // The block transition screen is chosen positionally — isNewBlockStart() is
   // true whenever the current phase is the first of its block — and nothing
@@ -6924,6 +6980,9 @@ const Player = {
     this.phases = buildPhaseQueue(circuit);
     this.index = 0;
     this.amrapRoundsByBlock = {};
+    // Starting fresh takes the workout outright - whatever another tab was
+    // doing, this is a new session and clearInProgress()/persist() will own it.
+    this.lostToAnotherTab = false;
     // A new session has not been written down yet (tester T-77).
     this.finished = false;
     this.startedAt = Date.now();
@@ -7145,6 +7204,10 @@ const Player = {
   // resting between straight sets, say) so lastSeenAt stays honest.
   persist() {
     if (!this.circuit || this.index >= this.phases.length) return;
+    // Another tab took this workout over. Everything on this screen is now a
+    // stale view of somebody else's session, and one more write would undo
+    // whatever they have done since.
+    if (this.lostToAnotherTab) return;
     const awaitingStart = document.getElementById("player-start-btn").style.display === "block";
     localStorage.setItem(memberKey(IN_PROGRESS_STORAGE_KEY), JSON.stringify({
       circuitId: this.circuit.id,
@@ -7167,6 +7230,7 @@ const Player = {
       // member was already in the middle of (Chris, 2026-12-06).
       startedBlocks: [...this.startedBlocks],
       lastSeenAt: Date.now(),
+      ownerTab: TAB_ID,
       amrapRoundsByBlock: this.amrapRoundsByBlock,
       sessionWeights: this.sessionWeights,
       setWeights: this.setWeights,
@@ -7203,7 +7267,31 @@ const Player = {
   //               the Back button would land them.
   //   everything else — the phase they were on, from the top, full clock.
   // Anything that was already waiting on Start (or paused) stays that way.
-  resume(circuit, rec) {
+  resume(circuit, rec, opts) {
+    // Refuse the second tab (Chris, 2026-12-09), rather than let two of them
+    // write to one record. Taking over is still offered, because the member
+    // may well have abandoned the other tab without closing it - and the
+    // takeover re-reads the record first, so it carries on from where that tab
+    // actually got to rather than from this one's older idea of it.
+    //
+    // takeOver skips the guard rather than re-asking: the other tab still owns
+    // the record at this point, so without it the answer to the dialog raises
+    // the dialog again, for ever.
+    const live = loadInProgress();
+    if (!(opts && opts.takeOver) && inProgressHeldByAnotherTab(live)) {
+      showResumeOverlay({
+        title: "Open in another tab",
+        body: `${circuit.title} is being tracked in another tab. Rounds and `
+          + `weights are saved there. Taking over here picks up where that tab `
+          + `has got to, and stops it tracking.`,
+        primary: "Take over here",
+        secondary: "Cancel",
+        onPrimary: () => this.resume(circuit, loadInProgress() || rec, { takeOver: true }),
+        onSecondary: () => {},
+      });
+      return;
+    }
+    this.lostToAnotherTab = false;
     this.sourceCircuit = circuit;
     this.swaps = rec.swaps || {};
     this.circuit = applyExerciseSwaps(circuit, this.swaps);

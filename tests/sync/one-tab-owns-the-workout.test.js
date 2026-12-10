@@ -1,0 +1,147 @@
+// Two tabs on ONE workout both heartbeat to the same in-progress record, and
+// the stale one's beat reverts whatever the other just did. The tester watched
+// a third round logged in one tab go back to 2 on the other tab's next beat
+// (2026-12-07).
+//
+// IT CANNOT BE FIXED BY MERGING THE RECORD, and that is the point of this
+// file. The obvious rule - keep the larger round count - is wrong, because
+// bumpRounds(-1) exists: a member can take a round OFF. A tab that merged by
+// maximum would silently undo the minus button, which is a worse bug than the
+// one being fixed. Weights can be edited downward for the same reason.
+//
+// So Chris's call (2026-12-09), of two on the table: REFUSE THE SECOND TAB.
+// One tab owns the workout, the other is offered a takeover, and the takeover
+// re-reads the record so it carries on from where the first tab actually got
+// to rather than from its own older idea of it.
+//
+// The thing most likely to go wrong is not the refusal, it is the LIVENESS:
+// a tab that was closed must never lock a member out of their own workout.
+// Ownership is therefore judged on lastSeenAt, which the heartbeat refreshes
+// every 15s, with three beats of slack.
+var pass = 0, fail = 0;
+function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); ok ? pass++ : fail++; }
+
+var APP = readFile("../../app.js");
+
+function braceMatch(src, from) {
+  var depth = 0;
+  for (var i = src.indexOf("{", from); i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") { depth--; if (depth === 0) return src.slice(from, i + 1); }
+  }
+  throw new Error("unbalanced braces");
+}
+function liftFunction(name) {
+  var at = APP.indexOf("\nfunction " + name + "(");
+  if (at < 0) throw new Error(name + "() is gone from app.js");
+  return braceMatch(APP, at + 1);
+}
+
+var IN_PROGRESS_HEARTBEAT_MS = Number((APP.match(/IN_PROGRESS_HEARTBEAT_MS = (\d+)/) || [])[1]);
+// Read the multiplier OUT of app.js rather than restating it. Computing it
+// here made the "more than two beats" check below assert against itself, so
+// shortening the real window to one beat changed nothing and the check passed.
+var BEATS = Number((APP.match(/IN_PROGRESS_OWNER_STALE_MS = IN_PROGRESS_HEARTBEAT_MS \* (\d+)/) || [])[1]);
+if (!BEATS) throw new Error("IN_PROGRESS_OWNER_STALE_MS is no longer a multiple of the heartbeat");
+var IN_PROGRESS_OWNER_STALE_MS = IN_PROGRESS_HEARTBEAT_MS * BEATS;
+var TAB_ID = "tab-me";
+eval(liftFunction("inProgressHeldByAnotherTab"));
+
+function rec(owner, ageMs) {
+  var r = { circuitId: "c1" };
+  if (owner !== null) r.ownerTab = owner;
+  if (ageMs !== null) r.lastSeenAt = Date.now() - ageMs;
+  return r;
+}
+
+// ---------------- a live other tab holds it ----------------
+
+check(inProgressHeldByAnotherTab(rec("tab-other", 2000)) === true,
+  "another tab that beat 2 seconds ago holds the workout - this is the case "
+  + "the whole fix exists for");
+check(inProgressHeldByAnotherTab(rec("tab-other", IN_PROGRESS_HEARTBEAT_MS + 500)) === true,
+  "and one that missed a single beat still holds it: a phone that slept, or a "
+  + "backgrounded tab, has not given the workout up");
+
+// ---------------- A CLOSED TAB MUST NOT LOCK ANYONE OUT ----------------
+// If this is ever wrong the member is shut out of their own session with no
+// way back, which is far worse than the bug being fixed.
+
+check(inProgressHeldByAnotherTab(rec("tab-gone", 10 * 60 * 1000)) === false,
+  "A TAB CLOSED TEN MINUTES AGO DOES NOT HOLD IT - nothing clears ownership "
+  + "when a tab closes, so only staleness can, and getting this wrong locks a "
+  + "member out of their own workout with no way back");
+check(inProgressHeldByAnotherTab(rec("tab-gone", IN_PROGRESS_OWNER_STALE_MS + 1000)) === false,
+  "just past three beats and it is considered gone");
+check(inProgressHeldByAnotherTab(rec("tab-gone", null)) === false,
+  "and a record with NO lastSeenAt is never treated as live - an absent "
+  + "timestamp must not read as 'just now'");
+
+check(BEATS > 2,
+  "the window is more than two beats - erring long, because the cost of "
+  + "waiting is one dialog the member dismisses and the cost of being eager "
+  + "is two tabs writing again");
+
+// ---------------- never block the member against themselves ----------------
+
+check(inProgressHeldByAnotherTab(rec(TAB_ID, 0)) === false,
+  "my OWN record never blocks me, however fresh - otherwise a tab refuses to "
+  + "resume the workout it is itself running");
+check(inProgressHeldByAnotherTab(rec(null, 0)) === false,
+  "a record written BEFORE this change has no ownerTab, and must resume "
+  + "normally rather than being treated as somebody else's");
+check(inProgressHeldByAnotherTab(null) === false
+   && inProgressHeldByAnotherTab(undefined) === false,
+  "and no record at all is not a held one");
+
+// ---------------- the wiring ----------------
+
+var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+check(/ownerTab: TAB_ID,/.test(CODE),
+  "persist() stamps the record with this tab's id, or nothing can tell the "
+  + "tabs apart");
+check(/const TAB_ID = /.test(CODE) && !/localStorage[^\n]*TAB_ID/.test(CODE),
+  "TAB_ID is new per page load and never stored - a tab that is gone must not "
+  + "still own anything");
+
+var resume = CODE.slice(CODE.indexOf("  resume(circuit, rec, opts) {"));
+resume = resume.slice(0, resume.indexOf("this.lostToAnotherTab = false;"));
+check(/if \(!\(opts && opts\.takeOver\) && inProgressHeldByAnotherTab\(live\)\)/.test(resume),
+  "resume() refuses when another live tab holds it - AND takeOver skips the "
+  + "guard rather than re-asking, or answering the dialog raises the dialog "
+  + "again, for ever");
+check(/loadInProgress\(\) \|\| rec/.test(resume),
+  "the takeover re-reads the record, so it carries on from where the other "
+  + "tab actually got to rather than from this tab's older copy");
+
+var persist = CODE.slice(CODE.indexOf("  persist() {"));
+persist = persist.slice(0, persist.indexOf("localStorage.setItem"));
+check(/if \(this\.lostToAnotherTab\) return;/.test(persist),
+  "a tab that lost the workout writes nothing - stopping the heartbeat is NOT "
+  + "enough on its own, because every tap on the stale screen persists too");
+
+var listener = CODE.slice(CODE.indexOf('window.addEventListener("storage", (e) => {\n  if (e.key !== memberKey(IN_PROGRESS_STORAGE_KEY))'));
+listener = listener.slice(0, listener.indexOf("\n});"));
+check(/Player\.lostToAnotherTab = true;/.test(listener) && /Player\.stopHeartbeat\(\);/.test(listener),
+  "the losing tab finds out through a storage event - which fires only in the "
+  + "OTHER tabs, precisely the one that needs telling");
+check(/if \(!rec \|\| !rec\.ownerTab \|\| rec\.ownerTab === TAB_ID\) return;/.test(listener),
+  "a CLEARED record is not a takeover - the other tab finishing or discarding "
+  + "must not make this tab stand down, because its own finish() still has "
+  + "work to do");
+check(/rec\.circuitId !== Player\.circuit\.id/.test(listener),
+  "and a record for a DIFFERENT workout is not a takeover of this one");
+
+check(/this\.lostToAnotherTab = false;/.test(CODE.slice(CODE.indexOf("beginFresh(circuit) {"))),
+  "beginFresh() takes the workout outright - a new session is not somebody "
+  + "else's");
+
+// The merge that must never be written. If a later reader reaches for the
+// obvious fix, this is the line that should stop them.
+check(!/Math\.max\([^)]*amrapRounds/.test(CODE),
+  "NOTHING merges round counts by maximum - bumpRounds(-1) means a member can "
+  + "take a round off, and a max merge would silently undo the minus button");
+
+print("");
+print(pass + " passed   " + fail + " failed");

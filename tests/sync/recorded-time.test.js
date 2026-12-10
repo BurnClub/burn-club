@@ -133,8 +133,20 @@ check(CODE.indexOf("parseInt(circuit.meta, 10) || 20") !== -1,
 var skip = CODE.indexOf("confirmSkip() {");
 check(skip !== -1 && CODE.slice(skip, skip + 200).indexOf("this.skippedPhases.add(this.index)") !== -1,
   "confirmSkip records which phase was skipped, before advancing off it");
-var resume = CODE.indexOf("resume(circuit, rec) {");
-check(resume !== -1 && CODE.slice(resume, resume + 900).indexOf("this.awayMs = (rec.awayMs || 0)") !== -1,
+// Located without the closing paren: resume() gained an `opts` argument on
+// 2026-12-09 and this pinned the old signature, so it simply stopped finding
+// the method.
+// Anchored on the newline and indent, so this finds the METHOD rather than
+// the four `Player.resume(circuit, rec)` CALL SITES. Dropping the closing
+// paren to survive a new argument also dropped the only thing that told the
+// two apart, and it started matching a call.
+var resume = CODE.indexOf("\n  resume(circuit, rec");
+// The WHOLE method, not a fixed slice of it. This read 900 characters, and on
+// 2026-12-09 resume() grew a guard at the top - the second tab is refused
+// rather than allowed to join the workout - which pushed the line being looked
+// for past the end of the window. A method is not a fixed length.
+var resumeBody = resume === -1 ? "" : CODE.slice(resume, CODE.indexOf("\n  },", resume));
+check(resume !== -1 && resumeBody.indexOf("this.awayMs = (rec.awayMs || 0)") !== -1,
   "resume accumulates the gap rather than forgetting the last one");
 check(CODE.indexOf("skippedPhases: [...this.skippedPhases]") !== -1,
   "and both survive in the in-progress record, so a resumed session still knows");

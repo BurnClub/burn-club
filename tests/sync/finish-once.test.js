@@ -185,7 +185,8 @@ check(P.finished === false, "and does not mark a session finished that never sta
 var begin = braceMatch(CODE, CODE.indexOf("\n  beginFresh(circuit) {") + 1);
 check(begin.indexOf("this.finished = false;") !== -1,
   "starting a workout clears the flag");
-var resume = braceMatch(CODE, CODE.indexOf("\n  resume(circuit, rec) {") + 1);
+// Without the closing paren - resume() took an `opts` argument on 2026-12-09.
+var resume = braceMatch(CODE, CODE.indexOf("\n  resume(circuit, rec") + 1);
 check(resume.indexOf("this.finished = false;") !== -1,
   "and so does picking an unfinished one back up");
 check(CODE.indexOf("\n  finished: false,") !== -1,
