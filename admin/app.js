@@ -6591,12 +6591,31 @@ async function loadServerMessages() {
   // No filter: staff policies return every thread. If this ever comes back
   // with something it should not, the bug is in the policy, and a filter here
   // would only have hidden it.
+  // NEWEST first, then reversed back (tester T-110). This was
+  // `ascending: true` with the same limit, which keeps the OLDEST 1000 - and
+  // with no member filter that is 1000 rows across every member, so once the
+  // table passed it every new message any member sent became invisible here,
+  // permanently and silently. Kelly and Chris would have had no idea.
+  //
+  // The limit still means a quiet member's thread may not be in this window at
+  // all. openAdminThread() fetches the thread being read, which is the part
+  // that has to be complete.
   const { data, error } = await SB.from("messages")
-    .select("*").order("created_at", { ascending: true }).limit(1000);
+    .select("*").order("created_at", { ascending: false }).limit(1000);
   if (error) { console.warn("[admin] messages:", error.message); return; }
-  SERVER_MESSAGES = data || [];
+  SERVER_MESSAGES = (data || []).slice().reverse();
   MESSAGES.length = 0;
-  SERVER_MESSAGES.forEach((r) => MESSAGES.push({
+  SERVER_MESSAGES.forEach((r) => MESSAGES.push(adminMessageFromRow(r)));
+  rebuildConversations();
+  renderAdminConversationList();
+  renderDashboardUnread();
+  if (selectedConversationId) renderAdminThreadMessages();
+}
+
+// One row to one message, in one place: loadServerMessages() and the
+// per-thread fetch both go through here, so they cannot drift apart.
+function adminMessageFromRow(r) {
+  return {
     id: "srv-" + r.id,
     serverId: r.id,
     conversationId: r.conversation_id,
@@ -6608,11 +6627,35 @@ async function loadServerMessages() {
     // SHARED across staff, which is the whole point: Kelly opening a thread
     // clears it from Chris's inbox too (Chris, 2026-10-08).
     read: !!r.staff_read_at,
-  }));
+  };
+}
+
+const ADMIN_MESSAGES_PER_THREAD = 400;
+
+// The thread a coach is actually reading, pulled in full depth (tester T-110).
+// The bulk load is capped across every member, so a member who has not written
+// recently can be missing from it entirely - and a coach opening their thread
+// must not be shown a blank or half a conversation.
+//
+// Replaces only this conversation's SERVER rows. Anything without a serverId
+// is local and is left alone.
+async function loadThreadMessages(conversationId) {
+  if (!adminMessagingLive() || !conversationId) return;
+  const { data, error } = await SB.from("messages").select("*")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: false })
+    .limit(ADMIN_MESSAGES_PER_THREAD);
+  if (error) { console.warn("[admin] thread messages:", error.message); return; }
+  const rows = (data || []).slice().reverse();
+  const kept = MESSAGES.filter(
+    (m) => m.conversationId !== conversationId || !m.serverId);
+  MESSAGES.length = 0;
+  kept.forEach((m) => MESSAGES.push(m));
+  rows.forEach((r) => MESSAGES.push(adminMessageFromRow(r)));
   rebuildConversations();
   renderAdminConversationList();
   renderDashboardUnread();
-  if (selectedConversationId) renderAdminThreadMessages();
+  if (selectedConversationId === conversationId) renderAdminThreadMessages();
 }
 
 function adminMessageTime(iso) {
@@ -6796,6 +6839,9 @@ function openAdminThread(conversationId) {
   document.getElementById("admin-thread-active").style.display = "flex";
   renderAdminThreadMessages();
   renderAdminConversationList();
+  // Then the real depth, in the background: the bulk load may hold only the
+  // tail of this thread, or none of it.
+  loadThreadMessages(conversationId);
 }
 
 // Pushes locally AND into the shared localStorage bridge so the member/staff

@@ -1719,20 +1719,52 @@ async function pushCoachNote(clientId, body) {
   return false;
 }
 
+// How far back one thread is pulled on an app open. Per THREAD, not across
+// all of them (tester T-110).
+//
+// It used to be one query for 500 rows ordered `ascending: true`, which keeps
+// the OLDEST 500: once a member's threads passed that between them, every new
+// message they received was invisible, permanently and silently. Newest-first
+// is the fix, but newest-first across all threads at once trades it for a
+// different fault - one busy group chat fills the window and a quiet thread
+// comes back EMPTY. So each thread gets its own, and a member has two to five
+// of them (a staff DM, their programme group, any coach groups), queried in
+// parallel.
+const MESSAGES_PER_THREAD = 200;
+
 async function fetchMessages(conversationIds) {
   if (!SB || !AUTH_MEMBER) return { ok: false, reason: "not signed in" };
   if (Array.isArray(conversationIds) && !conversationIds.length) {
     return { ok: true, messages: [] };
   }
-  // Oldest first so a thread reads top to bottom with no sort on the client.
-  // Capped: a year of a six-person group chat is not something to pull on
-  // every app open, and nobody scrolls back past a few hundred.
-  let q = SB.from("messages").select("*");
-  if (Array.isArray(conversationIds)) q = q.in("conversation_id", conversationIds);
-  const { data, error } = await q.order("created_at", { ascending: true }).limit(500);
-  if (error) { recordSyncError("messages", error.message); return { ok: false, reason: error.message }; }
   const reads = loadThreadReads();
-  return { ok: true, messages: (data || []).map((r) => messageFromRow(r, reads[r.conversation_id])) };
+  // Reversed back to oldest-first after the fetch, so a thread still reads top
+  // to bottom with no sort in the render.
+  const newestFirst = (q) => q.order("created_at", { ascending: false }).limit(MESSAGES_PER_THREAD);
+
+  if (!Array.isArray(conversationIds)) {
+    // Every caller passes an array - app.js:10001 is the only one. A non-array
+    // used to mean "no filter": one unscoped query for every message the
+    // member could see, which nothing asked for and which is exactly the
+    // shape T-110 turned into a silent fault. An untested path that orders
+    // rows its own way is how the next one of these starts, so it is refused
+    // rather than kept.
+    return { ok: false, reason: "fetchMessages needs an array of conversation ids" };
+  }
+
+  const perThread = await Promise.all(conversationIds.map(async (id) => {
+    const { data, error } = await newestFirst(
+      SB.from("messages").select("*").eq("conversation_id", id));
+    if (error) return { error: error.message };
+    return { rows: (data || []).slice().reverse() };
+  }));
+  const failed = perThread.find((r) => r.error);
+  if (failed) { recordSyncError("messages", failed.error); return { ok: false, reason: failed.error }; }
+  const messages = [];
+  perThread.forEach((r) => r.rows.forEach((row) => {
+    messages.push(messageFromRow(row, reads[row.conversation_id]));
+  }));
+  return { ok: true, messages };
 }
 
 // One row, inserted and returned, so the caller renders the server's copy

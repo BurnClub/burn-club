@@ -41,4 +41,11 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); ok ? pass
   check(JSON.stringify(pins()) === JSON.stringify(["Weighted Sit-Ups"]), "the unpin made on the PC reached the phone");
 
   print("\n  " + pass + " passed, " + fail + " failed");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

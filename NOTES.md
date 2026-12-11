@@ -9294,3 +9294,95 @@ than after — recorded after, the save merges without it and the member's own
 tick is dropped on its way to the disk. Both are caught now, and so are the
 other eight mutations, including a touch key that drops the date (one day's
 tick claiming another's) and one that drops the habit (claiming a whole day).
+
+## T-110: a capped message fetch kept the wrong end
+
+Shipped in `burnclub-v146`, 2026-12-11. The tester's find, and the worst one
+of Run 21: not data loss but **permanent, silent invisibility**.
+
+Both sides ran `.order("created_at", { ascending: true }).limit(N)`. Oldest
+first, then cut at N — so what comes back is the **oldest N rows**. Under the
+cap nobody notices. Over it the window never moves again:
+
+| | before | after the cap is passed |
+|---|---|---|
+| member, `sync.js` | newest 500 across their threads | **every new message invisible** |
+| coach, `admin/app.js` | 1000 rows, **no member filter** | **every member's new message invisible** |
+
+The coach side is the one that would have hurt. No member filter means the
+1000 rows were shared across the whole club, so the cap arrives far sooner —
+and a member asking a question would simply never get an answer, with nothing
+on Kelly's or Chris's screen to suggest anything was missing. Neighbouring
+queries in that same file already used `ascending: false`.
+
+### Newest-first alone is not the fix
+
+Newest-first across all of a member's threads **at once** trades the fault for
+a different one: one busy group chat fills the window and a quiet thread comes
+back **empty**. So the member fetch is **per thread** — 200 each, queried in
+parallel. A member has two to five threads (staff DM, programme group, any
+coach groups), so that is a handful of small queries, not a fan-out.
+
+The coach cannot work that way — hundreds of members — so there the bulk load
+stays one capped query, now newest-first, and `openAdminThread()` fetches the
+thread being read at full depth (400). The bulk load decides what the inbox
+*lists*; the per-thread fetch decides what a coach actually *reads*, and only
+the second one has to be complete.
+
+Both reverse back to oldest-first after the query, so a thread still renders
+top to bottom with no sort in the render.
+
+### The dead branch, removed
+
+`fetchMessages()` with a non-array meant "no filter" — one unscoped query for
+every message the member could see. No caller in the app ever did it; only
+`messaging.test.js` did, which is how it survived. It ordered its rows its own
+way, which is how the next T-110 starts, so it is refused now and the test
+names its threads like the app does.
+
+## The harness could not see this bug class at all
+
+`mock-supabase.js` accepted `.order()` and `.limit()` and **ignored both** —
+`return this`. Every row came back in insertion order, uncapped. So a query
+that keeps the wrong end of a table passed every test for months, and no test
+anyone could have written would have caught it.
+
+Both are real now: ordered **before** limited, which is the order the server
+applies them in and the entire point — together they decide *which* rows you
+get, not just how they are arranged. A row missing the column keeps its place
+(`sort` is stable, so the comparator returns 0) rather than sorting to one end.
+
+The whole suite still passed after the change, which says no test was leaning
+on the old behaviour.
+
+**A mock that ignores a clause cannot fail a query that uses it wrongly.** That
+is the third mock bug in this file's history, after filters that overwrote
+instead of accumulating (T-100) and a delete that ignored `.in()` (T-20). All
+three were wrong in the permissive direction.
+
+## Four checks had been dead, and run.sh said all passing
+
+Found while fixing the above. A throw inside a test's `(async function(){...})()`
+is an **unhandled promise rejection**: jsc prints nothing and exits 0. So the
+file stops part way, prints the checks it reached, and `run.sh` counts them as
+a clean pass. `run.sh`'s comment claims this case was closed on 2026-11-21 — it
+closed the *synchronous* half. This half was still open, and four checks in
+`messaging.test.js` had been dead since v142.
+
+Fixed in two places, because one of them is a promise and the other is a rule:
+
+- every async test file's IIFE now ends with a `.catch()` that prints two FAIL
+  lines (20 files)
+- `run.sh` **refuses** a file containing `(async function` with no `).catch(`,
+  so a new test cannot quietly skip it
+
+Both proven: a throw injected mid-file now reports `10 passed 2 failed`, and a
+new async file without the catch is rejected by name.
+
+### Not verified
+
+The **coach side is unverified in a browser.** It needs Chris's or Kelly's
+coach login, which I do not have and will not use. Syntax-checked, source-
+checked by test, and the member side is driven on live — the admin change is
+read-only in effect (same rows, different order, plus one extra scoped query),
+but nobody has watched it run.

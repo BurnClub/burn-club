@@ -28,4 +28,11 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
   queueSync("notebookNotes"); await settle();
   print("after reconnect  server rows=" + tbl("notebook_notes").length + "  dirty=" + loadDirty().has("notebookNotes"));
   check(tbl("notebook_notes").length === 2, "and reach the server once the connection returns");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

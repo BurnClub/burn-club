@@ -35,4 +35,11 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
   onDevice("pc");  await hydrateMemberData(); await settle();
   print("remove the last one server=" + JSON.stringify(serverPins()) + "  pc=" + JSON.stringify(pins()));
   check(pins().length === 0, "removing the LAST pin reaches the PC");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

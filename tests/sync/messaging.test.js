@@ -12,6 +12,7 @@
 //   - a group message and a DM stay in their own threads
 var AUTH_MEMBER = { id: "member-1", first_name: "Jordan", last_name: "P" };
 function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
+var THREADS = ["dm-member-1", "group-fit-functional"];
 
 (async function () {
   onDevice("phone");
@@ -48,7 +49,10 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
         "a group row carries program_id and no member_id");
 
   // --- reading back ------------------------------------------------------
-  var got = await fetchMessages();
+  // Named threads, as app.js does. These used to call fetchMessages() bare and
+  // lean on "no argument means no filter", a branch no caller in the app ever
+  // took; it was removed with T-110 because it ordered its rows its own way.
+  var got = await fetchMessages(THREADS);
   check(got.ok && got.messages.length === 2, "both messages come back");
   check(got.messages.every(function (m) { return m.read; }),
         "your own messages are never unread to you");
@@ -64,7 +68,7 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
     created_at: new Date().toISOString(), staff_read_at: null,
   });
 
-  got = await fetchMessages();
+  got = await fetchMessages(THREADS);
   var theirs = got.messages.find(function (m) { return m.senderId === "member-2"; });
   check(!!theirs && !theirs.read, "a message from someone else arrives unread");
 
@@ -72,7 +76,7 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
   // without the stored timestamp every app open would re-announce old
   // messages as new, which is the bug the tour had.
   markThreadRead("group-fit-functional");
-  got = await fetchMessages();
+  got = await fetchMessages(THREADS);
   theirs = got.messages.find(function (m) { return m.senderId === "member-2"; });
   check(!!theirs && theirs.read, "opening the thread marks it read");
 
@@ -132,8 +136,15 @@ function check(ok, msg) { print((ok ? "  PASS  " : "  FAIL  ") + msg); }
   // Thread reads are per browser on purpose: unread is about a person at a
   // screen. A laptop that has never opened the thread should still show it.
   onDevice("pc");
-  got = await fetchMessages();
+  got = await fetchMessages(THREADS);
   theirs = got.messages.find(function (m) { return m.senderId === "member-2"; });
   check(!!theirs && !theirs.read,
         "a second device has its own unread state rather than inheriting one");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

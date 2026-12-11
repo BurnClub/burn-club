@@ -73,4 +73,11 @@ async function settle() { for (var i = 0; i < 50; i++) { await null; if (!SYNC_S
   var plainRow = tbl("lifts").filter(function (r) { return r.set_label === "Set 1"; })[0];
   check(!!plainRow && plainRow.exercise_id === "bulgarian-split-squats" && plainRow.weight === 40,
         "an uncued slot is unaffected");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

@@ -21,6 +21,17 @@ for t in *.test.js; do
   # failed" and looks like a pass while the checks after the throw never ran.
   # Found on 2026-11-21, when partial-workout-kept.test.js silently stopped at
   # its first duration check and the suite still said "all passing".
+  # An async body's throw is an UNHANDLED PROMISE REJECTION, which jsc neither
+  # prints nor exits non-zero for - so the "Exception:" check below never sees
+  # it and the partial run above is counted as a pass. The only reliable guard
+  # is a .catch() on the IIFE in the file itself; this refuses a file that
+  # forgot one, rather than trusting it (2026-12-11, found when four checks in
+  # messaging.test.js turned out to have been dead).
+  if grep -q "(async function" "$t" && ! grep -q ").catch(" "$t"; then
+    printf '%-32s  NO .catch() ON THE ASYNC BODY (a throw would pass silently)\n' "$t"
+    fails=$((fails+1))
+    continue
+  fi
   if printf '%s\n' "$out" | grep -q "Exception:"; then
     printf '%-32s  THREW (checks after this point never ran)\n' "$t"
     printf '%s\n' "$out" | grep "Exception:" | head -2 | sed 's/^/    /'

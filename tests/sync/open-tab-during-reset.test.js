@@ -36,4 +36,11 @@ var THREE = [
   check(serverCheckins() === 0, "the open tab did NOT push its old check-ins back after the reset");
   check(checkins().length === 0, "the open tab discarded its stale copy");
   check(localEpoch() === 1, "and caught up to the new counter");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

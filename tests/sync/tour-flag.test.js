@@ -49,4 +49,11 @@ function tourSeen() { return !!localStorage.getItem(memberKey(TOUR_SEEN_KEY)); }
         (tbl("member_preferences")[0] || {}).tour_seen);
   check((tbl("member_preferences")[0] || {}).tour_seen === true,
         "an untouched device does not wipe the server's preferences");
-})();
+})().catch(function (e) {
+  // A throw inside the async body used to END THE FILE IN SILENCE: jsc exits 0,
+  // the checks after it never print, and run.sh counted what did print as a
+  // clean pass. Four real checks sat dead this way (2026-12-11, found while
+  // fixing T-110). Loud now.
+  print("  FAIL  the test file threw before it finished: " + e);
+  print("  FAIL  (every check after that point never ran)");
+});

@@ -9,7 +9,18 @@ function matchesEqs(q, row) {
   return q.eqs.every(function (p) { return row[p[0]] === p[1]; });
 }
 Q.prototype.select = function () { this.op = "select"; return this; };
-Q.prototype.order = function () { return this; };
+// ORDER AND LIMIT ARE REAL HERE (2026-12-11, tester T-110).
+//
+// Both were `return this` - accepted and ignored - which made an entire class
+// of bug structurally uncatchable: `.order("created_at", {ascending: true})
+// .limit(500)` keeps the OLDEST 500 rows, so once a table passed the limit
+// every new row became invisible. The mock returned everything in insertion
+// order and every test passed. A mock that ignores a clause cannot fail a
+// query that uses it wrongly.
+Q.prototype.order = function (col, opt) {
+  (this.ords = this.ords || []).push([col, !opt || opt.ascending !== false]);
+  return this;
+};
 // Filters ACCUMULATE. This used to overwrite, so a query narrowed by two
 // columns - .eq("member_id",…).eq("kind","coach") - silently kept only the
 // last one and matched far more rows than the real client would. Nothing
@@ -18,7 +29,7 @@ Q.prototype.order = function () { return this; };
 // kind that lets a destructive bug pass.
 Q.prototype.eq = function (col, val) { (this.eqs = this.eqs || []).push([col, val]); return this; };
 Q.prototype.in = function (col, vals) { this.inf = [col, vals]; return this; };
-Q.prototype.limit = function () { return this; };
+Q.prototype.limit = function (n) { this.lim = n; return this; };
 Q.prototype.maybeSingle = function () {
   // After an insert, "the single row" is the one just written — that is what
   // .insert().select().maybeSingle() means, and what pushMessage reads back.
@@ -70,6 +81,22 @@ Q.prototype.then = function (res) {
   var rows = tbl(this.t).slice();
   rows = rows.filter(function (r) { return matchesEqs(self, r); });
   if (this.inf) rows = rows.filter(function (r) { return self.inf[1].indexOf(r[self.inf[0]]) !== -1; });
+  // Order BEFORE limit, which is the order the real server applies them in and
+  // the whole point of the exercise: the two together decide WHICH rows you
+  // get, not just how they are arranged.
+  if (this.ords) {
+    this.ords.slice().reverse().forEach(function (o) {
+      var col = o[0], asc = o[1];
+      rows.sort(function (a, b) {
+        var x = a[col], y = b[col];
+        // A row missing the column keeps its place rather than sorting to one
+        // end: Array.prototype.sort is stable, so returning 0 leaves it be.
+        if (x === y || x === undefined || y === undefined || x === null || y === null) return 0;
+        return (x < y ? -1 : 1) * (asc ? 1 : -1);
+      });
+    });
+  }
+  if (typeof this.lim === "number") rows = rows.slice(0, this.lim);
   return Promise.resolve({ data: rows, error: null }).then(res);
 };
 var SB = { from: function (t) { return new Q(t); } };
