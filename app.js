@@ -371,7 +371,16 @@ function mergeWithStoredMap(key, mine, removedKeys, touchedKeys) {
 // false rather than deleting the key (toggleHabit), so an unchecked habit is
 // distinguishable from one the other tab has never touched. If that ever
 // changes to a delete, this merge starts resurrecting unchecked habits.
-function mergeWithStoredChecks(key, mine) {
+// The touch key for a nested store. JSON rather than `date + "|" + habitId`
+// on purpose: a delimiter in a composite key is how the weight-slot format
+// became load-bearing, and a habit id is app-defined today but need not stay
+// that way. This one never leaves memory, so there is no round trip to get
+// wrong - but there is still no reason to invent an ambiguity.
+function checkTouchKey(dateStr, habitId) {
+  return JSON.stringify([dateStr, habitId]);
+}
+
+function mergeWithStoredChecks(key, mine, touchedKeys) {
   let stored = {};
   try {
     const raw = localStorage.getItem(key);
@@ -385,10 +394,28 @@ function mergeWithStoredChecks(key, mine) {
     const day = stored[d];
     out[d] = day && typeof day === "object" ? { ...day } : day;
   });
+  // ONLY THE TICKS THIS TAB MADE are laid over the disk (2026-12-10, the same
+  // hole as tester T-111 one store along).
+  //
+  // Laying over the whole of `mine` reverted the other tab's tick: this tab
+  // loaded `false` for a habit, the other tab ticked it true, and this tab's
+  // next save - of some OTHER habit on the same day - wrote its stale false
+  // back. Measured. Two tabs on one morning is exactly the case the nesting
+  // was written for, so it was the likeliest of the three.
+  const touched = touchedKeys ? new Set(touchedKeys) : null;
   Object.keys(mine || {}).forEach((d) => {
     const mineDay = mine[d];
-    if (!mineDay || typeof mineDay !== "object") { out[d] = mineDay; return; }
-    out[d] = { ...(out[d] && typeof out[d] === "object" ? out[d] : {}), ...mineDay };
+    if (!mineDay || typeof mineDay !== "object") {
+      // A day that is not a map cannot have been ticked habit by habit, so
+      // with touches in play the disk keeps it.
+      if (!touched) out[d] = mineDay;
+      return;
+    }
+    Object.keys(mineDay).forEach((h) => {
+      if (touched && !touched.has(checkTouchKey(d, h))) return;
+      if (!out[d] || typeof out[d] !== "object") out[d] = {};
+      out[d][h] = mineDay[h];
+    });
   });
   return out;
 }
@@ -3479,6 +3506,10 @@ const MY_HABITS_STORAGE_KEY = "burnclub-my-habits";
 const HABIT_CHECKS_STORAGE_KEY = "burnclub-habit-checks";
 let MY_HABITS = [];
 let HABIT_CHECKS = {};
+// Which (day, habit) ticks THIS PAGE has made. Per page load, never persisted
+// - a reloaded tab has ticked nothing, and a stored set would have it claim
+// ticks it only read.
+const HABIT_CHECKS_TOUCHED = new Set();
 let habitPickerOpen = false;
 
 // One entry per habit, first wins, capped at the three the UI allows.
@@ -3552,7 +3583,7 @@ function loadHabitChecks() {
 
 function saveHabitChecks() {
   HABIT_CHECKS = mergeWithStoredChecks(
-    memberKey(HABIT_CHECKS_STORAGE_KEY), HABIT_CHECKS);
+    memberKey(HABIT_CHECKS_STORAGE_KEY), HABIT_CHECKS, HABIT_CHECKS_TOUCHED);
   localStorage.setItem(memberKey(HABIT_CHECKS_STORAGE_KEY), JSON.stringify(HABIT_CHECKS));
   queueSync("habitChecks");
 }
@@ -3599,6 +3630,7 @@ function toggleHabit(habitId) {
   const key = dateKey(new Date());
   if (!HABIT_CHECKS[key]) HABIT_CHECKS[key] = {};
   HABIT_CHECKS[key][habitId] = !isHabitChecked(habit);
+  HABIT_CHECKS_TOUCHED.add(checkTouchKey(key, habitId));
   saveHabitChecks();
   renderHabitsSection();
 }

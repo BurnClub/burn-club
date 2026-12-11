@@ -53,11 +53,14 @@ var BENCHMARK_RESULTS = [], CHECKINS = [], SESSION_NOTES = {}, HABIT_CHECKS = {}
 var SESSION_NOTE_DELETES = [];
 // Per page load in app.js: only what THIS page wrote is laid over the disk.
 var SESSION_NOTES_TOUCHED = new Set();
+// Same idea one store along: which (day, habit) ticks this page has made.
+var HABIT_CHECKS_TOUCHED = new Set();
 var SYNCED = [];
 function queueSync(name) { SYNCED.push(name); }
 
 eval(liftFunction("mergeWithStoredRows"));
 eval(liftFunction("mergeWithStoredMap"));
+eval(liftFunction("checkTouchKey"));
 eval(liftFunction("mergeWithStoredChecks"));
 eval(liftFunction("mergeStoredIdList"));
 eval(liftFunction("saveBenchmarkResults"));
@@ -166,14 +169,25 @@ check(disk(SESSION_NOTE_DELETES_KEY).length === 0,
 
 // ---------------- habit checks: nested, and the same day is the likely case --
 
-STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify({});
-HABIT_CHECKS = {};
-HABIT_CHECKS["2026-11-05"] = { "habit-A": true };
-saveHabitChecks();
+// What toggleHabit() does, which is the only thing that writes a habit check:
+// set it, record the touch, save. toggleHabit() itself cannot be lifted - it
+// reaches MY_HABITS, isHabitChecked(), dateKey() and a render - so this helper
+// stands in for it, and THIS HELPER IS A FAKE. The source check below is what
+// ties it to the real thing: without it, gutting toggleHabit() leaves every
+// check here passing, which is how it behaved before the check existed.
+function tickHabit(dateStr, habitId, value) {
+  if (!HABIT_CHECKS[dateStr]) HABIT_CHECKS[dateStr] = {};
+  HABIT_CHECKS[dateStr][habitId] = value;
+  HABIT_CHECKS_TOUCHED.add(checkTouchKey(dateStr, habitId));
+  saveHabitChecks();
+}
 
-HABIT_CHECKS = {};                                       // tab B's stale map
-HABIT_CHECKS["2026-11-05"] = { "habit-B": true };
-saveHabitChecks();
+STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify({});
+HABIT_CHECKS = {}; HABIT_CHECKS_TOUCHED.clear();
+tickHabit("2026-11-05", "habit-A", true);
+
+HABIT_CHECKS = {}; HABIT_CHECKS_TOUCHED.clear();     // tab B, its own page
+tickHabit("2026-11-05", "habit-B", true);
 
 var day = disk(HABIT_CHECKS_STORAGE_KEY)["2026-11-05"] || {};
 check(day["habit-A"] === true && day["habit-B"] === true,
@@ -183,13 +197,71 @@ check(day["habit-A"] === true && day["habit-B"] === true,
   + "of all");
 
 HABIT_CHECKS = disk(HABIT_CHECKS_STORAGE_KEY);
-HABIT_CHECKS["2026-11-05"]["habit-A"] = false;
-saveHabitChecks();
+HABIT_CHECKS_TOUCHED.clear();
+tickHabit("2026-11-05", "habit-A", false);
 var after = disk(HABIT_CHECKS_STORAGE_KEY)["2026-11-05"];
 check(after["habit-A"] === false,
   "unchecking a habit sticks - it stores an explicit false rather than "
   + "deleting the key, which is the only reason per-habit 'mine wins' is safe");
 check(after["habit-B"] === true, "and does not disturb the other tab's tick");
+
+// A STALE TAB MUST NOT REVERT THE OTHER TAB'S TICK (2026-12-10).
+// The same hole as T-111, one store along, and the reachable one of the three:
+// this tab loaded `false` for a habit, the other tab ticked it true, and this
+// tab's next save - of a DIFFERENT habit on the same day - wrote its stale
+// false back over it.
+
+STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify({ "2026-12-10": { "habit-H": false, "habit-G": false } });
+
+// tab A ticks H
+HABIT_CHECKS = { "2026-12-10": { "habit-H": false, "habit-G": false } };
+HABIT_CHECKS_TOUCHED.clear();
+tickHabit("2026-12-10", "habit-H", true);
+check(disk(HABIT_CHECKS_STORAGE_KEY)["2026-12-10"]["habit-H"] === true,
+  "set up: tab A ticked habit H");
+
+// tab B was loaded BEFORE that - it still holds H as false - and ticks G
+HABIT_CHECKS = { "2026-12-10": { "habit-H": false, "habit-G": false } };
+HABIT_CHECKS_TOUCHED.clear();
+tickHabit("2026-12-10", "habit-G", true);
+
+var both = disk(HABIT_CHECKS_STORAGE_KEY)["2026-12-10"];
+check(both["habit-H"] === true,
+  "A STALE TAB TICKING A DIFFERENT HABIT DOES NOT REVERT THE FIRST - it holds "
+  + "H as false only because it loaded it that way, which is not the same as "
+  + "having unticked it");
+check(both["habit-G"] === true,
+  "while the tick that tab actually made does land");
+
+// And a deliberate untick still unticks, from either tab.
+HABIT_CHECKS_TOUCHED.clear();
+tickHabit("2026-12-10", "habit-H", false);
+check(disk(HABIT_CHECKS_STORAGE_KEY)["2026-12-10"]["habit-H"] === false,
+  "but unticking it on purpose still works - 'only what this tab did', not "
+  + "'the disk always wins'");
+
+var habitTouchedDecl = APP.slice(APP.indexOf("HABIT_CHECKS_TOUCHED = "));
+habitTouchedDecl = habitTouchedDecl.slice(0, habitTouchedDecl.indexOf(";"));
+check(habitTouchedDecl.indexOf("localStorage") === -1 && /new Set\(\s*\)/.test(habitTouchedDecl),
+  "and the touch set starts empty every page load (got `" + habitTouchedDecl + "`)");
+
+// Comment-stripped here rather than reusing the file's `CODE`, which is not
+// declared until the replace-store checks further down.
+var SRC = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+var toggle = SRC.slice(SRC.indexOf("function toggleHabit("));
+toggle = toggle.slice(0, toggle.indexOf("\n}"));
+var touchAt = toggle.indexOf("HABIT_CHECKS_TOUCHED.add(checkTouchKey(key, habitId))");
+check(touchAt > -1,
+  "THE REAL toggleHabit() RECORDS THE TOUCH - the helper above only mirrors "
+  + "it, so nothing else here would notice if it stopped");
+check(touchAt > -1 && touchAt < toggle.indexOf("saveHabitChecks()"),
+  "and records it BEFORE saving, or the save merges without it and the tick "
+  + "is dropped on its way to the disk");
+
+check(/JSON\.stringify\(\[dateStr, habitId\]\)/.test(APP),
+  "the composite touch key is JSON, not a delimiter - a habit id is "
+  + "app-defined today but a delimiter in a composite key is how the weight "
+  + "slot format became load-bearing");
 
 // ---------------- the disk being unreadable ----------------
 
@@ -205,6 +277,10 @@ check(disk(SESSION_NOTES_KEY).mine === "kept",
 // it, so the check passed either way. The absence of the indices is the test.
 STORE[HABIT_CHECKS_STORAGE_KEY + SUFFIX] = JSON.stringify([1, 2, 3]);
 HABIT_CHECKS = { "2026-01-01": { h: true } };
+// Touched, or the tick is correctly not laid over and this would be testing
+// the touched rule rather than the Array guard it is here for.
+HABIT_CHECKS_TOUCHED.clear();
+HABIT_CHECKS_TOUCHED.add(checkTouchKey("2026-01-01", "h"));
 saveHabitChecks();
 var checksKeys = Object.keys(disk(HABIT_CHECKS_STORAGE_KEY));
 check(checksKeys.length === 1 && checksKeys[0] === "2026-01-01",

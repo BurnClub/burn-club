@@ -9227,7 +9227,7 @@ Made to throw if it ever ran, it did not across 74 checks, so it is gone. The
 `gone` filter on the *stored* keys is the load-bearing one: remove that and 15
 checks fail.
 
-### OPEN: the same hole is in the other three merges I shipped in v142
+### The same hole was in the other three merges I shipped in v142
 
 Same mechanism, measured directly against the shipped helpers:
 
@@ -9237,12 +9237,60 @@ Same mechanism, measured directly against the shipped helpers:
 | `checkins` | tab A edits today's check-in, stale tab B saves | **A's edit reverted** |
 | rows (`completions`, `benchmarkResults`) | tab A edits a row in place, stale tab B saves | **A's edit reverted** |
 
-`habitChecks` is the reachable one — two tabs on one morning, which is the case
-the v142 nesting was written for. `checkins` needs a same-day edit, which the
-app does support. The row stores need an in-place edit of an existing row,
-which is rarer: they are appended with fresh ids.
+`habitChecks` was the reachable one — two tabs on one morning, which is the
+case the v142 nesting was written for. **Fixed in `burnclub-v145`, see below.**
 
-Not fixed, and **not the same one-line change**: the touched unit differs per
-store — a date for check-ins, a date *and* habit id for habit checks, a row id
-for the rest — and each write site has to record its own touch. Chris's call on
-whether that is worth doing.
+`checkins` and the row stores are **still open**. `checkins` needs a same-day
+edit, which the app does support. The row stores need an in-place edit of an
+existing row, which is rarer: they are appended with fresh ids. The touched
+unit differs per store — a date for check-ins, a row id for the rest — and each
+write site has to record its own touch.
+
+## habitChecks: only the ticks this tab made
+
+Shipped in `burnclub-v145`, 2026-12-10. The reachable one of the three holes
+left by v142, and the same shape as T-111 one store along.
+
+Laying the whole of `mine` over the disk reverted the other tab's tick: this
+tab loaded `false` for a habit, the other tab ticked it true, and this tab's
+next save — of a **different** habit on the same day — wrote its stale `false`
+back. Two tabs on one morning, which is exactly the case the v142 nesting was
+written for.
+
+`HABIT_CHECKS_TOUCHED` holds the (day, habit) pairs this page has ticked. One
+write site, `toggleHabit()`, so one place to record it.
+
+### The touch key is JSON, not a delimiter
+
+`JSON.stringify([dateStr, habitId])`, not `date + "|" + habitId`. A delimiter
+in a composite key is how the weight-slot format became load-bearing, and a
+habit id is app-defined today but need not stay that way. This key never
+leaves memory so there is no round trip to get wrong — but there is no reason
+to invent an ambiguity either.
+
+### Verified in two real tabs, through `toggleHabit()`
+
+Both habits unticked on disk. Tab B loaded holding both `false`, having ticked
+nothing. Tab A ticked water → disk water `true`. Tab B then ticked steps:
+
+| | before | after |
+|---|---|---|
+| water (tab A's tick) | `true` | **`true` — held**, was reverted to `false` before |
+| steps (tab B's tick) | `false` | `true` |
+
+And a deliberate untick from either tab still unticks: the rule is "only what
+this tab did", not "the disk always wins".
+
+### My test was testing its own helper
+
+`toggleHabit()` cannot be lifted — it reaches `MY_HABITS`, `isHabitChecked()`,
+`dateKey()` and a render — so the test stands in a `tickHabit()` helper that
+mirrors it. Which means gutting the real `toggleHabit()` left **every check
+passing**: the mutation that removes the touch recording survived.
+
+Two source checks now tie the fake to the real thing: that `toggleHabit()`
+records the touch, and that it does so **before** `saveHabitChecks()` rather
+than after — recorded after, the save merges without it and the member's own
+tick is dropped on its way to the disk. Both are caught now, and so are the
+other eight mutations, including a touch key that drops the date (one day's
+tick claiming another's) and one that drops the habit (claiming a whole day).
