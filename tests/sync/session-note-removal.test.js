@@ -48,6 +48,12 @@ function liftFn(name) {
 // The real write path from app.js, over the mock's stubs: the finding spans
 // both files - app.js records the removal, sync.js sends it - so faking
 // either half would be testing the fake.
+// Which notes this PAGE has written. app.js keeps this per page load so the
+// merge lays over only its own edits and never a stale copy of somebody
+// else's (tester T-111) - so a simulated second device has to clear it, the
+// same as a fresh page would.
+var SESSION_NOTES_TOUCHED = new Set();
+
 // saveSessionNotes() and saveSessionNoteDeletes() merge with what is on disk
 // as of 2026-12-09, so they depend on these two. Without them the first
 // setSessionNote() throws a ReferenceError inside an async function and jsc
@@ -124,6 +130,7 @@ function serverNoteFor(id) {
   onDevice("pc");
   SESSION_NOTES = {};
   SESSION_NOTE_DELETES = [];
+  SESSION_NOTES_TOUCHED.clear();     // a different device is a different page
   await hydrateMemberData();
   SESSION_NOTES = loadSessionNotes();
   check(SESSION_NOTES["local-1"] === undefined,

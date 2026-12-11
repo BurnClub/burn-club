@@ -323,7 +323,7 @@ function saveCompletions(removedIds) {
 // off the disk. Session notes already carry that list - SESSION_NOTE_DELETES,
 // which exists so a removal reaches the server (tester T-20) - so unlike
 // completions this needed no new bookkeeping.
-function mergeWithStoredMap(key, mine, removedKeys) {
+function mergeWithStoredMap(key, mine, removedKeys, touchedKeys) {
   let stored = {};
   try {
     const raw = localStorage.getItem(key);
@@ -336,7 +336,29 @@ function mergeWithStoredMap(key, mine, removedKeys) {
   const gone = new Set(removedKeys || []);
   const out = {};
   Object.keys(stored).forEach((k) => { if (!gone.has(k)) out[k] = stored[k]; });
-  Object.keys(mine || {}).forEach((k) => { if (!gone.has(k)) out[k] = mine[k]; });
+  // ONLY WHAT THIS TAB WROTE gets laid over the disk (tester T-111).
+  //
+  // The first version laid over the whole of `mine`, and a tab cannot tell a
+  // note it WROTE from one it merely LOADED at boot. So a tab opened before
+  // the member deleted a note still held that note, and its next save - of
+  // some unrelated note - put the deleted one back, onto the server, where a
+  // coach can read something the member removed. T-20 again, through the fix
+  // for a different bug.
+  //
+  // `touchedKeys` is the keys setSessionNote() has written in this page's
+  // lifetime. Absent, nothing is laid over, which is the safe direction: the
+  // disk wins and this tab's edits are what would be lost, not somebody's
+  // deletion.
+  // No `gone` check in this loop, deliberately: a removed note is deleted out
+  // of the map by setSessionNote(), so it is never among these keys at all.
+  // Mutation testing proved it dead - made to throw if it ever fired, it did
+  // not across 74 checks. The `gone` filter that IS load-bearing is on the
+  // stored keys above, which is where a note another tab deleted comes from.
+  const touched = touchedKeys ? new Set(touchedKeys) : null;
+  Object.keys(mine || {}).forEach((k) => {
+    if (touched && !touched.has(k)) return;
+    out[k] = mine[k];
+  });
   return out;
 }
 
@@ -1007,7 +1029,8 @@ function loadSessionNotes() {
 let SESSION_NOTES = {};
 function saveSessionNotes() {
   SESSION_NOTES = mergeWithStoredMap(
-    memberKey(SESSION_NOTES_KEY), SESSION_NOTES, SESSION_NOTE_DELETES);
+    memberKey(SESSION_NOTES_KEY), SESSION_NOTES, SESSION_NOTE_DELETES,
+    SESSION_NOTES_TOUCHED);
   localStorage.setItem(memberKey(SESSION_NOTES_KEY), JSON.stringify(SESSION_NOTES));
   queueSync("sessionNotes");
 }
@@ -1030,6 +1053,10 @@ function sessionNoteFor(entryId) {
 // seen. This can only ever remove ids this device was told to remove.
 const SESSION_NOTE_DELETES_KEY = "burnclub-session-note-deletes";
 let SESSION_NOTE_DELETES = [];
+// Which notes THIS PAGE has written or removed, so the merge lays over only
+// those and never a stale copy of somebody else's (tester T-111). Per page
+// load and never persisted: a tab that is gone has written nothing.
+const SESSION_NOTES_TOUCHED = new Set();
 function loadSessionNoteDeletes() {
   try {
     const v = JSON.parse(localStorage.getItem(memberKey(SESSION_NOTE_DELETES_KEY)) || "[]");
@@ -1047,6 +1074,7 @@ function saveSessionNoteDeletes(settledIds) {
 // the only edit that never reached the server.
 function setSessionNote(entryId, text) {
   const body = (text == null ? "" : String(text)).trim();
+  SESSION_NOTES_TOUCHED.add(entryId);
   if (body) {
     SESSION_NOTES[entryId] = body;
     // Written again after being removed: not a deletion any more.

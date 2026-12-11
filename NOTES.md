@@ -9185,3 +9185,64 @@ the guard I had written instead of the behaviour I wanted. It now has seven
 more checks, including that the guard sits **before** the clear and the log
 rather than after them, and the mutation that restores the exact v141 state is
 caught.
+
+## T-111: only what this tab wrote
+
+Shipped in `burnclub-v144`, 2026-12-10. **A hole in the v142 session-note
+merge, one day old, found by the tester and confirmed live through to the
+database.**
+
+`mergeWithStoredMap()` laid the whole of `mine` over the disk — and **a tab
+cannot tell a note it wrote from one it merely loaded at boot.** So a tab
+opened before the member deleted a note still held that note, and its next
+save, of some unrelated note, put the deleted one back. Onto the server, where
+a coach can read something the member removed. T-20 again, through the fix for
+a different bug.
+
+`SESSION_NOTES_TOUCHED` is the keys `setSessionNote()` has written in this
+page's lifetime — per page load, never persisted, because a persisted set would
+mean a reloaded tab claiming to have written notes it only loaded. The merge
+lays over only those. With no set passed, nothing is laid over: the disk wins,
+and this tab's edits are what would be lost rather than somebody's deletion.
+
+Writing a note again still restores it. The rule is "only what this tab wrote",
+not "never anything that was deleted".
+
+### The tombstone hid the bug, and my first test with it
+
+My first version of this test proved nothing, and the mutation that restores
+the exact bug passed it.
+
+A second tab's save unions the tombstones off the disk, so **while tab A's
+tombstone is still sitting there the deleted note is excluded anyway** and the
+bug does not show. The window is *after the delete has synced*: sync.js then
+clears that tombstone, by design, and nothing is left to say the note ever
+went. That is the state the test now sets up, and it is where the tester caught
+it.
+
+Five of six mutations survived the first draft. Rewritten, five of six are
+caught, and the sixth was dead code — the `gone` check in the `mine` loop never
+fires, because a removed note is deleted out of the map by `setSessionNote()`.
+Made to throw if it ever ran, it did not across 74 checks, so it is gone. The
+`gone` filter on the *stored* keys is the load-bearing one: remove that and 15
+checks fail.
+
+### OPEN: the same hole is in the other three merges I shipped in v142
+
+Same mechanism, measured directly against the shipped helpers:
+
+| | scenario | result |
+|---|---|---|
+| `habitChecks` | tab A ticks a habit, stale tab B ticks a different one the same day | **A's tick reverted to false** |
+| `checkins` | tab A edits today's check-in, stale tab B saves | **A's edit reverted** |
+| rows (`completions`, `benchmarkResults`) | tab A edits a row in place, stale tab B saves | **A's edit reverted** |
+
+`habitChecks` is the reachable one — two tabs on one morning, which is the case
+the v142 nesting was written for. `checkins` needs a same-day edit, which the
+app does support. The row stores need an in-place edit of an existing row,
+which is rarer: they are appended with fresh ids.
+
+Not fixed, and **not the same one-line change**: the touched unit differs per
+store — a date for check-ins, a date *and* habit id for habit checks, a row id
+for the rest — and each write site has to record its own touch. Chris's call on
+whether that is worth doing.

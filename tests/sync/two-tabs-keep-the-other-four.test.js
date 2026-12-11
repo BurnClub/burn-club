@@ -51,6 +51,8 @@ var SESSION_NOTE_DELETES_KEY = "burnclub-session-note-deletes";
 var HABIT_CHECKS_STORAGE_KEY = "burnclub-habit-checks";
 var BENCHMARK_RESULTS = [], CHECKINS = [], SESSION_NOTES = {}, HABIT_CHECKS = {};
 var SESSION_NOTE_DELETES = [];
+// Per page load in app.js: only what THIS page wrote is laid over the disk.
+var SESSION_NOTES_TOUCHED = new Set();
 var SYNCED = [];
 function queueSync(name) { SYNCED.push(name); }
 
@@ -213,11 +215,80 @@ check(checksKeys.length === 1 && checksKeys[0] === "2026-01-01",
 STORE[SESSION_NOTES_KEY + SUFFIX] = JSON.stringify(["a", "b"]);
 SESSION_NOTES = { "entry-mine": "kept" };
 SESSION_NOTE_DELETES = [];
+// Touched, or the note is correctly NOT laid over and this would be testing
+// the touched rule instead of the Array guard it is here for.
+SESSION_NOTES_TOUCHED.add("entry-mine");
 saveSessionNotes();
 var noteKeys = Object.keys(disk(SESSION_NOTES_KEY));
 check(noteKeys.length === 1 && noteKeys[0] === "entry-mine",
   "and the same for a map of session notes - both merges carry that guard and "
   + "both need it");
+
+// ---------------- T-111: a stale tab must not resurrect a deleted note ------
+// The first version of the map merge laid over the whole of `mine`, and a tab
+// cannot tell a note it WROTE from one it merely LOADED.
+//
+// THE TOMBSTONE IS NOT ENOUGH, and my first attempt at this test proved
+// nothing because of it: a second tab's save unions the tombstones off the
+// disk, so while tab A's tombstone is still sitting there the deleted note is
+// excluded anyway and the bug does not show. The window is AFTER THE DELETE
+// HAS SYNCED - sync.js then clears that tombstone, by design, and nothing is
+// left to say the note ever went. Which is where the tester caught it, live,
+// through to the database.
+
+STORE[SESSION_NOTES_KEY + SUFFIX] = JSON.stringify({ "entry-doomed": "delete me", "entry-other": "keep" });
+STORE[SESSION_NOTE_DELETES_KEY + SUFFIX] = JSON.stringify([]);
+
+// tab A deletes it, through the real writer
+SESSION_NOTES = { "entry-doomed": "delete me", "entry-other": "keep" };
+SESSION_NOTE_DELETES = [];
+SESSION_NOTES_TOUCHED.clear();
+setSessionNote("entry-doomed", "");
+check(!disk(SESSION_NOTES_KEY)["entry-doomed"]
+   && disk(SESSION_NOTE_DELETES_KEY).indexOf("entry-doomed") > -1,
+  "set up: tab A's delete removed the note and recorded a tombstone");
+
+// the server accepts the delete, so sync.js settles the tombstone - exactly
+// what pushSessionNotes() does once the row is gone
+SESSION_NOTE_DELETES = [];
+saveSessionNoteDeletes(["entry-doomed"]);
+check(disk(SESSION_NOTE_DELETES_KEY).length === 0,
+  "set up: the delete synced, so nothing on disk records it any more");
+
+// tab B was loaded BEFORE any of that. It still holds the note, has no
+// tombstone, and writes an unrelated note.
+SESSION_NOTES = { "entry-doomed": "delete me", "entry-other": "keep" };
+SESSION_NOTE_DELETES = [];
+SESSION_NOTES_TOUCHED.clear();
+setSessionNote("entry-new", "something else");
+
+check(!disk(SESSION_NOTES_KEY)["entry-doomed"],
+  "A STALE TAB'S UNRELATED SAVE DOES NOT BRING THE DELETED NOTE BACK - it is "
+  + "only in that tab's map because the tab loaded it, which is not the same "
+  + "as having written it. Before this the note returned, and reached the "
+  + "server, where a coach can read something the member removed");
+check(!!disk(SESSION_NOTES_KEY)["entry-new"],
+  "while the note that tab actually wrote does land");
+check(!!disk(SESSION_NOTES_KEY)["entry-other"],
+  "and the untouched one is still there, off the disk rather than off the "
+  + "stale copy");
+
+// The same tab rewriting it deliberately IS allowed to bring it back: that is
+// a member decision, not a stale snapshot.
+SESSION_NOTES_TOUCHED.clear();
+setSessionNote("entry-doomed", "actually, keep this");
+check(disk(SESSION_NOTES_KEY)["entry-doomed"] === "actually, keep this",
+  "but writing it again DOES restore it - the rule is 'only what this tab "
+  + "wrote', not 'never anything that was deleted'");
+
+// Per page load, and never stored. A persisted set would mean a reloaded tab
+// claiming to have written notes it only loaded, which is the bug again with
+// extra steps.
+var touchedDecl = APP.slice(APP.indexOf("SESSION_NOTES_TOUCHED = "));
+touchedDecl = touchedDecl.slice(0, touchedDecl.indexOf(";"));
+check(touchedDecl.indexOf("localStorage") === -1 && /new Set\(\s*\)/.test(touchedDecl),
+  "the touched set starts EMPTY on every page load and is never read back "
+  + "from storage (got `" + touchedDecl + "`)");
 
 // ---------------- they all still sync ----------------
 
