@@ -9584,3 +9584,92 @@ the tombstone: scheduled a cardio session, ticked it off through
 `confirmCompleteScheduled()`, deleted it, and watched the completion count go
 221 → 222 → 221 with `cardio-1797303124928` written to
 `burnclub-completion-deletes`.
+
+## T-113: one slow table was a clean load
+
+Shipped in `burnclub-v150`, 2026-12-14. The tester filed it as **Suspected** —
+"every link is confirmed in the code; I could not make the underlying request
+fail on demand, so the trigger is not reproduced."
+
+**It fires.** Reproduced against the real `sync.js` by making `scheduled_items`
+the one table that errors while every other query succeeds:
+
+```
+server calendar before:          3 items  ["s1","s2","s3"]
+scheduled_items pull:            failed
+report.scheduledItems:           undefined
+hydrate reported ok:             true
+device marked hydrated:          true
+devicePulled('scheduledItems'):  true
+member schedules one session ->  push returned true
+server calendar after:           1 item   ["s9"]
+```
+
+Two of the member's scheduled sessions gone — and any workout they had **moved
+to a different day**, which lives in the same table, so a programme snaps back
+to its unmoved shape. On the server, so on every device. No error, no toast,
+and the backup screen reporting everything healthy. The phone's only crime was
+a slow query on gym wifi.
+
+### Why it got that far
+
+`schedErr` was read and never written into `report`. The health profile's
+error was discarded outright — `const { data: hp } = await ...`.
+`SYNC_STATE.lastError` is a scan of `report` for a value starting with
+`"error"`, so it found none and the hydrated flag went down. `devicePulled()`
+is `deviceHasHydrated() || pulledStores().has(name)`, and `markPulled` was
+never called for `scheduledItems` or `preferences` — so the flag **alone**
+satisfied `pushStore`'s guard, and `pushReplace` deletes every server row
+missing from the list it is handed.
+
+Each link is defensible on its own. The flag means "the copy is whole", the
+guard trusts the flag, and the replace trusts the guard. What breaks it is a
+failure that never becomes a value.
+
+### Marked pulled on an ANSWER, not on an overwrite
+
+`markPulled("scheduledItems")` goes on `!schedErr`, outside the dirty check. A
+device holding an unsynced edit still **saw** the member's list; it just
+declined to overwrite itself with it. Holding its push for that is how an edit
+never leaves the phone — the same deadlock T-50's fix had to untangle, where
+the dirty flag makes the pull skip the store and never-pulled makes the push
+refuse it.
+
+`preferences` is marked pulled too, but **only on a row that came back**. "The
+server has no preferences row" is a real answer, and it is not this device
+having seen the member's — acting on it would let a reinstall's defaults
+overwrite `tour_seen` for every device, which is the 2026-10-02 bug that pull
+exists to prevent.
+
+That also answers the tester's second half: an equipment change on a phone that
+never had a flawless sign-in was held for ever and then overwritten. Its
+preferences pull now marks the store pulled in its own right, so its push goes
+even when some other table failed.
+
+## run.sh was counting the word, not the prefix
+
+Found by this fix. `grep -c "FAIL"` counted any line containing FAIL anywhere —
+and the clearest check messages say FAILURE or FAILED, because they describe
+what used to go wrong. So a check that **passed** was counted as a failure, and
+`one-slow-table-is-not-a-clean-load.test.js` read `17 passed 1 failed` while
+printing no failure at all.
+
+Now anchored on `^  FAIL  ` / `^  PASS  `. Verified it still catches a real one
+by forcing a check false.
+
+A green suite reading red is worse than it sounds: it is exactly how a real red
+comes to be ignored. That is the third harness bug in two days, after the mock
+ignoring `.order()`/`.limit()` and `run.sh` counting a part-run file as a pass.
+
+## And I nearly lost the fix to a stray file
+
+Worth recording because the symptom was confusing. A mutation script ended with
+`cd tests/sync` … `cd ..`, so the `cp /tmp/s113.js sync.js` that was meant to
+restore the fix wrote `tests/sync.js` instead — the repo's own `sync.js` stayed
+on the pre-fix version, and the next `cp sync.js /tmp/s113.js` overwrote the
+only good copy with it. Every mutation then reported ANCHOR MISS, which is what
+gave it away. The fix was recoverable only because the stray file WAS the good
+copy.
+
+Mutation scripts should use absolute paths, not `cd`. `git status` showing
+`sync.js` unmodified when it should be modified is the tell.

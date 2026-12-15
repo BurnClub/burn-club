@@ -10,8 +10,14 @@ SYNC=../../sync.js
 fails=0
 for t in *.test.js; do
   out=$("$JSC" mock-supabase.js "$SYNC" "$t" 2>&1)
-  n_fail=$(printf '%s\n' "$out" | grep -c "FAIL")
-  n_pass=$(printf '%s\n' "$out" | grep -c "PASS")
+  # The PREFIX, not the word. These counted any line containing "FAIL" or
+  # "PASS" anywhere, so a check whose own message says FAILURE or FAILED - and
+  # the clearest ones do, because they describe what used to go wrong - was
+  # counted as a failure while passing. A green suite reading red is worse
+  # than it sounds: it is the kind of thing that gets a real red ignored
+  # (2026-12-14).
+  n_fail=$(printf '%s\n' "$out" | grep -c "^  FAIL  ")
+  n_pass=$(printf '%s\n' "$out" | grep -c "^  PASS  ")
   # A file that ran no checks at all is a failure, not a pass. An exception
   # inside the async body is swallowed by the runtime, so a crashed test used to
   # print nothing and be counted as "0 passed 0 failed" — indistinguishable from

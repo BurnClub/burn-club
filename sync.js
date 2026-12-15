@@ -646,6 +646,13 @@ async function hydrateMemberData() {
     if (Array.isArray(data.equipment)) {
       localStorage.setItem(memberKey(MY_EQUIPMENT_KEY), JSON.stringify(data.equipment));
     }
+    // Pulled, so this device may push its own preferences without waiting on
+    // the all-or-nothing hydrated flag (tester T-113). Only on a row that
+    // actually came back: "the server has no preferences row" is a real
+    // answer, but it is not this device having SEEN the member's, and acting
+    // on it would let a reinstall's defaults overwrite tour_seen for every
+    // device - the 2026-10-02 bug this pull exists to prevent.
+    markPulled("preferences");
     report.preferences = "loaded";
   })();
 
@@ -653,18 +660,45 @@ async function hydrateMemberData() {
     const { data: sched, error: schedErr } = await SB.from("scheduled_items").select("*")
       .eq("member_id", AUTH_MEMBER.id);
     if (!live()) return;
-    // Same rule as the other replacing stores: when this device has no
-    // unsynced edit, the server's list is the truth — including when it is
-    // empty, which is how a removed last session reaches every device.
-    if (!schedErr && !stillDirty.has("scheduledItems")) {
-      localStorage.setItem(SCHEDULED_ITEMS_STORAGE_PREFIX + AUTH_MEMBER.id,
-                           JSON.stringify(scheduledItemsFromRows(sched || [])));
-      report.scheduledItems = `${(sched || []).length} rows`;
+    // THE ERROR HAS TO REACH THE REPORT (tester T-113). It used to be read
+    // here and nowhere else: on a failure nothing was written to storage AND
+    // nothing was written to `report`, so the scan for a value starting with
+    // "error" below found none, the device was marked hydrated, and it then
+    // believed its empty or stale calendar was the member's real one.
+    //
+    // What followed was the worst outcome in the app. `devicePulled()` is
+    // `deviceHasHydrated() || pulledStores().has(name)`, so the hydrated flag
+    // alone satisfied the guard in pushStore(); the next time the member
+    // scheduled a session or moved a workout, pushReplace() sent that one-item
+    // list as the truth and DELETED every other scheduled item and every moved
+    // workout the member had, on the server and so on every other device. No
+    // error, no toast, and the backup screen reporting everything healthy.
+    if (schedErr) {
+      report.scheduledItems = "error: " + schedErr.message;
+    } else {
+      // Marked pulled on a successful ANSWER, not only when this device's copy
+      // was replaced by it. A device holding an unsynced edit still saw the
+      // member's list, and holding its push for ever because it declined to
+      // overwrite itself is how an edit never leaves the phone.
+      markPulled("scheduledItems");
+      // Same rule as the other replacing stores: when this device has no
+      // unsynced edit, the server's list is the truth — including when it is
+      // empty, which is how a removed last session reaches every device.
+      if (!stillDirty.has("scheduledItems")) {
+        localStorage.setItem(SCHEDULED_ITEMS_STORAGE_PREFIX + AUTH_MEMBER.id,
+                             JSON.stringify(scheduledItemsFromRows(sched || [])));
+        report.scheduledItems = `${(sched || []).length} rows`;
+      } else {
+        report.scheduledItems = "unsynced local edit — kept";
+      }
     }
-    const { data: hp } = await SB.from("health_profile").select("*")
+    const { data: hp, error: hpErr } = await SB.from("health_profile").select("*")
       .eq("member_id", AUTH_MEMBER.id).maybeSingle();
     if (!live()) return;
-    if (hp && hp.profile && Object.keys(hp.profile).length) {
+    // Discarded entirely until now - `const { data: hp }` - which is the same
+    // hole as the one above and reaches the same hydrated flag.
+    if (hpErr) { report.healthProfile = "error: " + hpErr.message; }
+    else if (hp && hp.profile && Object.keys(hp.profile).length) {
       // Merge into the shared bridge object rather than replacing it, so a
       // profile belonging to another member in this browser survives.
       const all = (typeof loadHealthProfiles === "function") ? loadHealthProfiles() : {};
