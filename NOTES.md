@@ -9386,3 +9386,60 @@ coach login, which I do not have and will not use. Syntax-checked, source-
 checked by test, and the member side is driven on live — the admin change is
 read-only in effect (same rows, different order, plus one extra scoped query),
 but nobody has watched it run.
+
+## T-114: a reload of the only tab is not a second tab
+
+Shipped in `burnclub-v147`, 2026-12-14. **A regression from my own v141 work**,
+found by the tester.
+
+`TAB_ID` is new on every page load, by design — "a tab that is gone must not
+still own anything". But that makes a reload of the *only* tab look exactly
+like a second tab: the record carries the previous page's id and a beat from
+seconds ago. The member was told their workout was open somewhere it was not,
+and had to agree to **stop a tab that did not exist** to get back in. Tapping
+Cancel put them on the home screen with the banner, which raised the identical
+dialog again — a loop for as long as the 45-second window lasted.
+
+The v141 note reasoned that erring long was safe because "the cost of waiting
+is one dialog the member dismisses". That is true of a genuinely abandoned
+tab. What it missed is that **a reload hits the same path every time**, and on
+a phone the app does not choose when that happens — iOS reclaims a
+backgrounded tab and reloads it on return, which lands mid-rest constantly.
+
+### The heartbeat cannot answer this. So ask.
+
+`probeOwnerAlive()` writes a ping; a page genuinely running the workout
+answers with the nonce. A page replaced by this one cannot answer, because it
+is gone. `storage` events fire in every **other** page of the origin and never
+in the writer, which is exactly what makes this work — the same mechanism the
+stand-down listener already uses.
+
+Only a page with a live heartbeat, a loaded circuit, not already stood down,
+and running *that* workout answers. If every page answered, the probe would
+always say "alive" and this would be the old bug with extra steps.
+
+A frozen background tab does not answer either, and taking over from one is
+**right**: a frozen page writes nothing, and when it wakes its own stand-down
+listener sees the record is no longer its and leaves quietly.
+
+If the ping cannot be written at all, the probe reports **alive** — falling
+back on the heartbeat rather than taking a workout over on no evidence.
+
+### Verified in the browser, all three cases
+
+| | before | after |
+|---|---|---|
+| reload of the only tab | "Open in another tab", then a loop | **resumes straight in, no dialog** |
+| a genuine second tab | refused | refused, record still tab A's |
+| "Take over here" from that tab | works | works, no repeat dialog |
+
+The reload case was reproduced exactly: heartbeat 11s old and
+`inProgressHeldByAnotherTab` returning true, while the probe returned false.
+
+### Open, same family
+
+**T-115 is not fixed.** A superset's rest card is an overlay, not a phase, and
+`persist()` records nothing about it — the comment at `showSupersetRest()` says
+it outright: "the card standing open IS the member's position in the block".
+So a reload during rest lands back on the round the member had just finished
+and asks them to repeat it. Next.

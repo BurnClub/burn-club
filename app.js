@@ -4940,6 +4940,71 @@ function inProgressHeldByAnotherTab(rec) {
   return Date.now() - (rec.lastSeenAt || 0) < IN_PROGRESS_OWNER_STALE_MS;
 }
 
+// IS THE TAB THAT OWNS THIS RECORD ACTUALLY THERE? (tester T-114)
+//
+// The heartbeat above cannot answer that. TAB_ID is new on every page load by
+// design, so A RELOAD OF THE ONLY TAB looks exactly like a second tab: the
+// record carries the old page's id and a beat from seconds ago, and the member
+// is told their workout is open somewhere it is not. They then have to agree
+// to "stop" a tab that does not exist to get back into their own workout, or
+// tap Cancel and get the same dialog again, for as long as the window lasts.
+// On a phone this is the common case, not the edge one - iOS reclaims and
+// reloads a backgrounded tab constantly, and the app does not control when.
+//
+// So ASK. Write a ping; a page that is genuinely running this workout answers.
+// A page that has been replaced by this one cannot answer, because it is gone.
+// `storage` events fire in every OTHER page of the origin and never in the
+// writer, which is what makes this work at all - the same mechanism the
+// stand-down listener already relies on.
+//
+// A frozen background tab does not answer either, and taking over from one is
+// right: a frozen page is not writing anything, and when it wakes its own
+// stand-down listener sees the record is no longer its and leaves quietly.
+const OWNER_PING_KEY = "burnclub-owner-ping";
+const OWNER_PONG_KEY = "burnclub-owner-pong";
+// Long enough for another page's storage handler to run, short enough that a
+// member who taps Resume does not see a stall. Only ever paid in the case
+// that currently shows the wrong dialog.
+const OWNER_PROBE_MS = 250;
+
+function probeOwnerAlive(circuitId) {
+  return new Promise((resolve) => {
+    let nonce;
+    try {
+      nonce = `${TAB_ID}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(memberKey(OWNER_PING_KEY), JSON.stringify({
+        nonce, circuitId, from: TAB_ID, at: Date.now(),
+      }));
+    } catch (e) {
+      // No way to ask. Fall back on the heartbeat's answer rather than
+      // assuming either way: that is the behaviour this replaces.
+      resolve(true);
+      return;
+    }
+    setTimeout(() => {
+      let pong = null;
+      try { pong = JSON.parse(localStorage.getItem(memberKey(OWNER_PONG_KEY))); } catch (e) { pong = null; }
+      resolve(!!pong && pong.nonce === nonce);
+    }, OWNER_PROBE_MS);
+  });
+}
+
+// The answering half. Only a page that is really tracking this workout
+// answers: a heartbeat running, a circuit loaded, and not already stood down.
+window.addEventListener("storage", (e) => {
+  if (e.key !== memberKey(OWNER_PING_KEY) || !e.newValue) return;
+  if (!Player.heartbeatId || !Player.circuit || Player.lostToAnotherTab) return;
+  let ping = null;
+  try { ping = JSON.parse(e.newValue); } catch (err) { return; }
+  if (!ping || !ping.nonce) return;
+  if (ping.circuitId && ping.circuitId !== Player.circuit.id) return;
+  try {
+    localStorage.setItem(memberKey(OWNER_PONG_KEY), JSON.stringify({
+      nonce: ping.nonce, from: TAB_ID, at: Date.now(),
+    }));
+  } catch (err) { /* nothing to be done, and the prober will take over */ }
+});
+
 function loadInProgress() {
   try {
     return JSON.parse(localStorage.getItem(memberKey(IN_PROGRESS_STORAGE_KEY))) || null;
@@ -7485,15 +7550,25 @@ const Player = {
     // the dialog again, for ever.
     const live = loadInProgress();
     if (!(opts && opts.takeOver) && inProgressHeldByAnotherTab(live)) {
-      showResumeOverlay({
-        title: "Open in another tab",
-        body: `${circuit.title} is being tracked in another tab. Rounds and `
-          + `weights are saved there. Taking over here picks up where that tab `
-          + `has got to, and stops it tracking.`,
-        primary: "Take over here",
-        secondary: "Cancel",
-        onPrimary: () => this.resume(circuit, loadInProgress() || rec, { takeOver: true }),
-        onSecondary: () => {},
+      // The heartbeat says SOME page owns this. Ask whether it is still there
+      // before telling the member it is (tester T-114): after a reload of the
+      // only tab - which on a phone is most reloads - nobody answers, and the
+      // member should simply get their workout back.
+      probeOwnerAlive(circuit.id).then((alive) => {
+        if (!alive) {
+          this.resume(circuit, loadInProgress() || rec, { takeOver: true });
+          return;
+        }
+        showResumeOverlay({
+          title: "Open in another tab",
+          body: `${circuit.title} is being tracked in another tab. Rounds and `
+            + `weights are saved there. Taking over here picks up where that tab `
+            + `has got to, and stops it tracking.`,
+          primary: "Take over here",
+          secondary: "Cancel",
+          onPrimary: () => this.resume(circuit, loadInProgress() || rec, { takeOver: true }),
+          onSecondary: () => {},
+        });
       });
       return;
     }

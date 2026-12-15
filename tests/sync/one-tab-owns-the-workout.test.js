@@ -188,5 +188,58 @@ check(!/Math\.max\([^)]*amrapRounds/.test(CODE),
   "NOTHING merges round counts by maximum - bumpRounds(-1) means a member can "
   + "take a round off, and a max merge would silently undo the minus button");
 
+// ---- T-114: a reload of the ONLY tab must not be mistaken for a second one --
+//
+// TAB_ID is new on every page load by design, so after a reload the record
+// carries a stranger's id and a beat from seconds ago - indistinguishable, to
+// the heartbeat alone, from a live second tab. The member was told their
+// workout was open in a tab that did not exist, and had to agree to stop it to
+// get back in. On a phone this is MOST reloads: iOS reclaims a backgrounded
+// tab and reloads it when the member comes back, mid-rest, constantly.
+
+var probe = CODE.slice(CODE.indexOf("function probeOwnerAlive("));
+probe = probe.slice(0, probe.indexOf("\n}"));
+
+check(/localStorage\.setItem\(memberKey\(OWNER_PING_KEY\)/.test(probe),
+  "the probe WRITES A PING rather than reasoning about the heartbeat - the "
+  + "heartbeat cannot tell a reloaded tab from a live one, because the only "
+  + "difference is whether anyone is still there to answer");
+check(/pong\.nonce === nonce/.test(probe),
+  "and only accepts an answer carrying ITS OWN nonce, so a pong left behind "
+  + "by an earlier probe does not count as this one being answered");
+check(/resolve\(true\)/.test(probe),
+  "and if the ping cannot be written at all it reports ALIVE - falling back "
+  + "on the heartbeat rather than taking a workout over on no evidence");
+
+var resumeFn = CODE.slice(CODE.indexOf("\n  resume(circuit, rec"));
+resumeFn = resumeFn.slice(0, resumeFn.indexOf("\n  },"));
+var probeAt = resumeFn.indexOf("probeOwnerAlive(");
+var dialogAt = resumeFn.indexOf('title: "Open in another tab"');
+check(probeAt > -1 && dialogAt > -1 && probeAt < dialogAt,
+  "RESUME ASKS BEFORE IT ACCUSES - the dialog is raised inside the probe's "
+  + "answer, not ahead of it");
+check(/if \(!alive\)[\s\S]{0,160}takeOver: true/.test(resumeFn),
+  "and when nobody answers it just resumes the workout, which is what a "
+  + "member reloading their own only tab was asking for");
+
+var answer = CODE.slice(CODE.indexOf("if (e.key !== memberKey(OWNER_PING_KEY)"));
+answer = answer.slice(0, answer.indexOf("\n});"));
+check(/!Player\.heartbeatId/.test(answer) && /!Player\.circuit/.test(answer)
+   && /Player\.lostToAnotherTab/.test(answer),
+  "only a page actually running a workout answers a ping - a heartbeat, a "
+  + "circuit, and not already stood down. If every page answered, the probe "
+  + "would always say alive and this would be the old bug with extra steps");
+check(/ping\.circuitId !== Player\.circuit\.id/.test(answer),
+  "and only about the workout being asked after");
+check(answer.indexOf("OWNER_PONG_KEY") > -1 && answer.indexOf("nonce: ping.nonce") > -1,
+  "answering echoes the nonce back");
+
+var probeMs = Number(/OWNER_PROBE_MS = (\d+)/.exec(CODE)[1]);
+check(probeMs > 0 && probeMs <= 500,
+  "the wait is short enough not to stall a member who tapped Resume (got "
+  + probeMs + "ms), and is only ever paid in the case that used to show the "
+  + "wrong dialog");
+
+
 print("");
 print(pass + " passed   " + fail + " failed");
