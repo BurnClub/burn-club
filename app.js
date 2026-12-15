@@ -7181,6 +7181,7 @@ const Player = {
   // What dismissing the rest card does: "advance" to the next phase,
   // "start" the phase already rendered behind it, or null to stay put.
   restThen: null,
+  restCardKind: null,
   restIsLastSet: false,
   // The 3·2·1 lead-in. Nothing else reads these: they exist so dismissGetReady()
   // has something to clear, and so a stale deadline cannot outlive the card.
@@ -7453,6 +7454,22 @@ const Player = {
       // above. Without this a resume re-showed the preview for a block the
       // member was already in the middle of (Chris, 2026-12-06).
       startedBlocks: [...this.startedBlocks],
+      // THE OPEN REST CARD (tester T-115). For a superset the card standing
+      // open IS the member's position - the round they just finished is
+      // recorded by nothing else, because dismissing the card is what
+      // advances. Without this a reload during the rest handed that round
+      // straight back and asked them to do it again.
+      restCard: this.restCardKind ? {
+        kind: this.restCardKind,
+        then: this.restThen,
+        logRef: this.restLogRef,
+        isLast: this.restIsLastSet,
+        paused: this.restPaused,
+        remaining: this.restRemaining,
+        // Deadline while a clock is actually running, so time away is time
+        // rested - the same rule the phase clock above follows.
+        deadlineAt: this.restIntervalId ? this.restDeadlineAt : null,
+      } : null,
       lastSeenAt: Date.now(),
       ownerTab: TAB_ID,
       amrapRoundsByBlock: this.amrapRoundsByBlock,
@@ -7648,7 +7665,50 @@ const Player = {
       this.resumeInto(phase, rec.remaining || phase.duration, false);
     }
     this.restoreSetTicks(rec.setsChecked, rec.tickOrder);
+    this.restoreRestCard(rec.restCard);
     this.startHeartbeat();
+  },
+
+  // Put the member back where the rest card had them (tester T-115).
+  //
+  // Only the two cards that can HOLD something. A superset's card holds the
+  // member's position outright. A straight-sets last-set card holds the
+  // weight logging and the Continue that advances. A station rest holds
+  // neither: advance() has already moved on and the next station is rendered
+  // awaiting Start, so a reload there loses the countdown and nothing else -
+  // it is left alone deliberately rather than reconstructed from `leaving`.
+  restoreRestCard(saved) {
+    if (!saved || (saved.kind !== "superset" && saved.kind !== "set")) return;
+    const phase = this.currentPhase();
+    if (!phase) return;
+
+    // A card with no clock - the last unit of work in a block - is the way
+    // out of that block and the place the weight is logged. It never expires,
+    // so it is simply re-opened.
+    const timed = !saved.isLast && (saved.deadlineAt || saved.remaining);
+    if (timed) {
+      const left = saved.deadlineAt
+        ? Math.round((saved.deadlineAt - Date.now()) / 1000)
+        : saved.remaining;
+      // The rest ran out while they were away, so it is over. Dismissing the
+      // card is what advances, and the clock would have done it for them.
+      if (left <= 0) {
+        if (saved.then === "advance") this.advance();
+        return;
+      }
+      this.reopenRestCard(saved, phase);
+      this.restRemaining = left;
+      const clockEl = document.getElementById("rest-overlay-clock");
+      if (clockEl) clockEl.textContent = formatClock(left);
+      this.startRestTick();
+      return;
+    }
+    this.reopenRestCard(saved, phase);
+  },
+
+  reopenRestCard(saved, phase) {
+    if (saved.kind === "superset") this.showSupersetRest(phase);
+    else this.showSetPopup(saved.logRef, phase, saved.then === "advance");
   },
 
   // renderPhase() decides the clock and the Start button for itself, so
@@ -8102,6 +8162,8 @@ const Player = {
   // be a phase of its own; it is not any more, so for a superset DISMISSING
   // THE CARD IS WHAT ADVANCES.
   openRestCard(opts) {
+    // WHICH card, so a resume can re-open the right one (tester T-115).
+    this.restCardKind = opts.cardKind || null;
     this.restLogRef = opts.logRef;
     this.restIsLastSet = !!opts.isLast;
     this.restThen = opts.then || null;
@@ -8152,6 +8214,7 @@ const Player = {
 
   showSetPopup(setIndex, phase, isLastSet) {
     this.openRestCard({
+      cardKind: "set",
       phase,
       logRef: setIndex,
       logSetNum: phase.sets[setIndex].num,
@@ -8168,6 +8231,7 @@ const Player = {
   showSupersetRest(phase) {
     const isLast = !phase.restAfter;
     this.openRestCard({
+      cardKind: "superset",
       phase,
       logRef: phase.round,
       logSetNum: phase.round,
@@ -8365,6 +8429,7 @@ const Player = {
   // what they just finished.
   showStationRest(leaving) {
     this.openRestCard({
+      cardKind: "station",
       phase: leaving,                 // kind "work" logs nothing, so no rows
       logRef: null,
       logSetNum: null,
@@ -8395,6 +8460,7 @@ const Player = {
     this.restIntervalId = null;
     this.restDeadlineAt = null;
     document.getElementById("rest-timer-overlay").classList.remove("visible");
+    this.restCardKind = null;
     this.restLogRef = null;
     this.restIsLastSet = false;
     this.restThen = null;

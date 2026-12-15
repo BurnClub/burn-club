@@ -9389,8 +9389,9 @@ but nobody has watched it run.
 
 ## T-114: a reload of the only tab is not a second tab
 
-Shipped in `burnclub-v147`, 2026-12-14. **A regression from my own v141 work**,
-found by the tester.
+Shipped in `burnclub-v148`, 2026-12-14 (committed as v147, which never
+deployed - T-115 below went out in the same release). **A regression from my
+own v141 work**, found by the tester.
 
 `TAB_ID` is new on every page load, by design — "a tab that is gone must not
 still own anything". But that makes a reload of the *only* tab look exactly
@@ -9438,8 +9439,64 @@ The reload case was reproduced exactly: heartbeat 11s old and
 
 ### Open, same family
 
-**T-115 is not fixed.** A superset's rest card is an overlay, not a phase, and
-`persist()` records nothing about it — the comment at `showSupersetRest()` says
-it outright: "the card standing open IS the member's position in the block".
-So a reload during rest lands back on the round the member had just finished
-and asks them to repeat it. Next.
+T-115 was the same trigger one step further on, and went out in the same
+release — see below.
+
+## T-115: the rest card was holding the member's place, and nothing wrote it down
+
+Shipped in `burnclub-v148`, 2026-12-14. Same trigger as T-114 — a reload
+mid-workout — one step further on.
+
+A superset's rest card is an **overlay, not a phase**, and dismissing it is
+what advances. `showSupersetRest()` says so itself:
+
+> the rest is no longer a phase, so the card standing open IS the member's
+> position in the block
+
+But `persist()` recorded the phase index, the clock, the ticks and every
+weight — and not the card. So a reload during the rest came back to the round
+the member had **just finished** and asked them to do it again. And the rest is
+exactly when a phone gets put down, which is when iOS reclaims the tab.
+
+In a superset there is nothing else to fall back on. Finishing a round is
+recorded by the index advancing and by nothing else: no tick to restore, no
+weight row to count. Every block of Jordan's BACK/BICEPS is a superset, and
+the tester notes most of Kelly's content is too.
+
+### What is restored, and what deliberately is not
+
+| card | holds | on reload |
+|---|---|---|
+| superset | the member's position outright | **re-opened**, clock from the deadline |
+| straight sets, last set | the weight logging and the Continue that advances | **re-opened** |
+| station rest (timed circuit) | nothing — `advance()` already ran | left alone |
+
+The station rest is the one I chose not to reconstruct. Its next station is
+already current and rendered awaiting Start, so a reload there loses the
+countdown and nothing else; rebuilding it would mean inferring the `leaving`
+phase from `index - 1`, which is a guess in service of a cosmetic clock.
+
+### Time away is time rested
+
+The remaining seconds come from the stored **deadline**, not the stored
+`remaining` — a stored remaining would hand back the whole rest however long
+the member was gone. If the rest ran out while they were away, the resume
+**advances**: the clock would have done exactly that, and re-opening a dead
+card would make them dismiss a rest they had already taken.
+
+A card with no clock never expires and is simply re-opened — the last unit of
+work in a block has no rest behind it, and that card is both where the weight
+is logged and the only way out.
+
+### Verified in the browser
+
+Started a four-round superset, finished set 1, reloaded mid-rest:
+
+- came back to **"Up next: Set 2 of 4"** with the card open, not to set 1
+- clock read **1:15** of the original 1:29 — the ~15s away had been counted
+- with the deadline forced into the past, the resume advanced to **set 2** and
+  left no card open
+
+Nine mutations, all caught — including storing `remaining` instead of the
+deadline, re-opening an expired card, and leaving the card tag set on dismiss
+(which would have persist() keep writing a card that is not on the screen).
