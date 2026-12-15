@@ -9673,3 +9673,110 @@ copy.
 
 Mutation scripts should use absolute paths, not `cd`. `git status` showing
 `sync.js` unmodified when it should be modified is the tell.
+
+# Sync switched itself off and said nothing (T-116, v151)
+
+`SYNC_STATE.running` is the only thing stopping a second drain from starting.
+`drainSyncQueue()` set it on entry and cleared it in three places — none of
+which a thrown exception passes through. So any throw left it set for the life
+of the page, and everything downstream of that one flag went with it:
+
+- `queueSync()` returns at its first line, so nothing new is ever pushed
+- the 30-second retry is never armed
+- the `online` event calls `drainSyncQueue()`, which bounces off the flag —
+  so coming back into signal, the moment a member most expects their session
+  to go up, does nothing
+- `warnIfStale()` is reached **only** from the failure branch of the drain, so
+  the 24-hour "your workouts haven't backed up" warning can never fire again
+
+Sync switched itself off, and the one mechanism built to notice was downstream
+of the switch. A page lives for days in a PWA; only a full reload cleared it.
+
+## What it looked like
+
+The tester filed it as a storage-full `setItem` escaping the function. Measured,
+the shape is nastier than that: the push had **already landed**. The row was on
+the server. What threw was `clearDirty()` — the bookkeeping that records that it
+landed — and that is what wedged sync. The member could then log a whole
+session, reconnect, and watch nothing upload and nothing complain:
+
+```
+landed-then-full  rows=1  running=true  threw=QuotaExceededError
+later save        1 -> 1 rows          (nothing moves)
+reconnect         1 -> 1 rows          (nothing moves)
+stale warning     []                   (clock set 50 hours back)
+```
+
+## The fix is in two parts, and they are not alternatives
+
+**The bookkeeping writes no longer throw.** `setItemOrRecord()` wraps the two
+that the sync machinery depends on (`saveDirty`, `markUnsynced`). The member's
+OWN data still writes unguarded on purpose — there is no honest way to pretend
+a workout was saved — but which store is dirty and when the backup got stuck
+must never take sync down with them. Not silent: the failure is recorded where
+`syncDiagnosticsText()` reads it out, because a dirty set that failed to write
+means this page is now the only thing that knows there is work waiting.
+
+**And nothing that throws can leave sync off.** A `try/finally` around the whole
+body, with `SYNC_STATE.running` set on entry, cleared in the finally, and
+nowhere else. One owner. The storage write was only the route in; the guarantee
+has to hold for the throw nobody has found yet — a rejected await, a DOM call
+that fails, a client that rejects instead of resolving. Verified with a throw
+injected somewhere else entirely.
+
+The `catch` also puts the names back. They are taken out of the queue at the
+top of the pass, so without it they are dropped until the next reload — still
+dirty on disk, but with nothing in the page looking at them again. It
+deliberately does **not** set `online = false` or count toward the five-failure
+toast: the connection is not the problem, and saying otherwise sends the member
+chasing their signal. The stale clock and the diagnostics text carry it, and
+after a day `warnIfStale()` says so in the member's own words.
+
+## A regression I nearly shipped with the fix
+
+Moving the reset into the `finally` broke the success branch's re-entry. That
+branch calls `drainSyncQueue()` again for anything queued while it ran — and
+with the reset in the finally, the re-entry now happens *before* it, so it
+either bounces off the outer pass's own flag (nothing queued mid-drain ever
+goes up, and the success path arms no timer) or, worse, the outer finally pulls
+the flag down from under the inner pass and a third drain can run alongside it.
+
+Caught by reading, not by a test. Fixed by flagging the re-entry (`again`) and
+making the call after the finally, so it always runs with the flag down.
+
+The test for it had to be reworked twice. First version sampled the flag right
+after the outer pass resolved — that measured the microtask scheduler, not the
+code, and passed for the wrong reason. Second version queued the second store
+*before* the drain read its names, so it simply landed in the same pass and
+proved nothing. What works is the invariant, order-independent: wrap
+`pushStore` and assert nothing is ever pushed while the flag says no drain is
+running, with the second store queued from inside the push loop.
+
+## Mutation testing
+
+Twelve mutations, all caught. Four of them only after the test was strengthened:
+
+- **markUnsynced throwing again** survived until a check that five failed
+  pushes *on a full disk* still warn. The drain's own catch hides it otherwise:
+  sync keeps working and the member simply never hears that it isn't.
+- **the catch not re-queueing** survived because the failure and hold branches
+  put their own names back before reaching anything that throws. Only a throw on
+  the **success** path proves it.
+- **the re-entry moved back inside the try** — see above.
+- **markUnsynced dropped from the catch** survived until a check that a throw
+  with no clock already running starts one. Without it the 24-hour warning has
+  nothing to measure from, so a phone that throws from the outset stays quiet
+  for ever — the same silence as T-116, reached from the other end.
+
+Two more mutations turned out to be **equivalent mutants** — no-ops that could
+not change behaviour, so surviving meant nothing. Worth naming, because
+"survived" read as a gap in the tests both times: hoisting the `names` capture
+above the epoch await (the assignment inside still overwrites it), and setting
+`running = true` at the top of the catch (the finally runs after the catch).
+
+## Still only harness-verified
+
+The full-disk path is proven in the harness and, for the guarded write and the
+`finally`, in a real browser against Chrome's own `QuotaExceededError`. What is
+NOT verified is a signed-in member on a genuinely full phone, because producing
+that on Chris's live account means deliberately filling his storage.

@@ -810,7 +810,24 @@ function loadDirty() {
   try { return new Set(JSON.parse(localStorage.getItem(dirtyKey()) || "[]")); }
   catch (e) { return new Set(); }
 }
-function saveDirty(set) { localStorage.setItem(dirtyKey(), JSON.stringify([...set])); }
+// localStorage.setItem() throws when the device is out of room, and on iOS in
+// private browsing it throws on every write. The member's OWN data is allowed
+// to fail loudly - there is no honest way to pretend a workout was saved - but
+// the sync BOOKKEEPING must never take the sync machinery down with it. That
+// is what T-116 was: a push that SUCCEEDED, and then clearDirty() failing to
+// record that it had.
+//
+// Not silent. The failure is recorded where syncDiagnosticsText() will read it
+// out, because a dirty set that failed to write means this page is now the only
+// thing that knows there is work waiting: after a reload, nothing re-queues it.
+function setItemOrRecord(key, value, what) {
+  try { localStorage.setItem(key, value); return true; }
+  catch (e) {
+    recordSyncError(what, "could not write to this device's storage: " + ((e && e.name) || e));
+    return false;
+  }
+}
+function saveDirty(set) { return setItemOrRecord(dirtyKey(), JSON.stringify([...set]), "device storage"); }
 function markDirty(name) { const d = loadDirty(); d.add(name); saveDirty(d); }
 function clearDirty(name) { const d = loadDirty(); d.delete(name); saveDirty(d); }
 
@@ -828,7 +845,7 @@ function staleKey() { return `burnclub-sync-stale-since-${AUTH_MEMBER ? AUTH_MEM
 function markUnsynced() {
   // First failure of a run starts the clock; later ones leave it alone, so the
   // age measured is how long the work has actually been stranded.
-  if (!localStorage.getItem(staleKey())) localStorage.setItem(staleKey(), String(Date.now()));
+  if (!localStorage.getItem(staleKey())) setItemOrRecord(staleKey(), String(Date.now()), "device storage");
 }
 
 function clearUnsynced() {
@@ -938,73 +955,113 @@ let drainTimer = null;
 async function drainSyncQueue() {
   if (SYNC_STATE.running || !SYNC_STATE.queue.size) return;
   SYNC_STATE.running = true;
-  // Before anything goes up: has this account been reset since the tab opened?
-  if (!(await epochStillCurrent())) {
-    SYNC_STATE.queue.clear();
-    SYNC_STATE.running = false;
-    return;
-  }
-  const names = [...SYNC_STATE.queue];
-  SYNC_STATE.queue.clear();
-
-  let failed = [];
-  let held = [];
-  for (const name of names) {
-    const ok = await pushStore(name);
-    if (ok === PUSH_HELD) held.push(name);
-    else if (ok) clearDirty(name);
-    else failed.push(name);
-  }
-  SYNC_STATE.running = false;
-
-  // A held store goes back in the queue and stays dirty, and that is ALL that
-  // happens (tester T-97). Nothing is wrong with the connection, nothing is
-  // at risk, and none of the machinery below may fire: no offline flag, no
-  // "not backing up" clock, no five-failure warning. The hold lifts the
-  // moment that store is pulled, so retrying costs a function call and no
-  // request at all.
-  if (held.length) {
-    held.forEach((n) => SYNC_STATE.queue.add(n));
-    clearTimeout(drainTimer);
-    drainTimer = setTimeout(drainSyncQueue, 30000);
-  }
-
-  if (failed.length) {
-    // Put them back and try again later. The member's work is on the device
-    // either way; this is about the copy that survives losing the device.
-    failed.forEach((n) => SYNC_STATE.queue.add(n));
-    SYNC_STATE.online = false;
-    markUnsynced();
-
-    // Being offline is ordinary — a gym basement, a lift, a dead patch on the
-    // drive — and must stay silent. Five retries at 30s used to mean a member
-    // got warned after two and a half minutes without signal, every session,
-    // until they stopped reading it. Only count failures that happen while the
-    // phone believes it has a connection; those are the ones that mean
-    // something is actually wrong.
-    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    if (!offline) SYNC_STATE.failures = (SYNC_STATE.failures || 0) + 1;
-
-    if (!offline && SYNC_STATE.failures === 5 && typeof showToast === "function") {
-      showToast("Your workouts are saved on this phone but aren't backing up. Tell your coach if this keeps showing.");
+  // `running` is the only thing stopping a second drain, so NOTHING may leave
+  // it set. An exception anywhere below used to do exactly that, for the life
+  // of the page (tester T-116): queueSync() then returned at its first line for
+  // ever, no retry timer was ever armed, the "online" event could not restart
+  // it, and warnIfStale() - which is reached only from the failure branch -
+  // could never fire again either. Measured: a push that had already LANDED,
+  // then clearDirty() hitting a full disk; after that the member could log a
+  // whole session, reconnect, and watch nothing upload and nothing complain.
+  //
+  // The route in was a storage write, and those are guarded now. This is the
+  // guarantee underneath that: whatever throws, from wherever, sync is still
+  // switched on afterwards. Hence a finally, not a check around the one call
+  // that was caught doing it.
+  let names = [];
+  let again = false;
+  try {
+    // Before anything goes up: has this account been reset since the tab opened?
+    if (!(await epochStillCurrent())) {
+      SYNC_STATE.queue.clear();
+      return;
     }
-    // The other half of the problem: a member with one device never finds out
-    // by comparing phones. If work has sat unsynced for a day, say so once —
-    // whatever the reason, that is now worth knowing about.
-    warnIfStale();
+    names = [...SYNC_STATE.queue];
+    SYNC_STATE.queue.clear();
+
+    let failed = [];
+    let held = [];
+    for (const name of names) {
+      const ok = await pushStore(name);
+      if (ok === PUSH_HELD) held.push(name);
+      else if (ok) clearDirty(name);
+      else failed.push(name);
+    }
+
+    // A held store goes back in the queue and stays dirty, and that is ALL that
+    // happens (tester T-97). Nothing is wrong with the connection, nothing is
+    // at risk, and none of the machinery below may fire: no offline flag, no
+    // "not backing up" clock, no five-failure warning. The hold lifts the
+    // moment that store is pulled, so retrying costs a function call and no
+    // request at all.
+    if (held.length) {
+      held.forEach((n) => SYNC_STATE.queue.add(n));
+      clearTimeout(drainTimer);
+      drainTimer = setTimeout(drainSyncQueue, 30000);
+    }
+
+    if (failed.length) {
+      // Put them back and try again later. The member's work is on the device
+      // either way; this is about the copy that survives losing the device.
+      failed.forEach((n) => SYNC_STATE.queue.add(n));
+      SYNC_STATE.online = false;
+      markUnsynced();
+
+      // Being offline is ordinary — a gym basement, a lift, a dead patch on the
+      // drive — and must stay silent. Five retries at 30s used to mean a member
+      // got warned after two and a half minutes without signal, every session,
+      // until they stopped reading it. Only count failures that happen while the
+      // phone believes it has a connection; those are the ones that mean
+      // something is actually wrong.
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!offline) SYNC_STATE.failures = (SYNC_STATE.failures || 0) + 1;
+
+      if (!offline && SYNC_STATE.failures === 5 && typeof showToast === "function") {
+        showToast("Your workouts are saved on this phone but aren't backing up. Tell your coach if this keeps showing.");
+      }
+      // The other half of the problem: a member with one device never finds out
+      // by comparing phones. If work has sat unsynced for a day, say so once —
+      // whatever the reason, that is now worth knowing about.
+      warnIfStale();
+      clearTimeout(drainTimer);
+      drainTimer = setTimeout(drainSyncQueue, 30000);
+    } else {
+      SYNC_STATE.online = true;
+      SYNC_STATE.failures = 0;
+      // Not while something is merely waiting to be allowed up: the work really
+      // is still only on this phone, so the clock it starts stays honest. It is
+      // cleared the moment the hold lifts and the push lands.
+      if (!held.length) clearUnsynced();
+      // Anything NEW in the queue is worth another pass; the held ones have
+      // their own timer above and must not spin. Flagged rather than called:
+      // the re-entry has to happen with `running` already down, and the only
+      // place that is guaranteed is after the finally below.
+      if ([...SYNC_STATE.queue].some((n) => !held.includes(n))) again = true;
+    }
+  } catch (e) {
+    // Not a lost pass. The names were taken out of the queue at the top, so
+    // without this they would be dropped until the next reload - still marked
+    // dirty on disk, but with nothing in this page ever looking at them again.
+    // An upsert of a store that already landed is idempotent, so re-queueing
+    // all of them costs a wasted request and risks nothing.
+    recordSyncError("sync", "backup attempt failed: " + ((e && e.message) || e));
+    names.forEach((n) => SYNC_STATE.queue.add(n));
+    // Deliberately NOT SYNC_STATE.online = false, and deliberately not counted
+    // toward the five-failure toast: the connection is not the problem here and
+    // saying otherwise would send the member chasing their signal. The stale
+    // clock and the diagnostics text carry it instead - and after a day,
+    // warnIfStale() says so in the member's own words, whatever the cause.
+    markUnsynced();
+    try { warnIfStale(); } catch (e2) { /* a warning must not become the fault */ }
     clearTimeout(drainTimer);
     drainTimer = setTimeout(drainSyncQueue, 30000);
-  } else {
-    SYNC_STATE.online = true;
-    SYNC_STATE.failures = 0;
-    // Not while something is merely waiting to be allowed up: the work really
-    // is still only on this phone, so the clock it starts stays honest. It is
-    // cleared the moment the hold lifts and the push lands.
-    if (!held.length) clearUnsynced();
-    // Anything NEW in the queue is worth another pass; the held ones have
-    // their own timer above and must not spin.
-    if ([...SYNC_STATE.queue].some((n) => !held.includes(n))) drainSyncQueue();
+  } finally {
+    // Set on entry, cleared here, and nowhere else. It used to be cleared in
+    // three places and missed on every throwing path; one owner is the whole
+    // point - there is no route out of this function that leaves sync off.
+    SYNC_STATE.running = false;
   }
+  if (again) drainSyncQueue();
 }
 
 async function pushStore(name) {
