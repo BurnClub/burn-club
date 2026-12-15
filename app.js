@@ -1096,6 +1096,31 @@ function saveSessionNoteDeletes(settledIds) {
   localStorage.setItem(memberKey(SESSION_NOTE_DELETES_KEY), JSON.stringify(SESSION_NOTE_DELETES));
 }
 
+// COMPLETIONS THE MEMBER HAS DELETED (tester T-112).
+//
+// `completions` is an upsert-only store: sync.js had no way at all to remove
+// one from the server. So deleting a ticked-off cardio session took the
+// workout out of the member's log, and the next pull handed it straight back -
+// points, minutes and all, with no card left on the calendar to explain where
+// it came from. Deleting it again did the same thing again.
+//
+// The local half was fixed in v142 (saveCompletions names the id so the merge
+// cannot read it back off the disk). This is the half that was missing: a
+// tombstone the push can act on, exactly as session notes have had since T-20.
+const COMPLETION_DELETES_KEY = "burnclub-completion-deletes";
+let COMPLETION_DELETES = [];
+function loadCompletionDeletes() {
+  try {
+    const v = JSON.parse(localStorage.getItem(memberKey(COMPLETION_DELETES_KEY)) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) { return []; }
+}
+function saveCompletionDeletes(settledIds) {
+  COMPLETION_DELETES = mergeStoredIdList(
+    memberKey(COMPLETION_DELETES_KEY), COMPLETION_DELETES, settledIds);
+  localStorage.setItem(memberKey(COMPLETION_DELETES_KEY), JSON.stringify(COMPLETION_DELETES));
+}
+
 // The one way a session note is written or removed. Both callers used to do
 // their own `delete SESSION_NOTES[id]`, which is how the removal came to be
 // the only edit that never reached the server.
@@ -10587,6 +10612,7 @@ function init() {
   NOTEBOOK_NOTES = loadNotebookNotes();
   SESSION_NOTES = loadSessionNotes();
   SESSION_NOTE_DELETES = loadSessionNoteDeletes();
+  COMPLETION_DELETES = loadCompletionDeletes();
   MY_HABITS = loadMyHabits();
   HABIT_CHECKS = loadHabitChecks();
   renderHabitsSection();
@@ -11065,6 +11091,15 @@ function removeScheduledItem(id) {
       // hands it straight back - this is the only place a completion is
       // removed locally.
       saveCompletions([item.completedId]);
+      // And the server has to be told, or the next pull brings it back
+      // (tester T-112). Recorded before the push rather than attempted here:
+      // a member on gym wifi may well be offline, and a deletion that only
+      // happens while online is not a deletion.
+      if (COMPLETION_DELETES.indexOf(item.completedId) === -1) {
+        COMPLETION_DELETES.push(item.completedId);
+      }
+      saveCompletionDeletes();
+      queueSync("completions");
     }
   }
   saveScheduledItems(CURRENT_MEMBER.id, list.filter((i) => i.id !== id));

@@ -9500,3 +9500,87 @@ Started a four-round superset, finished set 1, reloaded mid-rest:
 Nine mutations, all caught — including storing `remaining` instead of the
 deadline, re-opening an expired card, and leaving the card tag set on dismiss
 (which would have persist() keep writing a card that is not on the screen).
+
+## T-112: a deleted workout came back from the server
+
+Shipped in `burnclub-v149`, 2026-12-14.
+
+`completions` was **upsert-only**. sync.js had exactly four `.delete()` calls
+and every one was in `pushReplace` or `pushSessionNotes`, so there was no way
+at all to remove a completion from the server. A member who ticked off a
+scheduled cardio session and then deleted that session watched the workout
+leave their log — and get handed straight back at the next sign-in, points and
+minutes included, with no card left on the calendar to explain where they came
+from. Deleting it again did the same thing again.
+
+The **local** half was fixed in v142: `saveCompletions(removedIds)` names the
+id so the merge cannot read it back off the disk. This was the other half. And
+it is exactly why the v142 test did not catch it — it asserts against the local
+disk copy, which was right, while the server row sat there untouched.
+
+### The cascade that looks like it covers the weights does not fire
+
+```sql
+completion_id bigint references completions(id) on delete cascade
+```
+
+That is on `lifts`, and it never does anything: **sync.js never writes
+`completion_id`.** Weights are written the moment a workout ends, before any
+server id exists, so lifts are linked by `completion_client_id` and
+`completion_id` is always null. Deleting the completion alone would leave its
+weights behind for ever — which is the orphan the tester had to clear by hand
+with their own SQL. `session_notes` has no foreign key to completions at all.
+
+So all three go, **children first**: a half-done delete should leave the
+workout standing rather than leave rows pointing at nothing.
+
+### Guards, because this one deletes real workout history
+
+- **Never an empty `.in()` list.** An `.in()` on nothing is a query whose
+  meaning depends on the client, and this is the one place that must not be
+  open to interpretation.
+- **Every delete scoped to `member_id`**, belt and braces over RLS — the same
+  rule the pulls follow, and for the same reason: the staff-read policy makes
+  "may this account see this row" legitimately true for more rows than the
+  member app ever means to touch.
+- **A failed delete fails the push** and leaves the tombstone, so the deletion
+  is retried. Settling it on a failure would lose the member's deletion
+  silently and for good.
+- Capped at 50 per push. A tombstone list long enough to need batching means
+  something has gone wrong elsewhere, which is not a reason to send a URL the
+  server refuses.
+
+### The `queueSync` does double duty
+
+`keepsLocalEdit()` is `stillDirty.has(name) && (hadPulled(name) ||
+!REPLACE_STORES.has(name))`, and `completions` is not a replace store — so a
+**dirty** completions store is one the pull skips entirely. Without the
+`queueSync("completions")` in `removeScheduledItem`, the store is clean, the
+next pull runs before the push, and the deleted workout reappears in the log
+until the push finally lands. Easy line to delete by accident; now pinned by a
+test that says why.
+
+### Two things my own test got wrong first
+
+**The stub did the work.** My `saveCompletionDeletes` stand-in modelled the
+real one as a plain filter, so it settled the tombstones itself and the test
+could not tell whether sync.js settled anything — removing the settling line
+changed nothing. Rewritten to mirror `mergeStoredIdList` (a union with the disk
+minus the ids named as settled), and then the mutation that matters bites:
+calling `saveCompletionDeletes()` bare instead of naming `gone`.
+
+**And that showed one line is spare.** With the stub faithful, removing
+`COMPLETION_DELETES = COMPLETION_DELETES.filter(...)` still passes every check,
+because naming `gone` is what actually settles them. Kept and labelled as
+redundant — `pushSessionNotes` has the same pair, and one of the two behaving
+differently would be worse than one being spare.
+
+### Not verified against the real database
+
+The server half is proven against the mock only. Confirming it live would mean
+**deleting a real completion from Jordan's history**, which is what the tester
+declined to do too. What was verified in a real browser is the local half and
+the tombstone: scheduled a cardio session, ticked it off through
+`confirmCompleteScheduled()`, deleted it, and watched the completion count go
+221 → 222 → 221 with `cardio-1797303124928` written to
+`burnclub-completion-deletes`.

@@ -988,6 +988,10 @@ async function pushStore(name) {
     if (name === "preferences") return await pushPreferences();
     if (name === "healthProfile") return await pushHealthProfile();
     if (name === "scheduledItems") return await pushScheduledItems();
+    // Deletions before the upsert, and the generic path below still does the
+    // pushing - completions and their lifts are already wired up there, and a
+    // second copy of that would be one to keep in step for no reason.
+    if (name === "completions" && !(await clearDeletedCompletions())) return false;
 
     const s = syncStores()[name];
     if (!s) return true;
@@ -1529,6 +1533,58 @@ function storedJSON(key, fallback) {
 // The list is only cleared once the server has actually let them go. A failed
 // delete leaves the store dirty, so it is tried again rather than quietly
 // becoming a note that is gone here and present there.
+// How many deleted completions one push clears at a time. A ceiling on the
+// `.in()` list rather than on the work: a tombstone list is normally one or
+// two long, and one long enough to need batching means something has gone
+// wrong elsewhere - which is not a reason to send a URL the server refuses.
+const COMPLETION_DELETE_BATCH = 50;
+
+// REMOVING A COMPLETION FROM THE SERVER (tester T-112).
+//
+// `completions` was upsert-only - sync.js had four `.delete()` calls and every
+// one was in pushReplace or pushSessionNotes. A member deleting a ticked-off
+// cardio session watched the workout leave their log and come back at the next
+// sign-in with its points, and deleting it again did the same thing again.
+//
+// THE CASCADE DOES NOT FIRE. `lifts.completion_id references completions(id)
+// on delete cascade` looks like it covers the weights, but sync.js never
+// writes `completion_id`: weights are written the moment a workout ends,
+// before any server id exists, so lifts are linked by `completion_client_id`
+// and `completion_id` is always null. Deleting the completion alone would
+// leave its lifts behind for ever - the orphan the tester had to clear by
+// hand. `session_notes` has no foreign key to completions at all.
+//
+// So all three go, CHILDREN FIRST: a half-done delete should leave the
+// completion standing rather than leave rows pointing at nothing.
+async function clearDeletedCompletions() {
+  const gone = (typeof COMPLETION_DELETES !== "undefined" ? COMPLETION_DELETES : [])
+    .slice(0, COMPLETION_DELETE_BATCH);
+  // Never with an empty list. An `.in()` on nothing is a query whose meaning
+  // depends on the client, and the one thing this must never be is a delete
+  // whose scope is open to interpretation.
+  if (!gone.length) return true;
+  const scoped = (table, col) => SB.from(table).delete()
+    .eq("member_id", AUTH_MEMBER.id)
+    .in(col, gone);
+  const lifts = await scoped("lifts", "completion_client_id");
+  if (lifts.error) { recordSyncError("lifts", "remove: " + lifts.error.message); return false; }
+  const notes = await scoped("session_notes", "completion_client_id");
+  if (notes.error) { recordSyncError("session_notes", "remove: " + notes.error.message); return false; }
+  const done = await scoped("completions", "client_id");
+  if (done.error) { recordSyncError("completions", "remove: " + done.error.message); return false; }
+  // Belt and braces, and PROVEN REDUNDANT: removing this line changes no test,
+  // because naming `gone` below is what actually settles them. Kept only
+  // because pushSessionNotes has the same pair and one of the two behaving
+  // differently would be worse than one of them being spare.
+  COMPLETION_DELETES = COMPLETION_DELETES.filter((id) => gone.indexOf(id) === -1);
+  // `gone` HAS to be named, for the same reason pushSessionNotes names its
+  // own: the save unions with what is on disk, and a union on its own would
+  // read these settled ids straight back off it and re-send the delete on
+  // every push for ever. That trap cost a day on T-20's fix.
+  if (typeof saveCompletionDeletes === "function") saveCompletionDeletes(gone);
+  return true;
+}
+
 async function pushSessionNotes() {
   const gone = (typeof SESSION_NOTE_DELETES !== "undefined" ? SESSION_NOTE_DELETES : []).slice();
   if (gone.length) {
