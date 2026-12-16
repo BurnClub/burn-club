@@ -30,10 +30,17 @@ function braceMatch(src, from) {
   }
   throw new Error("unbalanced braces");
 }
+// saveCheckin's parameters are DESTRUCTURED, so the first { after the name is
+// the parameter object and not the body. Match the parens first, then the body.
 function liftFunction(name) {
   var at = APP.indexOf("\nfunction " + name + "(");
   if (at < 0) throw new Error(name + "() is gone from app.js");
-  return braceMatch(APP, at + 1);
+  var depth = 0, i = APP.indexOf("(", at);
+  for (; i < APP.length; i++) {
+    if (APP[i] === "(") depth++;
+    else if (APP[i] === ")") { depth--; if (depth === 0) break; }
+  }
+  return APP.slice(at + 1, i + 1) + braceMatch(APP, i + 1);
 }
 
 var STORE = {};
@@ -55,6 +62,11 @@ var SESSION_NOTE_DELETES = [];
 var SESSION_NOTES_TOUCHED = new Set();
 // Same idea one store along: which (day, habit) ticks this page has made.
 var HABIT_CHECKS_TOUCHED = new Set();
+// And one more: which DAYS this page has checked in on.
+var CHECKINS_TOUCHED = new Set();
+// saveCheckin() always writes "today", so this is how a test picks the day.
+var TODAY = "2026-12-16";
+function dateKey() { return TODAY; }
 var SYNCED = [];
 function queueSync(name) { SYNCED.push(name); }
 
@@ -65,12 +77,24 @@ eval(liftFunction("mergeWithStoredChecks"));
 eval(liftFunction("mergeStoredIdList"));
 eval(liftFunction("saveBenchmarkResults"));
 eval(liftFunction("saveCheckins"));
+eval(liftFunction("checkinFor"));
+// The REAL one. Mirroring it in the test is how the habit-check block came to
+// be exercising its own fake (2026-12-13): gutting the shipped function left
+// every check passing.
+eval(liftFunction("saveCheckin"));
 eval(liftFunction("saveSessionNotes"));
 eval(liftFunction("saveSessionNoteDeletes"));
 eval(liftFunction("saveHabitChecks"));
 eval(liftFunction("setSessionNote"));
 
 function disk(key) { try { return JSON.parse(STORE[key + SUFFIX]); } catch (e) { return "unparseable"; } }
+
+// These files explain the old behaviour in prose, so a search for a symbol
+// hits the note about the bug rather than the code. Strip before searching.
+function stripTestComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+var SRC = stripTestComments(APP);
 
 // ---------------- benchmark results: keyed on id ----------------
 
@@ -91,15 +115,27 @@ check(tabB.some(function (r) { return r.id === "br-A"; }),
   "and tab B's own list picks tab A's up, so its next save does not drop it");
 
 // ---------------- check-ins: keyed on the date ----------------
+// Driven through the REAL saveCheckin(), which is the only thing that writes
+// a check-in. Setting CHECKINS by hand and calling saveCheckins() tests a path
+// no member can reach, and since the touched rule landed it tests the wrong
+// answer too: a save that recorded no touch is meant to lay nothing over disk.
+
+// Each tab is a page load: its own list AND its own touched set.
+function onTab(list, touched) { CHECKINS = list; CHECKINS_TOUCHED = touched; }
 
 STORE[CHECKIN_STORAGE_KEY + SUFFIX] = JSON.stringify([{ date: "2026-10-01", mental: 3 }]);
 tabA = [{ date: "2026-10-01", mental: 3 }];
 tabB = [{ date: "2026-10-01", mental: 3 }];
+var touchedA = new Set(), touchedB = new Set();
 
-tabA.push({ date: "2026-11-01", mental: 5 });
-CHECKINS = tabA; saveCheckins(); tabA = CHECKINS;
-tabB.push({ date: "2026-11-02", mental: 1 });
-CHECKINS = tabB; saveCheckins(); tabB = CHECKINS;
+TODAY = "2026-11-01";
+onTab(tabA, touchedA);
+saveCheckin({ mental: 5, physical: 3, sleepHours: 7, sleepQuality: 3, note: "" });
+tabA = CHECKINS;
+TODAY = "2026-11-02";
+onTab(tabB, touchedB);
+saveCheckin({ mental: 1, physical: 2, sleepHours: 5, sleepQuality: 2, note: "" });
+tabB = CHECKINS;
 
 var dates = disk(CHECKIN_STORAGE_KEY).map(function (c) { return c.date; });
 check(dates.indexOf("2026-11-01") > -1 && dates.indexOf("2026-11-02") > -1,
@@ -107,16 +143,105 @@ check(dates.indexOf("2026-11-01") > -1 && dates.indexOf("2026-11-02") > -1,
 
 // A second check-in on a date that exists EDITS that row. The merge must not
 // turn an edit into a second row for the same day.
-CHECKINS = disk(CHECKIN_STORAGE_KEY);
-CHECKINS.find(function (c) { return c.date === "2026-11-01"; }).mental = 1;
+TODAY = "2026-11-01";
+onTab(disk(CHECKIN_STORAGE_KEY), new Set());
 var was = CHECKINS.length;
-saveCheckins();
+saveCheckin({ mental: 1, physical: 1, sleepHours: 4, sleepQuality: 1, note: "" });
 var edited = disk(CHECKIN_STORAGE_KEY);
 check(edited.length === was
    && edited.filter(function (c) { return c.date === "2026-11-01"; }).length === 1
    && edited.find(function (c) { return c.date === "2026-11-01"; }).mental === 1,
   "and editing one keeps a single row for that day, with the new value - the "
   + "date IS the identity here, so an edit must not become a duplicate");
+
+// ---- the hole the four-store fix left behind (measured 2026-12-15) ----
+// A tab cannot tell a row it WROTE from one it merely LOADED at boot. Tab B
+// has had the page open since this morning; it never opened yesterday's entry.
+// Logging TODAY used to lay its whole boot list over the disk, reverting a
+// correction tab A had made to YESTERDAY - and then queueSync("checkins")
+// carried the revert to every other device.
+STORE[CHECKIN_STORAGE_KEY + SUFFIX] = JSON.stringify(
+  [{ date: "2026-12-15", mental: 3, note: "rough day" }]);
+tabA = JSON.parse(STORE[CHECKIN_STORAGE_KEY + SUFFIX]);
+tabB = JSON.parse(STORE[CHECKIN_STORAGE_KEY + SUFFIX]);
+touchedA = new Set(); touchedB = new Set();
+
+TODAY = "2026-12-15";
+onTab(tabA, touchedA);
+saveCheckin({ mental: 5, physical: 4, sleepHours: 8, sleepQuality: 4, note: "actually fine" });
+tabA = CHECKINS;
+check(disk(CHECKIN_STORAGE_KEY)[0].mental === 5, "tab A's correction reaches the disk");
+
+TODAY = "2026-12-16";
+onTab(tabB, touchedB);
+saveCheckin({ mental: 4, physical: 4, sleepHours: 7, sleepQuality: 4, note: "" });
+var both = disk(CHECKIN_STORAGE_KEY);
+var yesterday = both.find(function (c) { return c.date === "2026-12-15"; });
+check(yesterday.mental === 5 && yesterday.note === "actually fine",
+  "a tab logging TODAY does not revert another tab's correction to YESTERDAY - "
+  + "it never opened that day, so its boot copy is not an opinion about it");
+check(!!both.find(function (c) { return c.date === "2026-12-16"; }),
+  "while the day it DID write still lands");
+
+// The other direction, so this is "only what this tab did" and not "the disk
+// always wins": a tab that opens a day and deliberately lowers a score must
+// still be able to, even though the disk holds something higher.
+TODAY = "2026-12-15";
+onTab(disk(CHECKIN_STORAGE_KEY), new Set());
+saveCheckin({ mental: 1, physical: 1, sleepHours: 3, sleepQuality: 1, note: "worse again" });
+var lowered = disk(CHECKIN_STORAGE_KEY).find(function (c) { return c.date === "2026-12-15"; });
+check(lowered.mental === 1 && lowered.note === "worse again",
+  "a deliberate rewrite still goes through, downwards as well as up");
+
+// Lifting saveCheckin() is what makes the two checks above mean anything, but
+// only while it is the function that records the touch. Pinned in the source,
+// because a mirror of it in this file would pass with the real one gutted -
+// which is exactly how the habit-check block went quietly vacuous.
+var saveCheckinSrc = stripTestComments(liftFunction("saveCheckin"));
+check(/CHECKINS_TOUCHED\.add\(/.test(saveCheckinSrc),
+  "saveCheckin() records the day it wrote");
+check(saveCheckinSrc.indexOf("CHECKINS_TOUCHED.add(") < saveCheckinSrc.indexOf("saveCheckins()"),
+  "and does it BEFORE saving, or the merge runs without knowing");
+check(/touchedIds/.test(stripTestComments(liftFunction("mergeWithStoredRows"))),
+  "and the row merge is the one that takes a touched set");
+check(/CHECKINS_TOUCHED/.test(stripTestComments(liftFunction("saveCheckins"))),
+  "and saveCheckins() hands it over");
+
+// The contract at the level it is DEFINED, not just as today's one caller
+// happens to use it. An empty set means "this tab wrote nothing", which is a
+// different thing from passing no set at all, and the next store to take this
+// rule will depend on the difference.
+STORE["merge-probe" + SUFFIX] = JSON.stringify([{ date: "d1", v: "disk" }]);
+var nothingTouched = mergeWithStoredRows(
+  "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
+  function (c) { return c && c.date; }, null, new Set());
+check(nothingTouched.length === 1 && nothingTouched[0].v === "disk",
+  "an EMPTY touched set lays nothing over the disk - it is not the same as "
+  + "passing no set, which still means whole-list-wins for the other stores");
+var noSetAtAll = mergeWithStoredRows(
+  "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
+  function (c) { return c && c.date; });
+check(noSetAtAll[0].v === "stale boot copy",
+  "and a caller that passes no set is unaffected, so completions and "
+  + "benchmarkResults keep the behaviour they were given");
+
+// Per PAGE LOAD is the whole mechanism. A touched set that survived a reload
+// would let a tab claim it "wrote" a day it opened yesterday, which is the bug
+// again with extra steps. Checked in the source because the test supplies its
+// own sets and so cannot see where the shipped ones come from.
+[["SESSION_NOTES_TOUCHED", "session notes"],
+ ["HABIT_CHECKS_TOUCHED", "habit checks"],
+ ["CHECKINS_TOUCHED", "check-ins"]].forEach(function (pair) {
+  var name = pair[0];
+  var decl = SRC.split("\n").filter(function (l) { return l.indexOf("const " + name + " =") > -1; });
+  check(decl.length === 1 && /= new Set\(\);\s*$/.test(decl[0]),
+    "the " + pair[1] + " touched set starts empty on every page load");
+  var persisted = SRC.split("\n").filter(function (l) {
+    return l.indexOf(name) > -1 && /localStorage|persistSeed/.test(l);
+  });
+  check(persisted.length === 0,
+    "and is never written to or read from storage");
+});
 
 // ---------------- session notes: a map, with tombstones ----------------
 
@@ -247,7 +372,7 @@ check(habitTouchedDecl.indexOf("localStorage") === -1 && /new Set\(\s*\)/.test(h
 
 // Comment-stripped here rather than reusing the file's `CODE`, which is not
 // declared until the replace-store checks further down.
-var SRC = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+// SRC is defined near the top, beside stripTestComments().
 var toggle = SRC.slice(SRC.indexOf("function toggleHabit("));
 toggle = toggle.slice(0, toggle.indexOf("\n}"));
 var touchAt = toggle.indexOf("HABIT_CHECKS_TOUCHED.add(checkTouchKey(key, habitId))");

@@ -452,7 +452,23 @@ function mergeStoredIdList(key, mine, settledIds) {
 //
 // A row with no usable id cannot be matched, so it is kept rather than
 // guessed at: a duplicate is a cosmetic problem, a dropped workout is not.
-function mergeWithStoredRows(key, mine, idOf, removedIds) {
+//
+// `touchedIds` is the same rule the session-note and habit-check merges use:
+// a tab cannot tell a row it WROTE from one it merely LOADED at boot, and
+// laying the second kind over the disk reverts whatever another tab did to it.
+// Measured on check-ins (2026-12-15): tab A corrects yesterday, tab B - which
+// never opened that day - logs today, and tab A's correction is replaced by
+// tab B's boot copy. It then SYNCS, so the revert reaches every device.
+//
+// Optional on purpose. Callers that pass nothing keep the old
+// whole-list-wins behaviour, so this is per-store rather than a change to
+// every row store at once.
+//
+// Scoped to the CONFLICT case only - a row in both lists. A row that exists
+// only in `mine` is still appended, touched or not: deciding that an untouched
+// row missing from disk must have been deleted elsewhere is the "a union
+// cannot express cleared" problem, and guessing it here would drop real work.
+function mergeWithStoredRows(key, mine, idOf, removedIds, touchedIds) {
   let stored = [];
   try {
     const raw = localStorage.getItem(key);
@@ -463,6 +479,9 @@ function mergeWithStoredRows(key, mine, idOf, removedIds) {
     return mine;
   }
   const gone = new Set(removedIds || []);
+  // An EMPTY set still gates: a save that recorded no touches should lay
+  // nothing over the disk. Only an absent argument means "no gating".
+  const touched = touchedIds ? new Set(touchedIds) : null;
   const out = [];
   const taken = new Set();
   const byId = new Map();
@@ -473,7 +492,16 @@ function mergeWithStoredRows(key, mine, idOf, removedIds) {
   stored.forEach((row) => {
     const id = idOf(row);
     if (id !== undefined && id !== null && id !== "" && gone.has(id)) return;
-    if (byId.has(id)) { out.push(byId.get(id)); taken.add(id); return; }
+    if (byId.has(id)) {
+      // Taken either way, so the pass below does not append a second copy.
+      // Belt and braces, and PROVEN REDUNDANT: marking only the "mine wins"
+      // branch changes no test, because the second pass also checks `out` by
+      // id. Kept because relying on that check to notice is less obvious than
+      // saying the row is dealt with, and the cost is one Set insert.
+      taken.add(id);
+      out.push(touched && !touched.has(id) ? row : byId.get(id));
+      return;
+    }
     out.push(row);
   });
   (mine || []).forEach((row) => {
@@ -916,6 +944,11 @@ function renderPRBanner(prs) {
 const CHECKIN_STORAGE_KEY = "burnclub-checkins";
 const CHECKIN_DISMISS_KEY = "burnclub-checkin-dismissed";
 let CHECKINS = [];
+// Which days THIS PAGE LOAD has written. Per tab, in memory, never persisted
+// and never synced — persisting it would defeat the point, since the whole
+// question is what this tab did since it booted. The date is the identity of a
+// check-in, so the date is what goes in here.
+const CHECKINS_TOUCHED = new Set();
 
 function loadCheckins() {
   const stored = localStorage.getItem(memberKey(CHECKIN_STORAGE_KEY));
@@ -935,8 +968,13 @@ function loadCheckins() {
 function saveCheckins() {
   // Keyed on the date: one row per day, and a second check-in on the same day
   // edits that row rather than adding one. Nothing removes a check-in locally.
+  //
+  // Only the days this tab actually wrote lay over the disk. Without that, a
+  // tab that has had the page open since this morning reverts any correction
+  // another tab made to an earlier day, simply by logging today.
   CHECKINS = mergeWithStoredRows(
-    memberKey(CHECKIN_STORAGE_KEY), CHECKINS, (c) => c && c.date);
+    memberKey(CHECKIN_STORAGE_KEY), CHECKINS, (c) => c && c.date,
+    null, CHECKINS_TOUCHED);
   localStorage.setItem(memberKey(CHECKIN_STORAGE_KEY), JSON.stringify(CHECKINS));
   queueSync("checkins");
 }
@@ -961,6 +999,9 @@ function saveCheckin({ mental, physical, sleepHours, sleepQuality, note }) {
     CHECKINS.push({ date, ...fields, sharedAt: null });
   }
   CHECKINS.sort((a, b) => (a.date < b.date ? -1 : 1));
+  // BEFORE the save, or the merge inside it runs without knowing this day was
+  // written and drops the member's own entry back to the disk copy.
+  CHECKINS_TOUCHED.add(date);
   saveCheckins();
 }
 

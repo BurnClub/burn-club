@@ -9856,3 +9856,94 @@ and the functions behave correctly when called directly, but the roster itself
 needs Chris's or Kelly's coach credentials, which I do not have and will not
 use. The habit cap is source-checked rather than behaviour-checked, because
 without the limit the mock still returns every row.
+
+# Check-ins: only what this tab wrote (v151)
+
+The last of the four stores from the two-tabs sweep to still have it. Same
+shape as session notes and habit checks, and the same one-line cause: **a tab
+cannot tell a row it WROTE from one it merely LOADED at boot**, and
+`mergeWithStoredRows` laid the whole in-memory list over the disk either way.
+
+Measured:
+
+```
+disk at boot      [{"date":"2026-12-15","mental":3,"note":"rough day"}]
+after tab A edit  [{"date":"2026-12-15","mental":5,"note":"actually fine"}]
+after tab B logs  [{"date":"2026-12-15","mental":3,"note":"rough day"}, {today}]
+```
+
+Tab B had the page open since the morning and never opened yesterday's entry.
+Logging TODAY reverted a correction tab A had made to YESTERDAY — and then
+`queueSync("checkins")` carried the revert to every other device. The member
+sees their own edit undo itself with no action that could explain it.
+
+`mergeWithStoredRows` now takes an optional `touchedIds`, and `CHECKINS_TOUCHED`
+is a per-page-load Set that `saveCheckin()` adds the date to **before** saving.
+Three things worth keeping straight about it:
+
+- **Optional on purpose.** `completions` and `benchmarkResults` pass nothing and
+  keep whole-list-wins, so this is per-store rather than a change to every row
+  store at once.
+- **An empty set still gates.** A save that recorded no touch lays nothing over
+  the disk; only an *absent* argument means "no gating". That distinction is the
+  contract the next store to take this rule will depend on, so it is checked
+  directly against the merge rather than only through today's one caller.
+- **Scoped to the conflict case.** A row that exists only in `mine` is still
+  appended, touched or not. Deciding that an untouched row missing from disk
+  must have been deleted elsewhere is the "a union cannot express cleared"
+  problem, and guessing it here would drop real work.
+
+The rule is "only what this tab did", not "the disk always wins": a tab that
+genuinely opens a day and lowers a score still rewrites it. Checked in both
+directions, in the harness and in two real browser tabs.
+
+## The existing checks had to be rewritten, again
+
+The old check-in block set `CHECKINS` by hand and called `saveCheckins()` — a
+path no member can reach, and since the touched rule landed, one that tests the
+wrong answer. Rewritten to drive the **real `saveCheckin()`**, which is the only
+thing that writes a check-in. Lifting it needed a better `liftFunction()`: its
+parameters are destructured, so the first `{` after the name is the parameter
+object and brace-matching from there returns a fragment.
+
+This is the second time this file has gone vacuous under a touched rule. The
+guard is the same as last time and it is a source check, because a mirror of
+`saveCheckin()` written in the test would pass with the real one gutted: that
+`saveCheckin()` records the touch, and records it BEFORE saving.
+
+Added one more pin that was missing for all three stores: the touched sets start
+empty on every page load and are never read from or written to storage. A set
+that survived a reload would let a tab claim it wrote a day it opened yesterday
+— the bug again with extra steps. The test supplies its own sets, so it cannot
+see where the shipped ones come from; hence the source.
+
+## A mutant that does not parse reads as "survived"
+
+Two mutations came back SURVIVED that had simply broken the file: `&&` written
+through a bash heredoc arrived as `\&\&`. A mutant that will not parse runs no
+checks, prints no FAIL, and a harness counting only FAIL lines calls that a
+gap in the tests. Same family as the three run.sh bugs: **the failure mode of a
+checking tool is to report success.**
+
+Mutations now go through a file rather than bash quoting, and the runner
+refuses a mutant that does not parse or that produces zero passing checks.
+
+## completions has the same hole — measured, NOT fixed
+
+Found while mutation-testing this: gating `completions` with an always-empty
+touched set breaks nothing in the whole suite, which means nothing pins its
+current behaviour either way. Checked directly:
+
+```
+after the slider  rpe=9
+after tab B logs  rpe=5
+```
+
+The trigger is much narrower than check-ins. The only edit to an existing
+completion is the RPE slider on the finish screen, and that screen is only
+reachable immediately after finishing — so a second tab has to be opened in the
+window between finishing the workout and dragging the slider. Real, and it
+syncs, but it needs a particular sequence rather than just two tabs left open.
+
+Left for Chris to call, since the ask was check-ins. `benchmarkResults` has not
+been measured.
