@@ -9780,3 +9780,79 @@ The full-disk path is proven in the harness and, for the guarded write and the
 `finally`, in a real browser against Chrome's own `QuotaExceededError`. What is
 NOT verified is a signed-in member on a genuinely full phone, because producing
 that on Chris's live account means deliberately filling his storage.
+
+# "Never" is a claim about the whole table (T-117, v151)
+
+The member roster's "last active" column derived one date per member by
+selecting **every completion row the gym has ever recorded** — no order, no
+limit — and keeping the newest per member on the client.
+
+Slow is the least of it. PostgREST applies its own max-rows cap and returns the
+truncated page with **no error**, so once the table passes that cap the column
+starts reading "Never" for members who trained this morning. Exactly the shape
+of T-110, which kept the oldest 1000 messages for the same reason, and exactly
+as quiet.
+
+"Never" is the word a coach acts on. It means *this person has not started* —
+the one thing worth seeing from across the room during a trial. Being wrong
+about it is the entire harm, which is why bounding the query is only half a fix.
+
+## Both halves
+
+**Newest-first and bounded.** `.order("performed_on", { ascending: false })
+.limit(ACTIVITY_SCAN_ROWS)`. Ordering matters as much as the cap: newest-first
+means the first row seen for a member is their latest, so a full window can only
+ever cost us the people who have been quiet **longest** — never the ones who
+trained today. Ordered the other way, a cap hides exactly the people the column
+exists to find.
+
+**And the column stops overclaiming.** The scan records the oldest date it
+actually reached, but only when the page came back full — a short page means we
+read the whole table and "Never" is the truth. A member with no row inside a
+truncated window now reads `Nothing since Nov 1`, with the date in the text so
+the claim can be checked, instead of a word that means something stronger than
+anything we know.
+
+`member_habits` got the same treatment. One row per habit per member, so it is
+small — but it is the same unbounded shape, and a truncated page there silently
+drops habits off the roster. Bounded, and it says so if it ever fills.
+
+The caps are deliberately generous (20k / 5k). They exist so that a quiet
+failure becomes a loud one, not to ration rows.
+
+# Member text in a coach's page (T-118, v151)
+
+`<strong>${a.memberName}</strong> completed ${a.workoutTitle}` straight into
+`innerHTML`. Inert today — the feed is an empty seed — but the seed's own
+comment says completions are the next slice of admin to move onto the backend,
+and both of those fields are member-authored. The page holding this is the one
+with a **staff** session in it, so the direction of travel is member → coach.
+
+The tester filed two sites. There were **five**, in four places: both activity
+feed rows, the community list's poster and post body, and the top-circuits
+title. The community pair is the same shape from the same era and the same
+plan to go live.
+
+I swept the rest of `admin/app.js` rather than trusting the filed list — 416
+interpolations inside HTML, almost all literal class names, numbers and seed
+content. Everything already wired to live data was correctly escaped: the
+inbox, message bubbles, coach notes, auth events, the member table. `rpeLabel()`
+interpolates raw, and is fine for a different reason worth writing down —
+`rpe int check (rpe between 1 and 10)` means the database refuses anything else.
+
+Because the arrays are empty, none of this is observable by running the app.
+That is the argument for checking the source: the escape has to already be
+there on the day someone wires these up, not be noticed afterwards.
+
+## Verification limits on both
+
+14 mutations, all caught — including mutating each activity-feed row separately,
+so neither is covered only by the other. The behaviour side of T-117 is driven
+through the real `loadRealMembers()` and `lastActiveLabel()` lifted out of
+admin, against a seeded table larger than the scan.
+
+What is **not** verified: anything past the admin login. The page boots clean
+and the functions behave correctly when called directly, but the roster itself
+needs Chris's or Kelly's coach credentials, which I do not have and will not
+use. The habit cap is source-checked rather than behaviour-checked, because
+without the limit the mock still returns every row.

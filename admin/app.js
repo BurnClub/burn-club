@@ -606,7 +606,7 @@ function renderGroupDetail() {
   const feed = ACTIVITY_FEED.filter((a) => memberIds.has(a.memberId));
   document.getElementById("group-activity-feed").innerHTML = feed.map((a) => `
     <div class="activity-feed-row" data-action="edit-member" data-member-id="${a.memberId}">
-      <div class="activity-feed-text"><strong>${a.memberName}</strong> completed ${a.workoutTitle}</div>
+      <div class="activity-feed-text"><strong>${esc(a.memberName)}</strong> completed ${esc(a.workoutTitle)}</div>
       <div class="activity-feed-meta">
         <span class="activity-feed-rpe">${rpeLabel(a.rpe)}</span>
         <span class="activity-feed-time">${a.time}</span>
@@ -1251,14 +1251,14 @@ function renderDashboard() {
   document.getElementById("stat-avg-streak").textContent = ANALYTICS.avgStreak;
 
   document.getElementById("top-circuits-list").innerHTML = ANALYTICS.topCircuits
-    .map((c) => `<div class="top-circuit-row"><span>${c.title}</span><span>${c.completions} completions</span></div>`)
+    .map((c) => `<div class="top-circuit-row"><span>${esc(c.title)}</span><span>${c.completions} completions</span></div>`)
     .join("");
 
   document.getElementById("activity-feed-list").innerHTML = ACTIVITY_FEED
     .map(
       (a) => `
         <div class="activity-feed-row" data-action="edit-member" data-member-id="${a.memberId}">
-          <div class="activity-feed-text"><strong>${a.memberName}</strong> completed ${a.workoutTitle}</div>
+          <div class="activity-feed-text"><strong>${esc(a.memberName)}</strong> completed ${esc(a.workoutTitle)}</div>
           <div class="activity-feed-meta">
             <span class="activity-feed-rpe">${rpeLabel(a.rpe)}</span>
             <span class="activity-feed-time">${a.time}</span>
@@ -6510,6 +6510,17 @@ let SERVER_MESSAGES = [];
 // stops it being a wrong answer in the meantime.
 let SERVER_PROGRAMS = [];
 
+// Caps on the two roster-building scans. Generous — these exist so a quiet
+// failure becomes a loud one, not to ration rows: at 20k a gym of 200 members
+// would need 100 sessions each before the window closes at all, and even then
+// it closes on the people who trained longest ago rather than on everybody.
+const ACTIVITY_SCAN_ROWS = 20000;
+const HABIT_SCAN_ROWS = 5000;
+// The oldest `performed_on` the last activity scan reached, or null when the
+// scan read the whole table. A member with no completion inside the window is
+// "nothing since then", which is not the same claim as "Never".
+let ACTIVITY_SCAN_FLOOR = null;
+
 function adminMessagingLive() {
   return typeof SB !== "undefined" && !!SB && !!ADMIN_STAFF;
 }
@@ -6535,8 +6546,27 @@ async function loadRealMembers() {
   const [rows, priv, acts, habits] = await Promise.all([
     SB.from("members").select("id,email,first_name,last_name,program_id,start_date,access,role,member_since,badge,last_seen,last_seen_agent").order("first_name"),
     SB.from("member_private").select("member_id,coach_notes,status,point_adjustment"),
-    SB.from("completions").select("member_id,performed_on"),
-    SB.from("member_habits").select("member_id,label"),
+    // NEWEST first and bounded, both on purpose (tester T-117).
+    //
+    // This was `select("member_id,performed_on")` with no limit and no order,
+    // to derive ONE date per member: every completion row the gym has ever
+    // recorded, pulled across the wire so the newest of each could be kept.
+    // Slow is the least of it. PostgREST applies its own max-rows cap and
+    // returns the truncated page with NO error, so once the table passes that
+    // cap the column silently starts reading "Never" for members who trained
+    // this morning - and "Never" is exactly the word a coach acts on. The same
+    // shape as T-110, which kept the oldest 1000 messages for the same reason.
+    //
+    // Newest-first means the FIRST row seen for a member is their latest, so a
+    // cap can only ever cost us people who have been quiet longest - and the
+    // oldest date in the window tells us how far back we actually saw, so
+    // those people can be reported honestly instead of as "Never".
+    SB.from("completions").select("member_id,performed_on")
+      .order("performed_on", { ascending: false }).limit(ACTIVITY_SCAN_ROWS),
+    // One row per habit per member, so this is small - but it is the same
+    // unbounded shape, and a truncated page here silently drops habits off the
+    // roster. Bounded and checked rather than trusted.
+    SB.from("member_habits").select("member_id,label").limit(HABIT_SCAN_ROWS),
   ]);
   if (rows.error) { console.warn("[admin] members:", rows.error.message); return; }
   REAL_MEMBERS = rows.data || [];
@@ -6550,6 +6580,17 @@ async function loadRealMembers() {
   (acts.data || []).forEach((r) => {
     if (!lastBy[r.member_id] || r.performed_on > lastBy[r.member_id]) lastBy[r.member_id] = r.performed_on;
   });
+  // How far back this scan actually saw. Only meaningful if it was truncated:
+  // a short page means we read the whole table and "Never" is the truth.
+  const actRows = (acts.data || []).length;
+  ACTIVITY_SCAN_FLOOR = actRows >= ACTIVITY_SCAN_ROWS
+    ? (acts.data || []).reduce((a, r) => (!a || r.performed_on < a ? r.performed_on : a), null)
+    : null;
+  if (acts.error) console.warn("[admin] completions:", acts.error.message);
+  if (habits.error) console.warn("[admin] member_habits:", habits.error.message);
+  if ((habits.data || []).length >= HABIT_SCAN_ROWS) {
+    console.warn("[admin] member_habits hit the scan cap; the roster may be missing habits");
+  }
   const habitsBy = {};
   (habits.data || []).forEach((r) => { (habitsBy[r.member_id] = habitsBy[r.member_id] || []).push(r.label); });
 
@@ -8013,6 +8054,17 @@ const MEMBER_ACCESS_LABELS = { home: "Home", gym: "Gym", both: "Combo" };
 // "3 days ago" beats a date here: the question this column answers is whether
 // someone has gone quiet, and that is a duration, not a day.
 function lastActiveLabel(iso) {
+  // "Never" is a claim about the whole table, and the scan behind this column
+  // is capped (T-117). If it came back full, all we actually know about a
+  // member with no row in it is that they have nothing since the oldest day we
+  // reached — so say that, rather than the strongest statement available.
+  // A coach reads "Never" as "this person has not started"; being wrong about
+  // that is the reason the cap mattered in the first place.
+  if (!iso && ACTIVITY_SCAN_FLOOR) {
+    const since = new Date(ACTIVITY_SCAN_FLOOR + "T00:00:00")
+      .toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return `<span class="last-active stale" title="More completions than this view reads at once; nothing for this member in the window it scanned.">Nothing since ${esc(since)}</span>`;
+  }
   if (!iso) return `<span class="last-active none">Never</span>`;
   const days = Math.floor((Date.now() - new Date(iso + "T00:00:00").getTime()) / 86400000);
   if (days <= 0) return `<span class="last-active">Today</span>`;
@@ -9085,8 +9137,8 @@ function renderPosts() {
   document.getElementById("post-table").innerHTML = filtered.map((p) => `
     <div class="post-row ${p.flagged ? "flagged" : ""} ${p.featured ? "featured" : ""}">
       <div class="post-main">
-        <p><span class="post-member">${p.member}</span> — ${p.content}</p>
-        <p class="post-meta">${p.time} · ${p.likes} likes ${p.flagged ? `· ${icon("flag")} Flagged` : ""} ${p.featured ? `· ${icon("star")} Featured` : ""}</p>
+        <p><span class="post-member">${esc(p.member)}</span> — ${esc(p.content)}</p>
+        <p class="post-meta">${esc(p.time)} · ${p.likes} likes ${p.flagged ? `· ${icon("flag")} Flagged` : ""} ${p.featured ? `· ${icon("star")} Featured` : ""}</p>
       </div>
       <div class="post-actions">
         <button class="btn-feature" data-post-action="feature" data-post-id="${p.id}">${p.featured ? "Unfeature" : "Feature"}</button>
