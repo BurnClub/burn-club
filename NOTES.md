@@ -10240,3 +10240,52 @@ yields **no** unit rather than a wrong one: "Stair Stepper — 12".
 The clean fix is a real `unit` on the type, set in Admin → Settings. That needs
 a schema change and a migration for existing rows, so it is Chris's call — and
 existing rows already on the server still carry "undefined" in their titles.
+
+## Phone scripts 3 and 4 on a real iPhone (2026-12-16)
+
+First run of the phone scripts in real iOS Safari, on the Xcode simulator
+(iPhone 17e, iOS 27.3), against `localhost:8420` as the `jordan-p` demo
+profile. No sign-in, so nothing here touched a real account.
+
+Getting in without a password: `?demo=1` reveals the DEMO block at the foot
+of the login screen, and "Preview as Fit & Functional member" enters as
+`jordan-p`. That is the whole route — worth remembering, because the
+simulator gives no way to run JavaScript in the page.
+
+**Script 4 — the keyboard over the check-in note. PASSES.** With the real
+iOS keyboard up, the note box, "Save Check-In" and "Not now" are all fully
+visible; the modal scrolls itself clear and the member never has to hunt for
+Save. Safari's form accessory bar (the ^ v ✓ strip) sits below all three.
+
+The first reading of this was WRONG and nearly got written up as a bug. A
+screenshot taken a few seconds after focus showed Save behind the accessory
+bar — that was the layout mid-animation, before iOS had finished scrolling
+the field into view. **The simulator's screenshots lag several seconds behind
+the device, so an early frame is not evidence.** Allowing ~15s to settle gave
+the opposite, correct answer. Same family as the harness bugs that lied about
+results: the instrument reported a state that was never real.
+
+Also checked, because the page looked zoomed afterwards: `.field textarea`
+is `--text-md`, **16px exactly**, which is the threshold at or above which
+iOS does not auto-zoom on focus. The zoom came from my own repeated synthetic
+taps landing as a double-tap, not from the app. Not a bug — but the 16px is
+load-bearing, so don't let inputs drift to 15px.
+
+**Script 3 — backgrounding during a rest. PASSES.** Started Week 2 Chest and
+Tris, finished set 1, and left the rest card open at 0:35. Pressed HOME, stayed
+away two minutes, came back:
+
+- The rest had correctly expired. Set 1 stayed **logged**; set 2 was active.
+  The round was not handed back — which is what T-115 is for.
+- Reloading the page and re-entering the profile still offered "Resume
+  workout?" and landed on exactly that position, so the in-progress record
+  was genuinely on disk, not just alive in a warm tab.
+
+Caveat on what this proves: `persist()` also runs on a heartbeat while the
+page is visible, so a successful restore does not isolate the
+`visibilitychange` → hidden handler at `app.js:10061` from the heartbeat. What
+it does establish is the thing the script was for — **a real iPhone survives
+being backgrounded mid-rest with the workout and the finished set intact.**
+
+Still to do on a phone: scripts 1 and 2 (T-119, T-120) and script 5 (first
+open after a deploy, home-screen install). 1 and 2 need Chris signed in.
