@@ -63,7 +63,15 @@ check(typeof fakeClickEvent() !== "string", "and it is not a string, which is wh
 // ---------------- the door: openCardioLogModal ----------------
 var cardioLogDate = null;
 var cardioSelectedActivity = null;
-var CARDIO_ACTIVITY_TYPES = [{ id: "Walk", unit: "km" }, { id: "Run", unit: "km" }];
+// Shaped like data.js, NOT like what the code wished for. The first version of
+// this stub gave each type a `unit` field, which the real settings have never
+// had - so the test was green while every logged activity was titled
+// "Walk - 5 undefined". A stub that invents a field cannot fail on its absence.
+var CARDIO_ACTIVITY_TYPES = [
+  { id: "Walk", unitLabel: "Distance (mi)", step: "0.1" },
+  { id: "Run", unitLabel: "Distance (mi)", step: "0.1" },
+  { id: "Stair Stepper", unitLabel: "Flights Climbed", step: "1" },
+];
 var OVERLAY = null;
 function renderCardioActivityPicker() {}
 function updateCardioActivityPicker() {}
@@ -107,6 +115,7 @@ function dateKey(d) {
     + "-" + String(d.getDate()).padStart(2, "0");
 }
 var TODAY = dateKey(new Date());
+eval(liftFunction("cardioUnit"));
 eval(liftFunction("logCardioActivity"));
 
 var fromClick = logCardioActivity({ activityType: "Walk", distanceValue: 2, minutes: 30, source: "manual", date: fakeClickEvent() });
@@ -116,6 +125,31 @@ check(fromClick.date === TODAY,
   + "breaks every future sync for the life of the account");
 check(typeof fromClick.date === "string",
   "and what lands in the row is always a string");
+
+// ---------------- the unit the settings never carried ----------------
+check(cardioUnit({ unitLabel: "Distance (mi)" }) === "mi",
+  "the unit comes out of the parenthetical, which is the convention the admin "
+  + "field's own placeholder teaches");
+check(cardioUnit({ unitLabel: "Flights Climbed" }) === "",
+  "a label with no parenthetical yields no unit rather than a guess");
+check(cardioUnit({}) === "" && cardioUnit(undefined) === "",
+  "and a type with no label at all does not throw");
+
+var titled = logCardioActivity({ activityType: "Walk", distanceValue: 5, minutes: 30, source: "manual" });
+check(titled.title === "Walk — 5 mi",
+  "a logged walk is titled with its unit - this is the string the member and "
+  + "the coach both read back, on the device and on the server");
+check(!/undefined/.test(titled.title), "and never the word undefined");
+check(titled.distanceUnit === "mi", "and the row carries the unit too");
+
+var noUnit = logCardioActivity({ activityType: "Stair Stepper", distanceValue: 12, minutes: 15, source: "manual" });
+check(noUnit.title === "Stair Stepper — 12",
+  "a type measured in something with no short unit reads cleanly instead of "
+  + "trailing a guess");
+check(noUnit.distanceUnit === null, "and stores null rather than undefined");
+
+var noDistance = logCardioActivity({ activityType: "Walk", minutes: 20, source: "manual" });
+check(noDistance.title === "Walk", "and an activity with no distance is just its name");
 
 var fromCalendar = logCardioActivity({ activityType: "Run", distanceValue: 5, minutes: 28, source: "manual", date: "2026-12-11" });
 check(fromCalendar.date === "2026-12-11",

@@ -10187,3 +10187,28 @@ and same-millisecond ids collapse in the save merge anyway. But
 `saveBenchmarkScore` has **no logical guard** — it is protected only by its
 button being 0×0 and unhittable by then. Worth knowing the next time that
 markup changes.
+
+## Found while verifying T-119: "Walk — 5 undefined" (v153)
+
+A cardio type carries `unitLabel` — "Distance (mi)", "Flights Climbed" — and
+has **never** carried a bare `unit`. Two lines in `logCardioActivity` read
+`meta.unit` anyway, so every activity logged with a distance was titled
+`Walk — 5 undefined` and stored `distanceUnit: undefined`. The title is pushed
+to the server, so that string is what a member and a coach both read back.
+
+Live, member-visible, and nothing to do with T-119 — found because the browser
+check printed the whole row instead of only the field being fixed.
+
+**The unit tests could not have caught it.** My own stub gave each type a
+`unit` field, so the test exercised a shape the real settings never had. A stub
+that invents a field cannot fail on its absence — the same failure as the mock
+dropping `select()`'s options, one layer up. The stub is now shaped like
+`data.js`, including a type whose label has no parenthetical.
+
+The unit now comes from the parenthetical, which is the convention the admin
+field's own placeholder teaches (`e.g. Distance (m)`). A label without one
+yields **no** unit rather than a wrong one: "Stair Stepper — 12".
+
+The clean fix is a real `unit` on the type, set in Admin → Settings. That needs
+a schema change and a migration for existing rows, so it is Chris's call — and
+existing rows already on the server still carry "undefined" in their titles.

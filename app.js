@@ -1973,12 +1973,34 @@ let cardioSelectedActivity = "Walk";
 // `date` defaults to today (the manual-log and wearable-sync callers), but
 // completing a planned calendar session passes the day it was scheduled for
 // so it lands on the right calendar day (2026-08-12).
+// A cardio type carries `unitLabel` - "Distance (mi)", "Flights Climbed" - and
+// has never carried a bare `unit`. Two lines below read `meta.unit` anyway, so
+// every activity with a distance was titled "Walk - 5 undefined" and stored
+// distanceUnit: undefined, on the device AND on the server, where the title is
+// what a member and a coach both read back. Found 2026-12-16 while checking
+// T-119 through a real click; the unit tests could not see it because they
+// stubbed CARDIO_ACTIVITY_TYPES with a `unit` field that does not exist.
+//
+// The unit is taken from the parenthetical, which is the convention the admin
+// field itself teaches (its placeholder is "e.g. Distance (m)"). A label
+// without one yields no unit rather than a wrong one, so a type named
+// "Flights Climbed" reads "Stair Stepper - 12" and never prints a guess.
+//
+// The clean fix is a real `unit` on the type, set in Admin -> Settings. That
+// needs a schema change and a migration for existing rows, so it is Chris's
+// call; this stops the garbage in the meantime.
+function cardioUnit(meta) {
+  const m = /\(([^)]+)\)/.exec((meta && meta.unitLabel) || "");
+  return m ? m[1].trim() : "";
+}
+
 function logCardioActivity({ activityType, distanceValue, minutes, source, date }) {
   const meta = CARDIO_ACTIVITY_TYPES.find((t) => t.id === activityType) || CARDIO_ACTIVITY_TYPES[0];
+  const unit = cardioUnit(meta);
   const entry = {
     id: `cardio-${Date.now()}`,
     workoutId: null,
-    title: `${activityType}${distanceValue ? ` — ${distanceValue} ${meta.unit}` : ""}`,
+    title: `${activityType}${distanceValue ? ` — ${distanceValue}${unit ? ` ${unit}` : ""}` : ""}`,
     category: "cardio-activity",
     // Type-checked for the same reason as the modal door (T-119). This is the
     // line that actually writes the value a member is stuck with: a row whose
@@ -1992,7 +2014,7 @@ function logCardioActivity({ activityType, distanceValue, minutes, source, date 
     rpe: 5,
     activityType,
     distanceValue,
-    distanceUnit: meta.unit,
+    distanceUnit: unit || null,
     source, // "manual" | "wearable"
   };
   COMPLETIONS.push(entry);
