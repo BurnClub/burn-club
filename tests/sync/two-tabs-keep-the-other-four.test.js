@@ -103,10 +103,24 @@ var SRC = stripTestComments(APP);
 STORE[BENCHMARK_RESULTS_STORAGE_KEY + SUFFIX] = JSON.stringify([{ id: "br-old" }]);
 var tabA = [{ id: "br-old" }], tabB = [{ id: "br-old" }];   // one snapshot, two tabs
 
-tabA.push({ id: "br-A" });
-BENCHMARK_RESULTS = tabA; saveBenchmarkResults(); tabA = BENCHMARK_RESULTS;
-tabB.push({ id: "br-B" });
-BENCHMARK_RESULTS = tabB; saveBenchmarkResults(); tabB = BENCHMARK_RESULTS;
+// A tab is a page load: its own list AND its own touched set. Recording the
+// touch beside the push is what the real writers do - saveBenchmarkLog() and
+// saveBenchmarkScore() both add the id immediately before calling save, and
+// there are source pins further down this file holding them to it. Building a
+// tab that pushes WITHOUT touching models something no member can reach, and
+// before T-120 that difference did not show, so this read as a fair test of a
+// tab. It is not: an untouched row absent from disk is now read as a row
+// another tab deleted, which is exactly what it would mean in the app.
+var tabATouched = new Set(), tabBTouched = new Set();
+function onBenchTab(list, touched) {
+  BENCHMARK_RESULTS = list;
+  BENCHMARK_RESULTS_TOUCHED = touched;
+}
+
+tabA.push({ id: "br-A" }); tabATouched.add("br-A");
+onBenchTab(tabA, tabATouched); saveBenchmarkResults(); tabA = BENCHMARK_RESULTS;
+tabB.push({ id: "br-B" }); tabBTouched.add("br-B");
+onBenchTab(tabB, tabBTouched); saveBenchmarkResults(); tabB = BENCHMARK_RESULTS;
 
 var ids = disk(BENCHMARK_RESULTS_STORAGE_KEY).map(function (r) { return r.id; });
 check(ids.indexOf("br-A") > -1 && ids.indexOf("br-B") > -1,

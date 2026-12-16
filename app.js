@@ -485,10 +485,19 @@ function mergeStoredIdList(key, mine, settledIds) {
 // cannot express cleared" problem, and guessing it here would drop real work.
 function mergeWithStoredRows(key, mine, idOf, removedIds, touchedIds) {
   let stored = [];
+  // Whether the disk copy was actually READ, as against defaulted to empty.
+  // The "another tab deleted this" rule below turns on the difference: you can
+  // only conclude a row was removed if you can see what the other tab left.
+  // Without this, a missing key or a stored value that is not an array makes
+  // every row in memory look deleted, and the whole list is thrown away - far
+  // worse than the bug being fixed. Caught by the existing checks, not by me.
+  let storedUsable = false;
   try {
     const raw = localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(parsed)) stored = parsed;
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) { stored = parsed; storedUsable = true; }
+    }
   } catch (e) {
     // Unreadable disk copy: this tab's list is the only one left, so use it.
     return mine;
@@ -524,6 +533,27 @@ function mergeWithStoredRows(key, mine, idOf, removedIds, touchedIds) {
     const hasId = id !== undefined && id !== null && id !== "";
     if (hasId && (taken.has(id) || gone.has(id))) return;
     if (hasId && out.some((r) => idOf(r) === id)) return;
+    // Absent from disk AND never written by this tab, so another tab removed
+    // it while this one was open (tester T-120). Without this the row comes
+    // back on this device and the next push puts it back on the SERVER too:
+    // the member deletes something, and it reappears.
+    //
+    // This is the exact mirror of the rule above. Up there, a row in both
+    // places is taken from memory only if this tab wrote it. The same question
+    // has to be asked when the row is in memory and NOT on disk, because the
+    // two cases are indistinguishable without the touched set - a row this tab
+    // just created and a row another tab just deleted both look like "in
+    // memory, not on disk". That ambiguity is why the bug existed, and
+    // resolving it is what the touched set was for.
+    //
+    // Safe for all three callers because each records the value its own idOf
+    // returns: completions and benchmark results by id, check-ins by date.
+    // Checked before writing this - every writer that CREATES a row records it
+    // before saving, so no row this tab made can be dropped here.
+    //
+    // A row with no id is appended as before: it cannot be matched, so it
+    // cannot be touched, and gating it would throw it away.
+    if (hasId && storedUsable && touched && !touched.has(id)) return;
     out.push(row);
   });
   return out;

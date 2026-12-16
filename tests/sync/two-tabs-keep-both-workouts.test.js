@@ -126,7 +126,11 @@ check(titles(onDisk()).indexOf("remove me") > -1,
 // ---------------- order, and rows that cannot be matched ----------------
 
 STORE[KEY] = JSON.stringify([row("a", "first"), row("b", "second")]);
-COMPLETIONS = [row("a", "first"), row("b", "second"), row("c", "third")];
+// "c" is this tab's own new row, so it is touched - logCompletion() records
+// before saving. Without the touch this models a tab holding a row it never
+// wrote and which is not on disk, which since T-120 means "another tab deleted
+// it" and is correctly dropped.
+onTab([row("a", "first"), row("b", "second"), row("c", "third")], new Set(["c"]));
 saveCompletions();
 check(titles(onDisk()).join(",") === "first,second,third",
   "stored order is kept and this tab's new rows are appended, so a list both "
@@ -277,6 +281,84 @@ check(!/COMPLETIONS_TOUCHED\.add/.test(sliceOf(CODE, "function removeScheduledIt
   + "not hand this tab authority over every other row it is holding");
 check(/const COMPLETIONS_TOUCHED = new Set\(\);/.test(CODE),
   "and the set starts empty on every page load, never read back from storage");
+
+// ---------------- a delete that would not stay deleted (T-120) ----------------
+// Tab A deletes a completion. The row goes from disk and, once
+// clearDeletedCompletions() runs, from the server. Tab B has been open since
+// before the delete, so it still holds the row in memory and its own
+// COMPLETION_DELETES - loaded at page open - knows nothing about it. On tab
+// B's next save the row was absent from disk but present in memory, so the
+// merge appended it, and the push put it back on the server. The member
+// deleted something and it came back.
+//
+// Confirmed live by the tester, 26 -> 27 rows on the device.
+//
+// The merge could not have known: "in memory, not on disk" describes a row
+// this tab just created AND a row another tab just deleted, and those need
+// opposite treatment. The touched set is what tells them apart.
+
+STORE[KEY] = JSON.stringify([row("keep-1", "kept"), row("doomed", "deleted by tab A")]);
+// Tab A removes it the way removeScheduledItem() does: naming the id.
+onTab([row("keep-1", "kept"), row("doomed", "deleted by tab A")], new Set());
+saveCompletions(["doomed"]);
+check(titles(onDisk()).indexOf("deleted by tab A") === -1,
+  "tab A's delete takes the row off the disk");
+
+// Tab B: open since before the delete, still holding the row, never touched it.
+onTab([row("keep-1", "kept"), row("doomed", "deleted by tab A")], new Set());
+saveCompletions();
+check(titles(onDisk()).indexOf("deleted by tab A") === -1,
+  "and tab B's next save does NOT bring it back - before this it reappeared on "
+  + "the device and the next push put it back on the server too");
+check(titles(onDisk()).indexOf("kept") > -1, "while the row nobody deleted stays");
+
+// Tab B's OWN new row still lands. This is the half that must not break: a new
+// row and a deleted row look identical from the disk's point of view.
+onTab([row("keep-1", "kept"), row("fresh", "tab B logged this")], new Set(["fresh"]));
+saveCompletions();
+check(titles(onDisk()).indexOf("tab B logged this") > -1,
+  "a row THIS tab wrote is still appended, which is the case that looks "
+  + "exactly the same from the disk's side");
+
+// And a deliberate re-add of something previously deleted goes through, because
+// the tab that re-added it wrote it.
+onTab([row("keep-1", "kept"), row("doomed", "logged again on purpose")], new Set(["doomed"]));
+saveCompletions();
+check(titles(onDisk()).indexOf("logged again on purpose") > -1,
+  "re-logging a deleted workout on purpose still works - the rule is 'only "
+  + "what this tab did', not 'the disk always wins'");
+
+// The flaw this nearly shipped with, caught by the checks above rather than by
+// me: if the disk copy cannot be read as an array, `stored` defaults to empty,
+// so EVERY row in memory looks deleted and the whole list would be thrown
+// away. Far worse than the bug being fixed.
+STORE[KEY] = JSON.stringify({ not: "an array" });
+onTab([row("a", "one"), row("b", "two")], new Set());
+saveCompletions();
+check(titles(onDisk()).join(",") === "one,two",
+  "a stored value that is not an array does not wipe this tab's list - you can "
+  + "only conclude a row was deleted if you can see what the other tab left");
+
+delete STORE[KEY];
+onTab([row("a", "one"), row("b", "two")], new Set());
+saveCompletions();
+check(titles(onDisk()).join(",") === "one,two",
+  "and neither does a key that has never been written");
+
+// A row with no id cannot be matched, so it can never be touched. Gating it
+// would mean a save silently throws it away. The comment in the merge claims
+// this is handled; without this check that claim was untested, and a mutation
+// that drops the `hasId` guard survived the whole suite.
+STORE[KEY] = JSON.stringify([row("a", "one")]);
+onTab([row("a", "one"), { title: "no id at all" }], new Set());
+saveCompletions();
+check(titles(onDisk()).indexOf("no id at all") > -1,
+  "a row with no id is still kept - it cannot be matched, so it can never be "
+  + "touched, and gating it would throw it away on every save");
+
+check(/storedUsable/.test(CODE),
+  "and the difference between 'read as empty' and 'not read at all' is kept in "
+  + "the code, not inferred from the rows");
 
 print("");
 print(pass + " passed   " + fail + " failed");

@@ -10147,7 +10147,7 @@ test.*
 
 The real answer is a per-member aggregate instead of scanning rows at all.
 
-## T-120 · a second tab resurrects a deleted completion — NOT FIXED, ready to
+## T-120 · a second tab resurrects a deleted completion — FIXED (v154)
 
 Confirmed live by the tester (26 → 27 rows) and the mechanism verified here.
 Tab A deletes a completion; the row goes from disk and from the server. Tab B,
@@ -10168,8 +10168,36 @@ Precondition checked before proposing it: only two writers add a completion
 the RPE slider records, and the delete path deliberately does not. So dropping
 an untouched absent row cannot lose a row this tab made.
 
-Left for Chris: it changes sync behaviour, which is the riskiest area in the
-app, and it turns on a decision recorded here deliberately.
+Fixed as described, and the fix is one line in the second pass of
+`mergeWithStoredRows`: a row absent from disk and untouched is another tab's
+delete, so skip it.
+
+**It nearly shipped with something much worse than the bug.** `stored` defaults
+to an empty array when the disk copy is missing or is not an array — so with
+the gating applied, *every* row in memory looked deleted and a save would have
+thrown the whole list away. The existing checks caught it, not me: two of them
+failed the moment the rule went in. The merge now tracks whether the disk copy
+was actually READ, as against defaulted to empty, and only draws the "another
+tab deleted this" conclusion when it was. You can only conclude a row was
+removed if you can see what the other tab left.
+
+Four existing checks also failed, all of them building a tab by hand that
+pushed a row **without** recording a touch — which no real writer does. That
+models something no member can reach, and before T-120 the difference did not
+show, so they read as fair tests of a tab. **Third time a test in this file has
+been wrong in that exact way** (habit checks, then check-ins, now benchmark
+results). Driving through the real writer is not a style preference here; by
+hand, the test and the app drift apart silently.
+
+Mutations: 7, all caught after one round. Two first came back "survived" — one
+was an equivalent mutant (`JSON.parse(null)` returns `null`, so the explicit
+null check changes no behaviour) and one was **a real gap**: dropping the
+`hasId` guard would have gated rows with no id, throwing them away on every
+save. My own comment asserted that case was handled and nothing tested it.
+
+Verified in two real browser tabs: tab A deletes, tab B logs a cardio session,
+the row does **not** come back, the row nobody deleted survives, tab B's own
+row lands, and a deliberate re-add still goes through.
 
 ## T-121 · activities cannot be deleted — NOT FIXED
 
