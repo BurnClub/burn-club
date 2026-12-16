@@ -10013,3 +10013,39 @@ knows.
 
 `benchmarkResults` is now the last row store passing no touched set. Not
 measured — its only writer appends, so there may be nothing to find.
+
+# benchmarkResults: measured, and the fix is a no-op (v152)
+
+The fourth and last row store. **It does not have the bug.** Both writers
+(`saveBenchmarkLog`, `saveBenchmarkScore`) push a new row with a fresh id, and
+nothing anywhere mutates an existing result — no assignment to a result's
+fields, no splice, no delete. So a row held in memory is always byte-identical
+to its copy on disk, laying one over the other changes nothing, and there is no
+revert to reproduce.
+
+Said plainly because the alternative is writing it up as a fix, which it is not.
+
+The touched rule is applied anyway, for the reason the completions work gave:
+the trap is that the **first** edit path somebody adds opens the hole silently,
+in a store that by then looks exactly like the three that were fixed.
+
+Since no behavioural test can tell the gating on from off here, what holds the
+claim up instead is a check that **nothing edits a benchmark result**. If an
+edit path appears, that check fails and whoever added it is sent to this note.
+Proven: injecting a `bumpBenchmark()` that writes to a result turns it red.
+
+Both writers are pinned as recording their touch before saving. That costs
+nothing today — a new row is appended whether touched or not — and everything
+on the day a result becomes editable, which is exactly when nobody is reading
+this file.
+
+## Adjacent, NOT fixed: benchmark ids can collide
+
+`id: br-${Date.now()}` in both writers. `saveBenchmarkScore` hides its save
+button only AFTER the synchronous push, and `saveBenchmarkLog` closes its modal
+the same way — so two taps inside one event-loop turn both run and produce two
+rows with the same id, which the member can see and cannot remove. Same shape
+as T-77 on completions, and the same narrow window.
+
+Left alone: it was not in the ask, and the id is the sync `client_id`, so it is
+Chris's call rather than a tidy-up to slip in.

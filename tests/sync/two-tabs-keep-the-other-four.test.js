@@ -64,6 +64,8 @@ var SESSION_NOTES_TOUCHED = new Set();
 var HABIT_CHECKS_TOUCHED = new Set();
 // And one more: which DAYS this page has checked in on.
 var CHECKINS_TOUCHED = new Set();
+// And the fourth, which fixes nothing today - see the block at the bottom.
+var BENCHMARK_RESULTS_TOUCHED = new Set();
 // saveCheckin() always writes "today", so this is how a test picks the day.
 var TODAY = "2026-12-16";
 function dateKey() { return TODAY; }
@@ -113,6 +115,32 @@ check(ids.indexOf("br-A") > -1 && ids.indexOf("br-B") > -1,
 check(ids.length === 3, "three rows, not a pile-up");
 check(tabB.some(function (r) { return r.id === "br-A"; }),
   "and tab B's own list picks tab A's up, so its next save does not drop it");
+
+// benchmarkResults takes the touched rule as well, and is the ONE store where
+// it fixes nothing: both writers push a fresh id and nothing mutates a result,
+// so a row in memory is always identical to its copy on disk and there is no
+// revert to reproduce. The gating is there for the first edit path somebody
+// adds. These two checks are what keeps that claim honest - if an edit path
+// appears, the first one fails and whoever added it has to come and read this.
+var mutators = SRC.split("\n").filter(function (l) {
+  return /BENCHMARK_RESULTS\[|BENCHMARK_RESULTS\.splice|BENCHMARK_RESULTS\.find\([^)]*\)\s*\./.test(l);
+});
+check(mutators.length === 0,
+  "nothing in the app edits an existing benchmark result - the moment "
+  + "something does, this store needs a real two-tab check like the others");
+check(/BENCHMARK_RESULTS_TOUCHED/.test(stripTestComments(liftFunction("saveBenchmarkResults"))),
+  "and the gating is already wired, so that edit path will not open the hole");
+
+// Both writers record, even though a missing touch costs nothing today: a new
+// row is appended whether it is touched or not. It starts costing the moment
+// the edit path above arrives, and by then nobody is looking here.
+["saveBenchmarkLog", "saveBenchmarkScore"].forEach(function (fn) {
+  var src = stripTestComments(liftFunction(fn));
+  check(/BENCHMARK_RESULTS_TOUCHED\.add\(/.test(src)
+     && src.indexOf("BENCHMARK_RESULTS_TOUCHED.add(") < src.indexOf("saveBenchmarkResults()"),
+    fn + "() records its row before saving - it costs nothing today, and "
+    + "everything on the day a result becomes editable");
+});
 
 // ---------------- check-ins: keyed on the date ----------------
 // Driven through the REAL saveCheckin(), which is the only thing that writes
@@ -209,8 +237,9 @@ check(/CHECKINS_TOUCHED/.test(stripTestComments(liftFunction("saveCheckins"))),
 
 // The contract at the level it is DEFINED, not just as today's callers happen
 // to use it. An empty set means "this tab wrote nothing", which is a different
-// thing from passing no set at all, and benchmarkResults - the last store not
-// taking this rule - depends on the difference.
+// thing from passing no set at all. Every row store now passes one, so this is
+// the only thing holding the no-set path up - and it is the path anything
+// added later starts on.
 STORE["merge-probe" + SUFFIX] = JSON.stringify([{ date: "d1", v: "disk" }]);
 var nothingTouched = mergeWithStoredRows(
   "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
@@ -222,8 +251,9 @@ var noSetAtAll = mergeWithStoredRows(
   "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
   function (c) { return c && c.date; });
 check(noSetAtAll[0].v === "stale boot copy",
-  "and a caller that passes no set is unaffected - benchmarkResults is the "
-  + "last one that does, and keeps the behaviour it was given");
+  "and a caller that passes no set still gets whole-list-wins - every row "
+  + "store now passes one, so this check is the only thing holding that path "
+  + "up, and it is the path anything added later starts on");
 
 // Per PAGE LOAD is the whole mechanism. A touched set that survived a reload
 // would let a tab claim it "wrote" a day it opened yesterday, which is the bug
@@ -231,7 +261,9 @@ check(noSetAtAll[0].v === "stale boot copy",
 // own sets and so cannot see where the shipped ones come from.
 [["SESSION_NOTES_TOUCHED", "session notes"],
  ["HABIT_CHECKS_TOUCHED", "habit checks"],
- ["CHECKINS_TOUCHED", "check-ins"]].forEach(function (pair) {
+ ["CHECKINS_TOUCHED", "check-ins"],
+ ["COMPLETIONS_TOUCHED", "completions"],
+ ["BENCHMARK_RESULTS_TOUCHED", "benchmark results"]].forEach(function (pair) {
   var name = pair[0];
   var decl = SRC.split("\n").filter(function (l) { return l.indexOf("const " + name + " =") > -1; });
   check(decl.length === 1 && /= new Set\(\);\s*$/.test(decl[0]),

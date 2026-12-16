@@ -548,11 +548,27 @@ function loadBenchmarkResults() {
   return seeded;
 }
 
+// The fourth and last row store to take the touched rule, and the only one
+// where it fixes NOTHING TODAY. Both writers push a new row with a fresh id and
+// nothing anywhere mutates an existing result - checked, there is no
+// assignment to a result's fields, no splice and no delete - so a row held in
+// memory is always byte-identical to its copy on disk, and laying one over the
+// other changes nothing. There is no revert to reproduce and no behavioural
+// test that could tell this on from off.
+//
+// Applied anyway, for the reason the completions fix gave: the trap is that
+// the FIRST edit path somebody adds to a benchmark result opens the hole
+// silently, in a store that then looks exactly like the three that were fixed.
+// Cheaper to close now than to find later. Said plainly here rather than
+// written up as a fix, because it is not one.
+const BENCHMARK_RESULTS_TOUCHED = new Set();
+
 function saveBenchmarkResults() {
   // Nothing removes a benchmark result locally - checked, there is no filter,
   // splice or delete anywhere - so the merge needs no removal list.
   BENCHMARK_RESULTS = mergeWithStoredRows(
-    memberKey(BENCHMARK_RESULTS_STORAGE_KEY), BENCHMARK_RESULTS, (r) => r && r.id);
+    memberKey(BENCHMARK_RESULTS_STORAGE_KEY), BENCHMARK_RESULTS, (r) => r && r.id,
+    null, BENCHMARK_RESULTS_TOUCHED);
   localStorage.setItem(memberKey(BENCHMARK_RESULTS_STORAGE_KEY), JSON.stringify(BENCHMARK_RESULTS));
   queueSync("benchmarkResults");
 }
@@ -3096,13 +3112,15 @@ function saveBenchmarkLog() {
   // Same shape and same id prefix as a score saved from a finished workout:
   // sync keys on `id` as client_id, so a self-logged result travels on the
   // existing benchmarkResults store with no new plumbing.
-  BENCHMARK_RESULTS.push({
+  const logged = {
     id: `br-${Date.now()}`,
     benchmarkId: benchmark.id,
     benchmarkName: benchmark.name,
     date: dateKey(new Date()),
     score,
-  });
+  };
+  BENCHMARK_RESULTS.push(logged);
+  BENCHMARK_RESULTS_TOUCHED.add(logged.id);
   saveBenchmarkResults();
   closeBenchmarkLog();
   renderBenchmarkList();
@@ -3182,7 +3200,7 @@ function saveBenchmarkScore() {
     if (score <= 0) return;
   }
 
-  BENCHMARK_RESULTS.push({
+  const logged = {
     id: `br-${Date.now()}`,
     benchmarkId: currentBenchmarkId,
     // Copied, not looked up (2026-10-21). Chris: deleting a benchmark should
@@ -3192,7 +3210,9 @@ function saveBenchmarkScore() {
     benchmarkName: benchmark.name,
     date: dateKey(new Date()),
     score,
-  });
+  };
+  BENCHMARK_RESULTS.push(logged);
+  BENCHMARK_RESULTS_TOUCHED.add(logged.id);
   saveBenchmarkResults();
 
   document.getElementById("benchmark-score-saved").style.display = "";
