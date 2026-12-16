@@ -51,8 +51,15 @@ var KEY = "burnclub-completions-chris-v";
 function memberKey() { return KEY; }
 var COMPLETIONS_STORAGE_KEY = "burnclub-completions";
 var COMPLETIONS = [];
+// Per page load in app.js: which completions THIS page actually wrote. Every
+// block below that does not set it is deliberately a tab that wrote nothing
+// new - the merge must then leave the disk alone.
+var COMPLETIONS_TOUCHED = new Set();
 var SYNCED = [];
 function queueSync(name) { SYNCED.push(name); }
+
+// A tab is a page load: its own list AND its own touched set.
+function onTab(list, touched) { COMPLETIONS = list; COMPLETIONS_TOUCHED = touched || new Set(); }
 
 eval(liftFunction("mergeWithStoredRows"));
 eval(liftFunction("saveCompletions"));
@@ -70,12 +77,13 @@ var tabB = [row("seed-1", "old one"), row("seed-2", "old two")];
 
 // tab A logs a workout
 tabA.push(row("local-100", "Core Crusher"));
-COMPLETIONS = tabA; saveCompletions(); tabA = COMPLETIONS;
+onTab(tabA, new Set(["local-100"])); saveCompletions(); tabA = COMPLETIONS;
 check(titles(onDisk()).indexOf("Core Crusher") > -1, "tab A's workout reaches the disk");
 
 // tab B, still holding its OWN pre-A snapshot, logs a different one
 tabB.push(row("local-200", "Lower Body Blast"));
-COMPLETIONS = tabB; saveCompletions(); tabB = COMPLETIONS;
+var touchedB = new Set(["local-200"]);
+onTab(tabB, touchedB); saveCompletions(); tabB = COMPLETIONS;
 
 var after = titles(onDisk());
 check(after.indexOf("Lower Body Blast") > -1, "and so does tab B's");
@@ -90,7 +98,7 @@ check(tabB.indexOf(tabB.find(function (r) { return r.title === "Core Crusher"; }
   + "save would drop it again and the fix would last exactly one write");
 
 // tab A saves again from its still-older list and must not undo the merge
-COMPLETIONS = tabA; saveCompletions(); tabA = COMPLETIONS;
+onTab(tabA, new Set(["local-100"])); saveCompletions(); tabA = COMPLETIONS;
 check(titles(onDisk()).indexOf("Lower Body Blast") > -1,
   "and tab A saving again keeps tab B's row - the merge has to hold in both "
   + "directions or it only delays the loss");
@@ -162,14 +170,113 @@ check(SYNCED.length === 1 && SYNCED[0] === "completions",
   "the save still queues a sync - the server copy is what rescues a signed-in "
   + "member, and the merge must not cost that");
 
+// ---------------- only what this tab wrote (2026-12-15) ----------------
+// The v141 merge above fixed rows going MISSING. It left a second bug behind
+// that none of the checks above can see, because every one of them has memory
+// and disk agreeing about the rows they share: a tab cannot tell a row it
+// WROTE from one it merely LOADED at boot, and the merge laid its whole list
+// over the disk either way. So a tab holding a stale copy of a row quietly
+// reverted whatever another tab had done to it, and queueSync carried that
+// revert to every device.
+//
+// On completions the only edit to an existing row is the RPE slider on the
+// finish screen - reachable only straight after finishing - so it needs a
+// second tab opened in the window between finishing and dragging the slider.
+// Narrow. It is in here because "narrow" is not "cannot happen", and because
+// the next edit path added to a completion widens it with no warning.
+
+function rpeRow(id, rpe) { return { id: id, title: "Full Body Burn", rpe: rpe }; }
+
+STORE[KEY] = JSON.stringify([rpeRow("c1", 5)]);
+var finishTab = JSON.parse(STORE[KEY]);     // the tab that logged it
+var otherTab = JSON.parse(STORE[KEY]);      // a tab opened just after
+
+// The slider: "that was a 9, not a 5."
+finishTab.find(function (r) { return r.id === "c1"; }).rpe = 9;
+onTab(finishTab, new Set(["c1"]));
+saveCompletions();
+finishTab = COMPLETIONS;
+check(onDisk()[0].rpe === 9, "the RPE correction reaches the disk");
+
+// The other tab logs a cardio session. It never opened that workout.
+otherTab.push(row("c2", "Run"));
+onTab(otherTab, new Set(["c2"]));
+saveCompletions();
+check(onDisk().find(function (r) { return r.id === "c1"; }).rpe === 9,
+  "a tab logging something ELSE does not put the default RPE back over the "
+  + "member's correction - it never opened that workout, so its boot copy is "
+  + "not an opinion about it");
+check(!!onDisk().find(function (r) { return r.id === "c2"; }),
+  "while the row it DID write still lands");
+
+// Not "the disk always wins": a tab that genuinely edits a row still writes.
+onTab(onDisk(), new Set(["c1"]));
+COMPLETIONS.find(function (r) { return r.id === "c1"; }).rpe = 2;
+saveCompletions();
+check(onDisk().find(function (r) { return r.id === "c1"; }).rpe === 2,
+  "a deliberate rewrite still goes through, downwards as well as up");
+
+// A delete must not hand this tab authority over everything else it holds.
+// saveCompletions(removedIds) is called with a list of rows the tab has been
+// sitting on since boot; gating is what stops that one call reverting them.
+STORE[KEY] = JSON.stringify([rpeRow("d1", 9), row("d2", "remove me"), rpeRow("d3", 9)]);
+onTab([rpeRow("d1", 5), rpeRow("d3", 5)], new Set());    // stale copies, none written
+saveCompletions(["d2"]);
+var afterDelete = onDisk();
+check(!afterDelete.find(function (r) { return r.id === "d2"; }),
+  "the named row is still removed");
+check(afterDelete.find(function (r) { return r.id === "d1"; }).rpe === 9
+   && afterDelete.find(function (r) { return r.id === "d3"; }).rpe === 9,
+  "and a delete does NOT quietly revert the other rows the tab was holding");
+
 // ---------------- source pins ----------------
 
 var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+// One function's body out of the stripped source, so a pin cannot be satisfied
+// by the symbol appearing somewhere else entirely in the file.
+function sliceOf(src, header) {
+  var at = src.indexOf(header);
+  if (at < 0) throw new Error(header + " is gone from app.js");
+  // Match the parameter list before looking for the body: logCardioActivity's
+  // parameters are destructured, so the first { after the name is theirs.
+  var depth = 0, i = src.indexOf("(", at);
+  for (; i < src.length; i++) {
+    if (src[i] === "(") depth++;
+    else if (src[i] === ")") { depth--; if (depth === 0) break; }
+  }
+  return braceMatch(src, i + 1);
+}
 check(/COMPLETIONS = mergeWithStoredRows\(/.test(CODE),
   "saveCompletions() assigns the merged list back to COMPLETIONS");
 check(/saveCompletions\(\[item\.completedId\]\)/.test(CODE),
   "and the one local delete names the id it removed - without that argument "
   + "the merge reads the row back off the disk and hands it straight back");
+
+// Lifting saveCompletions() only means something while the callers are the
+// ones recording the touch. A mirror of them written here would pass with the
+// real ones gutted, which is exactly how the habit-check and check-in blocks
+// went quietly vacuous.
+check(/COMPLETIONS_TOUCHED/.test(sliceOf(CODE, "function saveCompletions")),
+  "saveCompletions() hands the touched set to the merge");
+var logSrc = sliceOf(CODE, "function logCompletion");
+check(/COMPLETIONS_TOUCHED\.add\(/.test(logSrc),
+  "logCompletion() records the completion it just made");
+check(logSrc.indexOf("COMPLETIONS_TOUCHED.add(") < logSrc.indexOf("saveCompletions()"),
+  "and does it BEFORE saving, or the merge runs without knowing");
+var cardioSrc = sliceOf(CODE, "function logCardioActivity");
+check(/COMPLETIONS_TOUCHED\.add\(/.test(cardioSrc)
+   && cardioSrc.indexOf("COMPLETIONS_TOUCHED.add(") < cardioSrc.indexOf("saveCompletions()"),
+  "logCardioActivity() records its row before saving too - it is the second "
+  + "way a completion gets made and nothing else would notice if it stopped");
+check(/COMPLETIONS_TOUCHED\.add\(currentCompletionEntry\.id\)/.test(CODE),
+  "and the RPE slider - the one thing that edits an EXISTING completion - "
+  + "records it too, rather than relying on the entry having been made in "
+  + "this same page load");
+check(!/COMPLETIONS_TOUCHED\.add/.test(sliceOf(CODE, "function removeScheduledItem")),
+  "while the delete path records nothing - a save that removes one row must "
+  + "not hand this tab authority over every other row it is holding");
+check(/const COMPLETIONS_TOUCHED = new Set\(\);/.test(CODE),
+  "and the set starts empty on every page load, never read back from storage");
 
 print("");
 print(pass + " passed   " + fail + " failed");

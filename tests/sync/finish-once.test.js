@@ -50,6 +50,9 @@ function liftMethod(sig) {
 // real one. What it writes to is not.
 
 var COMPLETIONS = [];
+// Per page load in app.js: which completions THIS page wrote. logCompletion()
+// records the one it just made, so the merge knows it is this tab's.
+var COMPLETIONS_TOUCHED = new Set();
 var saved = 0, recordedWeights = [];
 function saveCompletions() { saved++; }
 function recordWeights(w) { recordedWeights.push(w); }

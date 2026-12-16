@@ -27,6 +27,9 @@ var CODE = APP.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 // Everything logCompletion leans on, stubbed so the arithmetic under test is
 // the only thing that moves.
 var COMPLETIONS = [];
+// Per page load in app.js: which completions THIS page wrote. logCompletion()
+// records the one it just made, so the merge knows it is this tab's.
+var COMPLETIONS_TOUCHED = new Set();
 function saveCompletions() {}
 function estimateCalories(min) { return min * 10; }
 function estimateHeartRate() { return 120; }

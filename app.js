@@ -307,9 +307,24 @@ function loadCompletions() {
 // handed straight back by the stored copy. Tombstones were the other option
 // and are what SESSION_NOTE_DELETES does; a parameter is enough here because
 // there is exactly one caller and it knows the id it just removed.
+// Which completions THIS PAGE LOAD has written: the two that create one, and
+// the RPE slider that edits one. Per tab, in memory, never persisted.
+//
+// Narrower trigger than check-ins but the same bug (measured 2026-12-15). The
+// only edit to an existing completion is the RPE slider on the finish screen,
+// so it takes a second tab opened between finishing a workout and dragging
+// that slider - after which tab B logging anything at all put the default 5
+// back over the member's 9, and synced it.
+//
+// The delete path deliberately records nothing. A save that removes one row
+// must not hand this tab authority over every other row it happens to be
+// holding; that is the bug, not the fix.
+const COMPLETIONS_TOUCHED = new Set();
+
 function saveCompletions(removedIds) {
   COMPLETIONS = mergeWithStoredRows(
-    memberKey(COMPLETIONS_STORAGE_KEY), COMPLETIONS, (c) => c && c.id, removedIds);
+    memberKey(COMPLETIONS_STORAGE_KEY), COMPLETIONS, (c) => c && c.id,
+    removedIds, COMPLETIONS_TOUCHED);
   localStorage.setItem(memberKey(COMPLETIONS_STORAGE_KEY), JSON.stringify(COMPLETIONS));
   queueSync("completions");
 }
@@ -1919,6 +1934,7 @@ function logCompletion(circuit, weights, setWeights, opts) {
     setWeights: setWeights && Object.keys(setWeights).length ? { ...setWeights } : null,
   };
   COMPLETIONS.push(entry);
+  COMPLETIONS_TOUCHED.add(entry.id);
   saveCompletions();
   // The personal-best history gets the heaviest too, for the same reason.
   recordWeights(topWeights);
@@ -1959,6 +1975,7 @@ function logCardioActivity({ activityType, distanceValue, minutes, source, date 
     source, // "manual" | "wearable"
   };
   COMPLETIONS.push(entry);
+  COMPLETIONS_TOUCHED.add(entry.id);
   saveCompletions();
   return entry;
 }
@@ -12884,6 +12901,12 @@ function wireRemainingControls() {
   rpeSlider.addEventListener("change", () => {
     if (!currentCompletionEntry) return;
     currentCompletionEntry.rpe = Number(rpeSlider.value);
+    // Recorded here as well as at creation, so this does not depend on the
+    // entry having been made in this same page load. It also keeps
+    // currentCompletionEntry the object that IS in COMPLETIONS: an untouched
+    // row is replaced by the copy parsed off disk, and a slider still holding
+    // the old object would write to something no longer in the list.
+    COMPLETIONS_TOUCHED.add(currentCompletionEntry.id);
     saveSessionNoteFromForm();
     saveCompletions();
   });

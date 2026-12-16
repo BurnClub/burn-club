@@ -207,10 +207,10 @@ check(/touchedIds/.test(stripTestComments(liftFunction("mergeWithStoredRows"))),
 check(/CHECKINS_TOUCHED/.test(stripTestComments(liftFunction("saveCheckins"))),
   "and saveCheckins() hands it over");
 
-// The contract at the level it is DEFINED, not just as today's one caller
-// happens to use it. An empty set means "this tab wrote nothing", which is a
-// different thing from passing no set at all, and the next store to take this
-// rule will depend on the difference.
+// The contract at the level it is DEFINED, not just as today's callers happen
+// to use it. An empty set means "this tab wrote nothing", which is a different
+// thing from passing no set at all, and benchmarkResults - the last store not
+// taking this rule - depends on the difference.
 STORE["merge-probe" + SUFFIX] = JSON.stringify([{ date: "d1", v: "disk" }]);
 var nothingTouched = mergeWithStoredRows(
   "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
@@ -222,8 +222,8 @@ var noSetAtAll = mergeWithStoredRows(
   "merge-probe" + SUFFIX, [{ date: "d1", v: "stale boot copy" }],
   function (c) { return c && c.date; });
 check(noSetAtAll[0].v === "stale boot copy",
-  "and a caller that passes no set is unaffected, so completions and "
-  + "benchmarkResults keep the behaviour they were given");
+  "and a caller that passes no set is unaffected - benchmarkResults is the "
+  + "last one that does, and keeps the behaviour it was given");
 
 // Per PAGE LOAD is the whole mechanism. A touched set that survived a reload
 // would let a tab claim it "wrote" a day it opened yesterday, which is the bug

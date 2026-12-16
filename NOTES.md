@@ -9947,3 +9947,69 @@ syncs, but it needs a particular sequence rather than just two tabs left open.
 
 Left for Chris to call, since the ask was check-ins. `benchmarkResults` has not
 been measured.
+
+# Completions: only what this tab wrote (v151)
+
+The same rule as check-ins, one store along, with a narrower way in. Found while
+mutation-testing the check-in fix: gating `completions` with an always-empty
+touched set broke **nothing in the whole suite**, which meant nothing pinned its
+behaviour in either direction. Checked directly:
+
+```
+after the slider  rpe=9
+after tab B logs  rpe=5
+```
+
+Tab A drags the RPE slider from the default 5 to a 9. Tab B — opened after the
+workout was logged, so it holds the row at 5 and has never touched it — logs a
+cardio session, and puts the 5 back. Then it syncs.
+
+Narrower than check-ins because the only edit to an existing completion is that
+slider, and the finish screen it lives on is reachable only straight after
+finishing. So it needs a second tab opened in the window between finishing a
+workout and dragging the slider. It is fixed anyway, for two reasons: narrow is
+not the same as cannot happen, and the next edit path added to a completion
+widens it with no warning at all.
+
+## What records a touch, and what deliberately does not
+
+Three writers record: `logCompletion()`, `logCardioActivity()`, and the RPE
+slider. The slider records even though the entry it edits was almost always
+made in the same page load — belt and braces, but it also keeps
+`currentCompletionEntry` **the object that is in COMPLETIONS**. An untouched row
+is replaced in the merged list by the copy parsed off disk, so a slider holding
+the old object would be writing to something no longer in the list. Checked in
+the browser: `stillInList: true`.
+
+`removeScheduledItem()` records nothing, on purpose. It calls
+`saveCompletions([id])` while holding every other row it has had since boot, and
+granting this tab authority over all of them because it deleted one is the bug,
+not the fix. There is a check that a delete does not quietly revert the rows
+around it, and a source pin that the delete path records no touch.
+
+## The existing checks could not see any of this
+
+`two-tabs-keep-both-workouts.test.js` passed unchanged after the gating landed,
+because every case in it has memory and disk **agreeing** about the rows they
+share — it was built to prove rows do not go missing, which is a different
+question from whose version of a row wins. All the new cases turn on the two
+sides disagreeing.
+
+One behaviour quietly improved on the way past. With a duplicate id on disk, the
+merge used to write this tab's copy twice; it now keeps both stored rows. The
+existing check only asserts the count, so it passed either way.
+
+## Mutation testing
+
+13 mutations. All caught except the `taken.add` line, which is the same
+proven-redundant line labelled during the check-in work — the second pass also
+checks `out` by id.
+
+Two were caught only by running the **whole suite** rather than the one file:
+making the gate unconditional for every caller is invisible from the completions
+test and fails in the check-in one, which is the file that pins the contract.
+Mutation testing shared code against a single file understates what the suite
+knows.
+
+`benchmarkResults` is now the last row store passing no touched set. Not
+measured — its only writer appends, so there may be nothing to find.
