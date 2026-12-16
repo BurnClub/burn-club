@@ -1,4 +1,11 @@
 // A tiny in-memory Supabase: enough of .from().select/upsert/insert/delete
+// Set by a test to stand in for PostgREST's own max-rows ceiling: a cap the
+// caller did not ask for, applied silently, with no error and nothing in the
+// response to say it happened. null means no ceiling.
+var MOCK_MAX_ROWS = null;
+// Set by a test to make one table's reads fail, so code can be checked for
+// what it says when it does not know, rather than only when it does.
+var FAIL_TABLE = null;
 // to drive the real sync.js. The "server" is shared; each "device" gets its
 // own localStorage, which is the thing that differed between phone and PC.
 var SERVER = {};
@@ -8,7 +15,15 @@ function matchesEqs(q, row) {
   if (!q.eqs) return true;
   return q.eqs.every(function (p) { return row[p[0]] === p[1]; });
 }
-Q.prototype.select = function () { this.op = "select"; return this; };
+// The second argument is NOT ignored. `{ count: "exact" }` is how a caller
+// asks the server how many rows exist, which is the only way to tell a page
+// the server truncated from a page that is simply short - and a mock that
+// drops the option would let that code pass a test it never ran (run 22).
+Q.prototype.select = function (cols, opts) {
+  this.op = "select";
+  if (opts && opts.count) this.wantCount = opts.count;
+  return this;
+};
 // ORDER AND LIMIT ARE REAL HERE (2026-12-11, tester T-110).
 //
 // Both were `return this` - accepted and ignored - which made an entire class
@@ -78,6 +93,9 @@ Q.prototype.then = function (res) {
     });
     return Promise.resolve({ error: null }).then(res);
   }
+  if (FAIL_TABLE && this.t === FAIL_TABLE) {
+    return Promise.resolve({ data: null, error: { message: "mock failure on " + this.t } }).then(res);
+  }
   var rows = tbl(this.t).slice();
   rows = rows.filter(function (r) { return matchesEqs(self, r); });
   if (this.inf) rows = rows.filter(function (r) { return self.inf[1].indexOf(r[self.inf[0]]) !== -1; });
@@ -96,8 +114,19 @@ Q.prototype.then = function (res) {
       });
     });
   }
+  // Counted BEFORE the limit, as the server does: the count is about the table,
+  // the rows are about the page.
+  var total = rows.length;
+  // A server-side ceiling the caller never asked for and cannot see in the
+  // response, which is the thing that made T-117 come back. Tests set
+  // MOCK_MAX_ROWS to stand in for PostgREST's own max-rows setting.
+  if (typeof MOCK_MAX_ROWS === "number" && rows.length > MOCK_MAX_ROWS) {
+    rows = rows.slice(0, MOCK_MAX_ROWS);
+  }
   if (typeof this.lim === "number") rows = rows.slice(0, this.lim);
-  return Promise.resolve({ data: rows, error: null }).then(res);
+  var out = { data: rows, error: null };
+  if (this.wantCount) out.count = total;
+  return Promise.resolve(out).then(res);
 };
 var SB = { from: function (t) { return new Q(t); } };
 

@@ -1980,7 +1980,12 @@ function logCardioActivity({ activityType, distanceValue, minutes, source, date 
     workoutId: null,
     title: `${activityType}${distanceValue ? ` — ${distanceValue} ${meta.unit}` : ""}`,
     category: "cardio-activity",
-    date: date || dateKey(new Date()),
+    // Type-checked for the same reason as the modal door (T-119). This is the
+    // line that actually writes the value a member is stuck with: a row whose
+    // performed_on Postgres refuses cannot be deleted from the app (T-121), so
+    // it fails the sync push and shows a raw database error on EVERY open, for
+    // the life of the account. Today is the right default for a manual log.
+    date: typeof date === "string" && date ? date : dateKey(new Date()),
     minutes,
     caloriesBurned: estimateCalories(minutes),
     avgHeartRate: estimateHeartRate(),
@@ -2044,7 +2049,9 @@ function updateCardioActivityPicker() {
 let cardioLogDate = null;
 
 function openCardioLogModal(dateStr) {
-  cardioLogDate = dateStr || null;
+  // Type-checked, not just truthiness-checked. Every object is truthy, which
+  // is how an Event got through here and reached the server (T-119).
+  cardioLogDate = typeof dateStr === "string" && dateStr ? dateStr : null;
   cardioSelectedActivity = (CARDIO_ACTIVITY_TYPES[0] || {}).id;
   renderCardioActivityPicker();
   updateCardioActivityPicker();
@@ -12862,7 +12869,12 @@ function wireRemainingControls() {
     checkinQuality = checkinQuality === btn.dataset.quality ? null : btn.dataset.quality;
     renderCheckinQuality();
   });
-  on("cardio-log-btn", "click", openCardioLogModal);
+  // Wrapped, NOT passed bare (T-119). addEventListener calls its handler with
+  // the Event, and this function's first parameter is the date the activity
+  // happened on - so "+ Log Activity" put a PointerEvent in it, which then
+  // travelled all the way into completions.performed_on and was rejected by
+  // Postgres on every sync attempt for the life of the account.
+  on("cardio-log-btn", "click", () => openCardioLogModal());
   on("cardio-log-close-btn", "click", closeCardioLogModal);
   on("cardio-log-save-btn", "click", saveCardioLogForm);
   on("cardio-sync-btn", "click", syncCardioFromWearable);

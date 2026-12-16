@@ -10049,3 +10049,141 @@ as T-77 on completions, and the same narrow window.
 
 Left alone: it was not in the ask, and the id is the sync `client_id`, so it is
 Chris's call rather than a tidy-up to slip in.
+
+# Tester run 22 — what came back, and what I did with it (v153)
+
+Four areas of the five fixes shipped on 12-15 were checked and **hold**: T-116
+(forced throws from four places, sync came back every time), check-ins and
+completions (verified live, device and server, including the deliberate
+rewrite in both directions). Two of the six findings are mine to answer and are
+fixed below. Two are not fixed and are waiting on Chris.
+
+## T-119 · "+ Log Activity" put a mouse click in the date field — FIXED
+
+```js
+on("cardio-log-btn", "click", openCardioLogModal);
+```
+
+`addEventListener` calls its handler with the Event. `openCardioLogModal`'s
+first parameter is `dateStr`. So the member's click arrived as the date,
+`cardioLogDate = dateStr || null` let it through because every object is
+truthy, and `date: date || dateKey(new Date())` let it through again. A
+PointerEvent was written into the row's date.
+
+**Worse than a wrong date.** The row syncs to `completions.performed_on`,
+Postgres refuses it, the push fails — so the member sees a raw database error
+**every time they open the app**, the activity shows a blank date, and nothing
+logged this way can be deleted from the app at all (T-121). One tap and the
+account is stuck like that for good.
+
+Fixed in three places, because the value crossed three: the wiring is wrapped
+(`() => openCardioLogModal()`), and both the modal door and the writer check
+the *type* rather than truthiness. The writer matters most — it is the line
+that creates the row the member cannot get rid of.
+
+**The check that matters is not the reproduction.** `a-click-is-not-a-date.test.js`
+sweeps every handler wired to a bare named function and fails if any of them
+declares a parameter. That is the whole class, not this instance: 47 handlers,
+and before the fix exactly one took an argument. Mutations confirmed it catches
+the same mistake on a different button and with a different function.
+
+A note on method: my first attempt at a mutation here wired a handler to
+`renderCardioActivityPicker`, which takes no parameters — so it was correct
+code, and "survived" meant nothing. **An invalid mutant reads exactly like a
+surviving one.** Fifth time in this project that a checking tool has reported
+the opposite of the truth.
+
+## T-118 round 2 · the escapes I called finished — FIXED
+
+The tester read the two templates I had already "fixed" and found the fields I
+had left raw inside them. I had escaped the member-*authored* text and stopped.
+Still raw: the member id inside a quoted attribute, and `a.time` — which is the
+field that stops being a hardcoded seed string the day the feed goes live.
+
+My earlier claim in this session — "audited all 416 interpolations, everything
+wired to live data was already escaped" — **was wrong.** Worth recording as a
+claim, not just a miss: a sweep that only looks at the fields you already
+suspect will always come back clean.
+
+Reading outwards from that note rather than from the report found one the
+tester did not: `renderHealthProfileReadout()` is built as a string and handed
+straight to `innerHTML`, with every field interpolated raw — including
+"Injuries/Limitations", which is member-typed free text. Not reachable today
+(`loadHealthProfiles()` reads admin's own localStorage and nothing writes it
+from the server), and reachable the day health profiles sync. Same trap as the
+activity feed: inert only because its source is still a seed.
+
+Also made uniform: `data-member-id` was escaped in 3 of 9 places. They are
+database UUIDs so nothing could get through, but a defence that depends on the
+shape of the data is not a defence, and a uniform rule is what makes the check
+durable. Six mutations, all caught, including one that removes `"` from `esc()`
+itself.
+
+## T-117 round 2 · the fix was still in the file, and unreachable — FIXED
+
+The truncation test compared the rows returned against **our own** limit of
+20,000. PostgREST applies its own max-rows ceiling and returns a short page with
+no error. So if that ceiling is lower — 1,000 is a common default — the page is
+short, the code concludes it read the whole table, and "Never" comes back for
+members who trained this week. **The thing T-117 was built to prevent had been
+reintroduced underneath its own fix.**
+
+Now the server is asked how many rows exist (`{ count: "exact" }`) and
+truncation is `read < total`, which is correct whatever the ceiling is. Chris
+no longer needs to know the setting for the code to be right, though it is
+still worth knowing.
+
+Second half: a *failed* completions query gave every member "Never" — a
+confident claim produced by knowing nothing. It now reads "Unknown", and the
+flag clears on the next successful load so one failure does not stick.
+
+**The mock was lying.** `Q.prototype.select` ignored its arguments, so
+`{ count: "exact" }` was silently dropped and the new code fell straight back to
+the old path — the tests would have passed without ever running it. The mock
+now honours `count`, and has a `MOCK_MAX_ROWS` knob standing in for a ceiling
+the caller never asked for and cannot see. Its own header comment has warned
+about exactly this since T-117: *a mock that ignores a clause cannot fail a
+test.*
+
+The real answer is a per-member aggregate instead of scanning rows at all.
+
+## T-120 · a second tab resurrects a deleted completion — NOT FIXED, ready to
+
+Confirmed live by the tester (26 → 27 rows) and the mechanism verified here.
+Tab A deletes a completion; the row goes from disk and from the server. Tab B,
+open since before the delete, still holds it in memory and its own
+`COMPLETION_DELETES` — loaded at page open — does not know about it. On tab B's
+next save the row is absent from disk but present in memory, so the merge keeps
+it, and the sync push puts it back on the server.
+
+The merge rule that keeps it is a recorded decision in this file. **The
+re-upload is not** — that part is just a consequence nobody chose.
+
+The fix falls straight out of the touched-set work: a row in memory but absent
+from disk should survive only if **this tab wrote it**. That is the exact mirror
+of the rule already in place for rows present in both.
+
+Precondition checked before proposing it: only two writers add a completion
+(`logCompletion`, `logCardioActivity`) and **both record a touch immediately**,
+the RPE slider records, and the delete path deliberately does not. So dropping
+an untouched absent row cannot lose a row this tab made.
+
+Left for Chris: it changes sync behaviour, which is the riskiest area in the
+app, and it turns on a decision recorded here deliberately.
+
+## T-121 · activities cannot be deleted — NOT FIXED
+
+Nothing logged from "+ Log Activity" can be removed by the member. This is what
+made T-119 permanent rather than annoying. A missing feature, not a bug, so
+it is Chris's call — but it is also the reason the next bad row, from any
+cause, will be just as permanent.
+
+## benchmarkResults, for the record
+
+My double-tap suspicion was **wrong**, and the tester dismissed it with
+evidence: three taps in one turn produced one row per writer.
+`saveBenchmarkLog` nulls `benchmarkLogId` before a second call can do anything,
+and same-millisecond ids collapse in the save merge anyway. But
+`saveBenchmarkScore` has **no logical guard** — it is protected only by its
+button being 0×0 and unhittable by then. Worth knowing the next time that
+markup changes.

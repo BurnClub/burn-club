@@ -605,11 +605,11 @@ function renderGroupDetail() {
   const memberIds = new Set(members.map((m) => m.id));
   const feed = ACTIVITY_FEED.filter((a) => memberIds.has(a.memberId));
   document.getElementById("group-activity-feed").innerHTML = feed.map((a) => `
-    <div class="activity-feed-row" data-action="edit-member" data-member-id="${a.memberId}">
+    <div class="activity-feed-row" data-action="edit-member" data-member-id="${esc(a.memberId)}">
       <div class="activity-feed-text"><strong>${esc(a.memberName)}</strong> completed ${esc(a.workoutTitle)}</div>
       <div class="activity-feed-meta">
         <span class="activity-feed-rpe">${rpeLabel(a.rpe)}</span>
-        <span class="activity-feed-time">${a.time}</span>
+        <span class="activity-feed-time">${esc(a.time)}</span>
       </div>
     </div>
   `).join("") || `<p style="color:var(--deepblue);font-weight:700;">Nothing logged by this group yet.</p>`;
@@ -658,7 +658,7 @@ function renderGroupRoster() {
   document.getElementById("group-roster-body").innerHTML = rows.map((m) => {
     const last = latestActivityFor(m.id);
     return `
-      <tr data-action="edit-member" data-member-id="${m.id}" style="cursor:pointer;">
+      <tr data-action="edit-member" data-member-id="${esc(m.id)}" style="cursor:pointer;">
         <td><strong>${esc(m.name)}</strong><br /><span class="library-sub">${esc(m.email)}</span></td>
         <td><span class="status-pill ${m.status === "active" ? "active" : "draft"}">${m.status}</span></td>
         <td>${m.streak} day${m.streak === 1 ? "" : "s"}</td>
@@ -728,7 +728,7 @@ function renderGroupMemberPicker() {
     const program = programById(m.program);
     return `
       <label class="group-member-option">
-        <input type="checkbox" data-action="group-pick-member" data-member-id="${m.id}" ${groupModalPicked.has(m.id) ? "checked" : ""} />
+        <input type="checkbox" data-action="group-pick-member" data-member-id="${esc(m.id)}" ${groupModalPicked.has(m.id) ? "checked" : ""} />
         <span class="group-member-name">${esc(m.name)}</span>
         <span class="group-member-program">${program ? program.name : "—"}</span>
       </label>
@@ -1257,11 +1257,11 @@ function renderDashboard() {
   document.getElementById("activity-feed-list").innerHTML = ACTIVITY_FEED
     .map(
       (a) => `
-        <div class="activity-feed-row" data-action="edit-member" data-member-id="${a.memberId}">
+        <div class="activity-feed-row" data-action="edit-member" data-member-id="${esc(a.memberId)}">
           <div class="activity-feed-text"><strong>${esc(a.memberName)}</strong> completed ${esc(a.workoutTitle)}</div>
           <div class="activity-feed-meta">
             <span class="activity-feed-rpe">${rpeLabel(a.rpe)}</span>
-            <span class="activity-feed-time">${a.time}</span>
+            <span class="activity-feed-time">${esc(a.time)}</span>
           </div>
         </div>
       `
@@ -4054,15 +4054,23 @@ function healthProfileLabel(group, id) {
 function renderHealthProfileReadout(memberId) {
   const profile = loadHealthProfiles()[memberId];
   if (!profile) return "No health profile submitted yet.";
+  // Escaped because this whole string goes into innerHTML at the call site,
+  // and every field in it is typed by the MEMBER - "Injuries/Limitations" is
+  // free text. Not reachable today: loadHealthProfiles() reads admin's own
+  // localStorage and nothing ever writes it from the server. It becomes
+  // reachable the day health profiles sync, which is the same trap T-118 was
+  // (a feed that is inert only because its source is still a seed).
+  // healthProfileLabel() is escaped too: an id with no matching option is
+  // returned as itself, so a member-supplied value passes straight through.
   const lines = [];
-  if (profile.height) lines.push(`Height: ${profile.height}`);
-  if (profile.weight) lines.push(`Weight: ${profile.weight} lbs`);
-  if (profile.dob) lines.push(`DOB: ${profile.dob}`);
-  if (profile.sex) lines.push(`Sex: ${healthProfileLabel("sex", profile.sex)}`);
-  if (profile.activityLevel) lines.push(`Activity Level: ${healthProfileLabel("activityLevel", profile.activityLevel)}`);
-  if (profile.goal) lines.push(`Primary Goal: ${healthProfileLabel("goal", profile.goal)}`);
-  if (profile.targetWeight) lines.push(`Target Weight: ${profile.targetWeight} lbs`);
-  if (profile.injuries) lines.push(`Injuries/Limitations: ${profile.injuries}`);
+  if (profile.height) lines.push(`Height: ${esc(profile.height)}`);
+  if (profile.weight) lines.push(`Weight: ${esc(profile.weight)} lbs`);
+  if (profile.dob) lines.push(`DOB: ${esc(profile.dob)}`);
+  if (profile.sex) lines.push(`Sex: ${esc(healthProfileLabel("sex", profile.sex))}`);
+  if (profile.activityLevel) lines.push(`Activity Level: ${esc(healthProfileLabel("activityLevel", profile.activityLevel))}`);
+  if (profile.goal) lines.push(`Primary Goal: ${esc(healthProfileLabel("goal", profile.goal))}`);
+  if (profile.targetWeight) lines.push(`Target Weight: ${esc(profile.targetWeight)} lbs`);
+  if (profile.injuries) lines.push(`Injuries/Limitations: ${esc(profile.injuries)}`);
   if (lines.length === 0) return "No health profile submitted yet.";
   if (profile.updatedAt) {
     const d = new Date(profile.updatedAt);
@@ -6520,6 +6528,9 @@ const HABIT_SCAN_ROWS = 5000;
 // scan read the whole table. A member with no completion inside the window is
 // "nothing since then", which is not the same claim as "Never".
 let ACTIVITY_SCAN_FLOOR = null;
+// Set when the completions query itself failed, so "last active" can say it
+// does not know instead of reporting "Never" for everybody (tester, run 22).
+let ACTIVITY_SCAN_FAILED = false;
 
 function adminMessagingLive() {
   return typeof SB !== "undefined" && !!SB && !!ADMIN_STAFF;
@@ -6543,6 +6554,8 @@ function realMemberName(m) {
 // completion. All three are staff-readable now that is_staff() answers true.
 async function loadRealMembers() {
   if (!adminMessagingLive()) return;
+  // Cleared on every load: a failure must not outlive the reload that fixes it.
+  ACTIVITY_SCAN_FAILED = false;
   const [rows, priv, acts, habits] = await Promise.all([
     SB.from("members").select("id,email,first_name,last_name,program_id,start_date,access,role,member_since,badge,last_seen,last_seen_agent").order("first_name"),
     SB.from("member_private").select("member_id,coach_notes,status,point_adjustment"),
@@ -6561,7 +6574,7 @@ async function loadRealMembers() {
     // cap can only ever cost us people who have been quiet longest - and the
     // oldest date in the window tells us how far back we actually saw, so
     // those people can be reported honestly instead of as "Never".
-    SB.from("completions").select("member_id,performed_on")
+    SB.from("completions").select("member_id,performed_on", { count: "exact" })
       .order("performed_on", { ascending: false }).limit(ACTIVITY_SCAN_ROWS),
     // One row per habit per member, so this is small - but it is the same
     // unbounded shape, and a truncated page here silently drops habits off the
@@ -6582,11 +6595,31 @@ async function loadRealMembers() {
   });
   // How far back this scan actually saw. Only meaningful if it was truncated:
   // a short page means we read the whole table and "Never" is the truth.
+  // Truncation is detected by asking the server how many rows EXIST, not by
+  // comparing against our own limit (tester, run 22). PostgREST applies its own
+  // max-rows ceiling and returns a short page with no error, so if that ceiling
+  // is below ACTIVITY_SCAN_ROWS - 1000 is a common default - the old test could
+  // never fire and "Never" came back for members who trained today. The whole
+  // point of T-117 was to stop that, and it had been reintroduced underneath it.
+  //
+  // The real answer is a per-member aggregate rather than scanning rows at all.
+  // This makes the safety net honest in the meantime.
   const actRows = (acts.data || []).length;
-  ACTIVITY_SCAN_FLOOR = actRows >= ACTIVITY_SCAN_ROWS
+  const actTotal = typeof acts.count === "number" ? acts.count : null;
+  const truncated = actTotal !== null ? actRows < actTotal : actRows >= ACTIVITY_SCAN_ROWS;
+  ACTIVITY_SCAN_FLOOR = truncated
     ? (acts.data || []).reduce((a, r) => (!a || r.performed_on < a ? r.performed_on : a), null)
     : null;
-  if (acts.error) console.warn("[admin] completions:", acts.error.message);
+  if (truncated) {
+    console.warn(`[admin] completions: read ${actRows} of ${actTotal === null ? "?" : actTotal} rows;`
+      + ' members with nothing in that window read "Nothing since <date>", not "Never"');
+  }
+  // A FAILED query is not an empty table. Without this every member reads
+  // "Never" off a request that never answered, which looks like a fact.
+  if (acts.error) {
+    console.warn("[admin] completions:", acts.error.message);
+    ACTIVITY_SCAN_FAILED = true;
+  }
   if (habits.error) console.warn("[admin] member_habits:", habits.error.message);
   if ((habits.data || []).length >= HABIT_SCAN_ROWS) {
     console.warn("[admin] member_habits hit the scan cap; the roster may be missing habits");
@@ -8060,6 +8093,12 @@ function lastActiveLabel(iso) {
   // reached — so say that, rather than the strongest statement available.
   // A coach reads "Never" as "this person has not started"; being wrong about
   // that is the reason the cap mattered in the first place.
+  // A failed query is not an empty table either. Before this, a completions
+  // request that errored gave EVERY member "Never" - a confident claim
+  // produced by not knowing anything at all (tester, run 22).
+  if (!iso && ACTIVITY_SCAN_FAILED) {
+    return `<span class="last-active stale" title="The activity lookup failed, so this is unknown rather than none. Reload the roster.">Unknown</span>`;
+  }
   if (!iso && ACTIVITY_SCAN_FLOOR) {
     const since = new Date(ACTIVITY_SCAN_FLOOR + "T00:00:00")
       .toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -8106,8 +8145,8 @@ function renderMemberTable() {
     const program = programById(m.program);
     const gaps = liveMemberGaps({ program_id: m.program, start_date: m.startDate });
     return `
-      <tr data-action="edit-member" data-member-id="${m.id}" style="cursor:pointer;">
-        <td><input type="checkbox" class="select-item-checkbox" data-action="select-member" data-member-id="${m.id}" ${selectedMemberIds.has(m.id) ? "checked" : ""} /></td>
+      <tr data-action="edit-member" data-member-id="${esc(m.id)}" style="cursor:pointer;">
+        <td><input type="checkbox" class="select-item-checkbox" data-action="select-member" data-member-id="${esc(m.id)}" ${selectedMemberIds.has(m.id) ? "checked" : ""} /></td>
         <!-- Status stopped being a column when Setup replaced it, which left a
              paused member looking identical to an active one in the All view.
              A quiet tag rather than a column: it is the exception, not a thing
@@ -9004,8 +9043,8 @@ function renderChallengeStandings() {
       <td>${s.total} pts</td>
       <td><span class="status-pill ${s.total >= challenge.thresholdPoints ? "qualified" : "in-progress"}">${s.total >= challenge.thresholdPoints ? "Qualified" : "In Progress"}</span></td>
       <td>
-        <button class="point-adjust-btn" data-action="adjust-points" data-member-id="${s.member.id}" data-delta="-5">−</button>
-        <button class="point-adjust-btn" data-action="adjust-points" data-member-id="${s.member.id}" data-delta="5">+</button>
+        <button class="point-adjust-btn" data-action="adjust-points" data-member-id="${esc(s.member.id)}" data-delta="-5">−</button>
+        <button class="point-adjust-btn" data-action="adjust-points" data-member-id="${esc(s.member.id)}" data-delta="5">+</button>
       </td>
     </tr>
   `).join("") || `<tr><td colspan="5" style="text-align:center;color:var(--deepblue);padding:24px;">No members in this program yet.</td></tr>`;

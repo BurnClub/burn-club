@@ -142,6 +142,58 @@ function seedCompletion(memberId, day) {
   MEMBERS.forEach(function (m) { byId[m.id] = m; });
   check(byId.dana.lastActive === "2026-09-09", "the date shown is the newest, not whichever row came first");
 
+  // ---- a ceiling WE did not set: T-117 coming back underneath its own fix ----
+  // PostgREST applies its own max-rows and returns a short page with no error.
+  // The original test for "did the scan come back full?" compared against our
+  // own limit, so a server ceiling BELOW that limit made the safety net
+  // unreachable: the page is short, so the code concludes it read everything,
+  // and goes back to saying "Never" about members who trained this week. The
+  // fix it was supposed to be was still in the file the whole time.
+  tbl("completions").length = 0;
+  seedCompletion("mo", "2026-01-02");
+  seedCompletion("dana", "2026-12-15");
+  seedCompletion("dana", "2026-12-14");
+  seedCompletion("dana", "2026-12-13");
+  seedCompletion("dana", "2026-12-12");
+  seedCompletion("dana", "2026-12-11");
+  seedCompletion("dana", "2026-12-10");
+  seedCompletion("dana", "2026-12-09");
+  MOCK_MAX_ROWS = 2;                    // the server's ceiling, not ours
+  ACTIVITY_SCAN_FLOOR = null;
+  await loadRealMembers();
+  byId = {};
+  MEMBERS.forEach(function (m) { byId[m.id] = m; });
+  print("server ceiling 2  rows read=2 of " + tbl("completions").length
+        + "  floor=" + ACTIVITY_SCAN_FLOOR
+        + "  mo=" + lastActiveLabel(byId.mo.lastActive).replace(/<[^>]*>/g, ""));
+  check(ACTIVITY_SCAN_FLOOR !== null,
+    "a page cut short by the SERVER's ceiling is still recognised as truncated "
+    + "- the old test compared against our own limit and could never fire");
+  check(/Nothing since/.test(lastActiveLabel(byId.mo.lastActive)),
+    "so a member outside the window still avoids the word Never when the "
+    + "ceiling is lower than the limit we asked for");
+  MOCK_MAX_ROWS = null;
+
+  // ---- not knowing is not the same as none ----
+  tbl("completions").length = 0;
+  seedCompletion("dana", "2026-12-15");
+  FAIL_TABLE = "completions";
+  ACTIVITY_SCAN_FLOOR = null;
+  await loadRealMembers();
+  byId = {};
+  MEMBERS.forEach(function (m) { byId[m.id] = m; });
+  print("query failed      sam=" + lastActiveLabel(byId.sam.lastActive).replace(/<[^>]*>/g, ""));
+  check(/Unknown/.test(lastActiveLabel(byId.sam.lastActive)),
+    "a failed activity query reads Unknown, not Never - a request that never "
+    + "answered tells you nothing about whether anybody trained");
+  check(!/>Never</.test(lastActiveLabel(byId.sam.lastActive)),
+    "and does not put a confident word on top of a failure");
+  FAIL_TABLE = null;
+  await loadRealMembers();
+  check(/>Never</.test(lastActiveLabel(null)),
+    "and the next successful load clears it, so one failure does not stick "
+    + "to the roster for the rest of the session");
+
   // ---- the habit scan is bounded and says so when it fills ----
   WARNINGS = [];
   for (var i = 0; i < 6; i++) tbl("member_habits").push({ member_id: "dana", label: "habit " + i });
@@ -180,6 +232,40 @@ function seedCompletion(memberId, day) {
   check(postRow.length === 1 && /\$\{esc\(p\.member\)\}/.test(postRow[0])
         && /\$\{esc\(p\.content\)\}/.test(postRow[0]),
         "the community list escapes the poster and the post");
+  // T-118 run 2: the escapes above were put on the member-AUTHORED fields and
+  // the rest of each row was left alone. Two fields per activity template were
+  // still raw - the member id inside a quoted attribute, and the time, which
+  // is the one that stops being a hardcoded seed string the day the feed goes
+  // live. Found by the tester reading the templates I had already "finished".
+  var memberIdAttrs = ADMIN.split("\n").filter(function (l) { return /data-member-id="/.test(l); });
+  check(memberIdAttrs.length >= 2,
+    "found " + memberIdAttrs.length + " data-member-id attributes to check");
+  check(memberIdAttrs.every(function (l) { return /data-member-id="\$\{esc\(/.test(l); }),
+    "every data-member-id is escaped - it sits inside a quoted attribute, so a "
+    + "raw value there escapes the quote, not just the element");
+  var timeCells = ADMIN.split("\n").filter(function (l) { return /activity-feed-time/.test(l); });
+  check(timeCells.length >= 2, "found " + timeCells.length + " activity-feed-time cells to check");
+  check(timeCells.every(function (l) { return /\$\{esc\(/.test(l); }),
+    "every activity-feed-time is escaped");
+  check(/&quot;/.test(esc('" onerror="x')) && /&#39;/.test(esc("' onerror='x")),
+    "and esc() covers BOTH quote characters, which is what an attribute needs");
+
+  // Found by reading outwards from the tester's note rather than from the
+  // report itself: the health-profile readout is built as a string and handed
+  // straight to innerHTML, and every field in it is typed by the member.
+  var health = stripComments(liftAdmin("renderHealthProfileReadout"));
+  var rawPushes = health.split("\n").filter(function (l) {
+    // Only the fields that come off the profile object. The "Updated <date>"
+    // line interpolates a browser-formatted Date and carries nothing a member
+    // typed, so requiring esc() on it would be noise, not safety.
+    return /lines\.push\(/.test(l) && /\$\{/.test(l) && !/\$\{esc\(/.test(l)
+        && /profile\.|healthProfileLabel\(/.test(l);
+  });
+  if (rawPushes.length) print("        " + rawPushes.join("\n        "));
+  check(rawPushes.length === 0,
+    "every field in the health-profile readout is escaped - it goes into "
+    + "innerHTML and Injuries/Limitations is member-typed free text");
+
   var circuitRow = ADMIN.split("\n").filter(function (l) { return /top-circuit-row/.test(l); });
   check(circuitRow.length === 1 && /\$\{esc\(c\.title\)\}/.test(circuitRow[0]),
         "and the top-circuits list escapes the workout title");
