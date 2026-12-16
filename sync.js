@@ -1719,17 +1719,37 @@ function scheduledItemsToRows(list) {
     kind: i.type || "cardio",
     // `day` carries a moved workout's programme day (2026-10-26). The payload
     // is free-form jsonb, which is why a move needed no new table.
-    payload: { activity: i.activity || null, completed: i.completed || false,
-               ...(i.day != null ? { day: i.day } : {}) },
+    //
+    // completedId / completedMinutes link a session to the completion it
+    // logged. They MUST round-trip (2026-12-16): scheduledItems is in
+    // REPLACE_STORES, so a field missing here is destroyed on the next pull,
+    // and renderScheduledItems decides the card's label from completedId
+    // alone. This payload used to carry a `completed` boolean that app.js
+    // never set, so every finished cardio session reverted to "Tap to
+    // complete" after a sync while its completion stayed on the books —
+    // and the repeat guard in confirmCompleteScheduled, which tests
+    // completedId, then let a second tap log a duplicate.
+    payload: {
+      activity: i.activity || null,
+      ...(i.day != null ? { day: i.day } : {}),
+      ...(i.completedId != null ? { completedId: i.completedId } : {}),
+      ...(i.completedMinutes != null ? { completedMinutes: i.completedMinutes } : {}),
+    },
   }));
 }
 function scheduledItemsFromRows(rows) {
-  return rows.map((r) => ({
-    id: r.client_id, type: r.kind, date: r.item_date,
-    activity: (r.payload || {}).activity,
-    ...((r.payload || {}).day != null ? { day: (r.payload || {}).day } : {}),
-    ...((r.payload || {}).completed ? { completed: true } : {}),
-  }));
+  return rows.map((r) => {
+    const p = r.payload || {};
+    return {
+      id: r.client_id, type: r.kind, date: r.item_date,
+      activity: p.activity,
+      ...(p.day != null ? { day: p.day } : {}),
+      // `!= null` and not a truthy test: completedMinutes is legitimately 0
+      // when a member logs a session with no minutes entered.
+      ...(p.completedId != null ? { completedId: p.completedId } : {}),
+      ...(p.completedMinutes != null ? { completedMinutes: p.completedMinutes } : {}),
+    };
+  });
 }
 
 async function pushHealthProfile() {

@@ -10289,3 +10289,165 @@ being backgrounded mid-rest with the workout and the finished set intact.**
 
 Still to do on a phone: scripts 1 and 2 (T-119, T-120) and script 5 (first
 open after a deploy, home-screen install). 1 and 2 need Chris signed in.
+
+## Measured: how long the phone keeps serving the old build (v155, 2026-12-16)
+
+Measured for real, on the simulator against the live site, by deploying a
+`sw.js` CACHE bump with no code change and watching the phone. The phone was
+first brought onto v154 and confirmed there, so this is the lag a member with
+the app already installed actually sees — not a first install.
+
+Read off "Having trouble?", which reports `App version` from
+`askWorkerVersion()` — a message to the **controlling** worker, so it names
+the build the member is really running, not the one on the server.
+
+| Stage | Time | Reports |
+|---|---|---|
+| Baseline, before the push | — | `burnclub-v154` |
+| Pushed `b332a46` | 10:56:35 | — |
+| `sw.js` live on the GitHub Pages CDN | 10:57:25 (**+42s**) | — |
+| Page left open, ~1.5 min after it went live | 10:58 | `burnclub-v154` |
+| After **one** reload | 10:59 | `burnclub-v155` |
+
+**The lag is one navigation, and that is the whole of it.** `sw.js` calls
+`skipWaiting()` on install and `clients.claim()` on activate, so the moment
+the browser re-fetches the script the new worker takes over and
+`controllerchange` re-asks the version. There is no waiting-worker stall and
+no second reload needed — the "close every tab" folklore does not apply here.
+
+What *is* real: **a page left open never updates by itself.** Nothing calls
+`registration.update()` ([index.html:1561](index.html)), so an open tab holds
+the old build until the member navigates. For a PWA kept on the home screen
+and resumed rather than reopened, that can be a long time, and "Having
+trouble?" will faithfully name the older build while the server has a newer
+one. That is a reporting quirk to recognise, not a bug: the member really is
+running what it says.
+
+CDN propagation was 42s here, consistent with the ~24-36s seen before.
+
+If this ever needs to be tighter, the fix is one line — a
+`registration.update()` on `visibilitychange` → visible — but it is not
+needed for anything currently known, and it would add a network request on
+every foreground. Chris's call.
+
+## FOUND ON A REAL ACCOUNT: a completed scheduled cardio un-completes itself (2026-12-16)
+
+Found running phone script 1 on the live site signed in as Jordan Tester —
+**not** reproducible on demo data, and not caught by any tester run so far.
+This is the tenth bug that only appeared once a real account was used.
+
+**What happens.** Schedule a cardio session on the calendar, tap it, Mark
+Complete. It says "✓ Logged" and the card turns green with "30 min logged".
+Reload the page. The card is back to **"Cardio · Tap to complete"** — but the
+completion itself is still there and still counting.
+
+**Verified, in this order, so the conclusion does not rest on one reading:**
+
+1. 11:19 — marked Stairs complete, card read "Cardio · 30 min logged" with a ✓.
+2. 11:21 — the tab was reloaded.
+3. 11:26, 11:27 and 11:29 — three screenshots, minutes apart, all read
+   "Cardio · Tap to complete" with no ✓. Not a stale frame.
+4. Progress → Workout Mix reads **Cardio: 2**. Exactly two cardio things were
+   created today (the 2.5 mi Walk, and this Stairs completion), so **the
+   completion record survived**. The day streak also moved 0 → 2.
+
+So the completion lives; the scheduled item's link to it does not.
+`renderScheduledItems()` decides the label with `const done = !!item.completedId`
+([app.js:11250](app.js:11250)), and that field came back empty after the reload.
+
+**Why it is worse than a cosmetic slip.** `confirmCompleteScheduled()` refuses
+to run twice only via `if (!item || item.completedId) return;`
+([app.js:11303](app.js:11303)). With `completedId` gone that guard passes, so a
+second tap calls `logCardioActivity()` again and writes a **second completion**
+for the same session — double-counted cardio, inflated streak and challenge
+points. The card is actively inviting the member to do it. I did not tap it a
+second time, deliberately, so the account still holds only one.
+
+**Mechanism — hypothesis, NOT verified.** `saveScheduledItems()` ends in
+`queueSync("scheduledItems")` ([app.js:11197](app.js:11197)), so the store is
+synced. The item was created 11:18 and completed 11:19, and the reload was
+11:21. Either the `completedId` update never reached the server before the
+reload and the server's older copy won the pull, or the pull merge takes the
+server row wholesale and drops a field the local copy had. Worth checking
+against T-120's lesson: the `mergeWithStoredRows` touched-set rule was built
+for completions, benchmarkResults and check-ins — **scheduledItems is not one
+of the three**, and may never have been given the equivalent protection.
+
+Next step is to read the scheduledItems sync path, not to guess further.
+
+### MECHANISM CONFIRMED — it is a field-name mismatch, not a race
+
+The sync layer and the app never agreed on the field name, and nothing ever
+caught it because each side is internally consistent.
+
+The app writes ([app.js:11314](app.js:11314)):
+
+    item.completedId = entry.id;
+    item.completedMinutes = minutes;
+
+The push serializes ([sync.js:1716](sync.js:1716)):
+
+    payload: { activity: i.activity || null, completed: i.completed || false, ... }
+
+`item.completed` is **never set anywhere in app.js** — the only match in the
+whole file is a CSS comment. So `i.completed || false` serializes **false, every
+time**, and `completedId`/`completedMinutes` are never sent to the server at
+all. `scheduledItemsFromRows()` then reads back only `completed`, which the
+renderer does not even look at — it checks `completedId`.
+
+`scheduledItems` is in `REPLACE_STORES` ([sync.js:807](sync.js:807)), so a pull
+overwrites the local list wholesale rather than merging. The moment the store
+is no longer dirty, the server's copy — which never carried the link — wins.
+
+**So this is deterministic, not a race: for every member, every time, a
+completed scheduled cardio reverts to "Tap to complete" on the next pull,
+while its completion record stays and keeps counting.** My 2-minute window
+was not the cause; any sync would do it.
+
+Shape of the fix: carry `completedId` and `completedMinutes` through the
+payload in `scheduledItemsToRows()` and restore them in
+`scheduledItemsFromRows()`. The vestigial `completed` boolean should go at the
+same time rather than be left as a third name for the same idea. Needs a
+mutation run against the whole suite, since it touches a shared sync path.
+
+**Why no tester run caught it:** it needs a real signed-in account (demo
+profiles never pull from the server), a scheduled cardio, a completion, AND a
+reload — and the damage is invisible until that reload. It is the tenth bug
+that only showed up once a real account was in use.
+
+### Fixed, with a test that fails without the fix
+
+`scheduledItemsToRows` / `scheduledItemsFromRows` now carry `completedId` and
+`completedMinutes` through the payload, and the vestigial `completed` boolean
+is gone — nothing read it, and it was only ever written as `false`.
+`!= null` rather than a truthy test, because `completedMinutes` is legitimately
+`0` when a member logs a session without entering minutes; a truthy test loses
+that case and un-completes the session exactly as before.
+
+`tests/sync/a-finished-session-stays-finished.test.js` — 12 checks. **8 of them
+fail on the old code**, which is the part worth stating: the test was run
+against a deliberately reverted `sync.js` before being trusted, rather than
+being declared to cover the bug. It also pins the three things that could
+regress with it: 0 minutes, a moved workout's `day` in the same table, and a
+session the member never completed not acquiring a completion. Full suite:
+all passing.
+
+**What the fix cannot do.** Every `scheduled_items` row already on the server
+was written without the link, so any session a member completed before this
+deploy still shows "Tap to complete". No workout data is lost — completions are
+a separate store and all of them survive — but the links are not recoverable
+from the row itself; they would have to be re-derived by matching member, date
+and cardio type. Only Jordan Tester has one, and the cleanup SQL deletes it, so
+this is being left alone rather than migrated.
+
+### exercise-videos-to-film.csv regenerated (2026-12-16)
+
+The file had 236 rows and predated the video agent's Phase 2 recovery, so it
+was overstating the work left by more than double. Regenerated straight from
+`data.js` — the exercises whose `videoUrl` is empty — keeping the columns Kelly
+films from, with the technique text that is already in the library.
+
+**102 rows.** Cross-checked both directions against the video agent's own
+`reports/final_gap_report.csv`: 102 there too, nothing in `data.js` missing
+from the report, nothing in the report missing from `data.js`. Library total
+688, so 586 exercises have a video. All 102 carry technique text.
