@@ -10862,3 +10862,83 @@ One failure, **pre-existing and not caused by this**: `.settings-badge`
 ("Incomplete") is 3.09:1 — white on `--danger`, 11px. It carries its own
 background, so its contrast never depended on the row colour. Logged in
 BACKLOG.md rather than fixed here.
+
+## Notebook refresh: rules out, seventeen text styles down to four (v160)
+
+Chris: "I wanted the horizontal lines in there, but I think I want them gone.
+Too busy. Keep the red vertical, and the page color, but the lines gone." And:
+"we need a better way to organize these pages to make it more simple to look
+at and know exactly what's going on."
+
+### The lines were load-bearing, which is why the type was a mess
+
+Removing them is what made the type fixable. Every line had to land on a 25px
+band, so `.notebook-content *` carried `line-height: 25px !important` and rows
+were pinned to `height: 25px`. Spacing could not be used to group anything —
+so hierarchy had to come from size, weight, colour and caps instead. That is
+how four pages ended up with **seventeen distinct text styles**.
+
+**Chris counted "4 weights"; there are only two in the entire app** (400 and
+700). What he was reading was the number of styles, not weights. Worth saying
+because the fix follows from the real diagnosis: not "use fewer weights" but
+"stop making every line announce itself differently".
+
+Two of the seventeen (`.nb-sub`, `.nb-sect`) differed by nothing but
+letter-spacing — 0.05em vs 0.08em.
+
+### Four roles
+
+    TITLE   20px / 700 / heading face / --paper-head   once per page
+    LABEL   11px / 400 / CAPS / --paper-label          section headings ONLY
+    BODY    13px / 400                                 --paper-pen if the member
+                                                       wrote it, --paper-head if
+                                                       the app is reporting it
+    META    11px / 400 / --paper-label                 units, dates, counts, empty
+
+Emphasis is now weight at the **same** size, never a size jump — the size
+jumps were the main source of jitter. CAPS became the single signal for "this
+is a section heading", so inline labels and the log dates dropped it. The PR
+badge keeps caps: two-letter abbreviation, not a phrase. Spacing does the
+grouping: 22px above a heading, 5px below it, so a heading visibly belongs to
+what follows.
+
+### Three bugs found doing it, all the same cascade trap
+
+1. **I wrote one.** The margin reset went in as `.notebook-content p, …`,
+   which is (0,1,1) and silently beat every `.nb-*` margin at (0,1,0). The
+   whole page flattened to zero spacing and looked almost right, which is the
+   dangerous kind of wrong. Now `:where(.notebook-content) :where(p, div,
+   button)` — zero specificity, so a reset that needs to beat nothing is given
+   nothing to beat it with.
+
+2. **The PR badge has never been readable.** `.nb-lift span` (0,1,1) also
+   matched the `.nb-pill` nested inside it, overriding `.nb-pill`'s own colour
+   (0,1,0). The badge rendered --paper-pen on dark green: **1.37:1**. Scoped
+   to `.nb-lift > span`; now 5.62 light / 6.06 dark. Pre-existing, not caused
+   by this refresh.
+
+3. And the `.field input` font guard this morning was the same shape.
+
+**Three in one day.** The pattern is always a general rule written with one
+more element or class than the specific rule it is supposed to lose to. Worth
+a sweep rather than waiting to trip over the fourth — logged in BACKLOG.md.
+
+### The dark-mode PR badge needed a new colour, not just a selector fix
+
+Once `.nb-pill` could set its own colour, dark mode still failed: on
+`#2E8A5C`, `--paper` text gives 3.59 and white gives 4.28 — a mid-green with
+no passing text colour. Darkening it fixed the text but dropped the badge to
+2.4 against the dark page. Brightened to `#3FB77C` instead, where the existing
+`color: var(--paper)` gives **6.06** and the badge reads **6.06** against the
+paper. No new token: the original intent (badge text = paper colour) was right
+and only the fill was wrong.
+
+### Verified
+
+Every notebook role measured in both themes: **lowest 5.5 light, 5.73 dark**,
+nothing under the 4.5 bar. `--paper-rule` is deleted — it had no remaining
+users once the lines went.
+
+Checked with markup matching the renderers' output, since real notebook data
+needs a signed-in account. The empty states were driven through the real
+`openNotebook()`.

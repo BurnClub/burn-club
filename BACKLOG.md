@@ -77,10 +77,17 @@ behaviour.
       outside the field on the left; generous left padding on the text.
       Note `.thread-input` is also on the sub-16px zoom list above — fix both
       in one pass.
-- [ ] **Notebook: remove the horizontal rules.** Too busy. **Keep** the red
+- [x] **DONE v160 — notebook rules removed, type cut to four roles.**
+      Red margin rule and paper colour kept. Seventeen text styles became
+      four; the PR badge was found to have never been readable (1.37:1) and
+      is fixed. Details in NOTES.md. Original note follows.
+- [ ] ~~Notebook: remove the horizontal rules.~~ Too busy. **Keep** the red
       vertical margin rule and the paper colour. `.notebook` and the ruled
       background around `style.css:5135-5146`.
-- [ ] **Notebook typography: fewer weights and sizes.** Chris counts four
+- [x] **DONE v160 — notebook typography.** Note for the record: there are
+      only TWO font weights in the app (400/700), not four. What read as four
+      was seventeen distinct text styles. Original note follows.
+- [ ] ~~Notebook typography: fewer weights and sizes.~~ Chris counts four
       weights, several sizes and some all-caps on one page, and wants a
       simpler system where the hierarchy is obvious at a glance. **These two
       are one job:** `style.css:244` locks `.notebook-content *` to a 25px
@@ -111,6 +118,17 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       real iPhone before it is treated as a finding.
 
 ## Known, not ship-blocking
+
+- [ ] **Sweep for the specificity trap — it has bitten three times in one
+      day.** A general rule written with one more element/class than the
+      specific rule it should lose to, so it wins silently and the specific
+      rule looks like it is "not working". All three on 2026-12-16:
+      `.field input` beating `.checkin-note-field textarea` (the 16px guard),
+      `.notebook-content p` beating every `.nb-*` margin, and `.nb-lift span`
+      beating `.nb-pill` (badge at 1.37:1, invisible, for months). Worth
+      scanning `style.css` for descendant selectors that overlap a
+      single-class rule, rather than waiting to trip over the fourth.
+      `:where()` is the fix where the rule is a reset or a baseline.
 
 - [ ] **A deleted completion comes back.** `sync.js:576` keeps any local
       completion the server lacks and re-queues it to push. Correct for a
