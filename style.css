@@ -4617,8 +4617,12 @@ h1, h2, h3 {
    as the focus state. */
 .amrap-row-line2 .superset-weight-input {
   /* Wide enough for the "add weight" placeholder, which clipped at 76px. The
-     field is transparent at rest, so the extra width costs nothing visually. */
-  width: 94px;
+     field is transparent at rest, so the extra width costs nothing visually.
+     Re-measured 2026-12-16 when the 16px field floor landed: at 16px the
+     placeholder needs 81px, and 94px left exactly 1px of headroom, which is
+     no headroom at all - iOS renders text slightly wider than desktop does.
+     110px gives 17px, and the row still fits on a 375px phone. */
+  width: 110px;
   border-color: transparent;
   background: transparent;
   color: var(--text-muted);
@@ -7332,4 +7336,49 @@ h1, h2, h3 {
   text-transform: uppercase;
   letter-spacing: var(--track-eyebrow);
   color: var(--text-muted);
+}
+
+/* ============================================================================
+   THE 16px FIELD FLOOR (2026-12-16)
+   ----------------------------------------------------------------------------
+   iOS Safari zooms the whole page when you focus an input whose font-size is
+   under 16px — and it does NOT zoom back out. Not on blur, not on changing
+   tab, not on a full reload. The member is left with both screen edges cut
+   off until they think to pinch out by hand. Found on the finish-screen note;
+   measuring every field then showed SIX of them under 16px, including the
+   check-in note and the exercise-swap search, which members hit far more
+   often than the finish screen.
+
+   This replaces a guard that did not hold. `.field input, .field select,
+   .field textarea` (line ~693) already set --text-md, and the check-in
+   textarea really is inside `<label class="field checkin-note-field">` — yet
+   it still rendered 13px, because `.field textarea` and
+   `.checkin-note-field textarea` have IDENTICAL specificity, so source order
+   decided and the 13px rule sits 3,000 lines later. Every component rule
+   written after line 693 silently beat it. That is the trap this closes.
+
+   Three deliberate choices:
+
+   1. A FLOOR, not a size. max() can only raise. A field that genuinely needs
+      to be larger sets --field-font-size on itself and keeps it; nothing can
+      push a field below 16px by accident. (Nothing needs it today: of 38 text
+      fields, 30 were already 16px and none was above it.)
+
+   2. !important, which is otherwise absent from this file for font-size. It
+      is the point: the previous guard lost to ordinary cascade, so this one
+      must not be beatable by a later component rule. The escape hatch above
+      is the supported way to opt out, rather than out-specifying it.
+
+   3. Fix the font-size, NOT the viewport. index.html's meta deliberately
+      allows pinch-zoom; adding maximum-scale/user-scalable=no would also
+      stop this, and would take zoom away from anyone who needs it. Do not.
+
+   Buttons, checkboxes, radios, ranges, colours and file pickers are excluded:
+   none of them focuses a text caret, so none triggers the zoom, and several
+   are deliberately sized as buttons.
+   ========================================================================= */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="reset"]):not([type="button"]):not([type="image"]),
+textarea,
+select {
+  font-size: max(16px, var(--field-font-size, 16px)) !important;
 }

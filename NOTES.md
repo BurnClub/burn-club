@@ -10715,3 +10715,80 @@ first, delete second.**
 
 Worth remembering for any future support request that involves removing a
 member's data. It is not enough to delete the rows.
+
+## FIXED: the 16px field floor, and the message composer that was never styled
+
+2026-12-16, sw v158. Chris asked to fix the guard rather than patch each rule.
+
+### Every field was under 16px, not four
+
+Checking the four unverified inputs turned up **six**, measured as computed
+values on the live site rather than read off the CSS:
+
+| field | was | note |
+|---|---|---|
+| `.session-note-input` | 13px | the one already seen zooming |
+| `.checkin-note-field textarea` | 13px | **inside a `.field`** |
+| `.superset-weight-input` | 13px | rest card, EMOM and AMRAP |
+| `.habit-custom-row input` | 13px | |
+| `#thread-input` | 13.33px | UA default — see below |
+| `#swap-picker-search` | 13px | **was never on the list** |
+
+Two lessons, both about how they stayed hidden:
+
+**The old guard did not hold.** `.field input, .field select, .field textarea`
+(style.css ~693) set `--text-md`, and the check-in textarea really is inside
+`<label class="field checkin-note-field">` — and still rendered 13px.
+`.field textarea` and `.checkin-note-field textarea` have **identical
+specificity**, so source order decided, and the 13px rule sits 3,000 lines
+later. Every component rule written after line 693 silently beat it.
+
+**`#swap-picker-search` was missed by grepping.** The search was for selectors
+containing "input"; that class does not say "input". Grepping selector names
+does not find these. Measuring computed values does. Worth remembering: the
+list was built by reading CSS, and reading CSS is what made it wrong.
+
+### The floor
+
+One rule at the end of `style.css`:
+
+    input:not([type="checkbox"])…:not([type="image"]),
+    textarea,
+    select { font-size: max(16px, var(--field-font-size, 16px)) !important; }
+
+- A **floor**, not a size — `max()` can only raise, so nothing can be pushed
+  under 16px by accident. A field needing more sets `--field-font-size`
+  on itself (verified: 22px is honoured).
+- `!important`, which is otherwise absent from this file for `font-size`.
+  That is the point — the previous guard lost to ordinary cascade.
+- Buttons, checkboxes, radios, ranges, colours and file inputs excluded:
+  none focuses a text caret, and several are deliberately button-sized.
+  Confirmed untouched — the 13px text buttons are still 13px.
+
+Of 38 text fields, 30 were already 16px and **none was above it**, so the
+floor shrinks nothing. Verified on the real local build (not injected CSS):
+style.css parses to 1043 rules, **zero fields under 16px**.
+
+### The composer was never styled at all
+
+`index.html:1039` was `<input type="text" id="thread-input">` with **no
+class**. The rule is `.thread-input` — a class selector — so it had never
+matched anything. The element was rendering as a raw browser input:
+`flex-grow: 0`, `border-radius: 0`, `padding: 1px 2px`, UA-default font.
+
+**The dead rule contains `flex: 1`. That missing line is Chris's "the text box
+in messages is only half the screen."** It was never a design gap. Adding the
+class gives `flex-grow: 1`, a 999px pill and 12×16 padding, and the floor
+takes it to 16px. The Apple-Messages styling is still open and sits on top.
+
+Not visually confirmed: guest entry is hidden on this build and I cannot sign
+in, so the composer is verified by computed values only. Worth one look on the
+device next time someone is signed in.
+
+### One knock-on, caught by measuring
+
+`.amrap-row-line2 .superset-weight-input` was 94px, sized in 2026-08 for the
+"add weight" placeholder at 13px. At 16px that placeholder needs 81px against
+82px of inner width — **1px of headroom**, which is none, and iOS renders text
+wider than desktop. Widened to 110px (17px headroom); the row still fits on a
+375px phone. The box is transparent at rest, so the extra width costs nothing.

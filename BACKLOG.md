@@ -14,12 +14,20 @@ committing to fix it.
 
 ## Blocks ship
 
-- [ ] **iOS zooms on the finish-screen note and never zooms back.**
+_Nothing currently. The iOS zoom (six fields) was fixed at v158 by the 16px
+field floor at the end of `style.css`._
+
+- [x] **FIXED v158 — iOS zoomed on focus and never zoomed back.**
       `.session-note-input` is 13px; iOS auto-zooms any input under 16px.
       Surviving a reload is what makes it ship-blocking — the member is stuck
       with both screen edges cut off. Fix the font-size, **not** the viewport:
       `index.html:5` deliberately allows pinch-zoom and must keep allowing it.
-      Four more inputs share the pattern and are **unverified** — see below.
+      **Now confirmed to be six inputs, not one** (checked 2026-12-16, table
+      below): the finish-screen note, the check-in note, the weight boxes on
+      superset/EMOM/AMRAP rows, the custom-habit field, the message composer
+      and the exercise-swap search. The check-in note and the swap search are
+      the ones members hit most. Fix the token on all six in one pass, and
+      deal with the guard trap described below rather than patching each.
 
 ## Design changes Chris has asked for (2026-12-16)
 
@@ -42,7 +50,21 @@ behaviour.
       `#appearance-overlay`, `index.html:1264` / `1357`). Chris wants the
       switch inline on the profile page, not a screen of its own. Check what
       else that overlay currently holds before deleting it.
-- [ ] **Message composer is half-width; match Apple Messages.**
+- [x] **FIXED v158 — message composer was half-width.** It was a bug, not a
+      design gap. `index.html:1039` is
+      `<input type="text" id="thread-input">` with **no class**. The styling
+      rule is `.thread-input` (style.css:4415), a class selector, so it has
+      never matched. Confirmed live: `el.matches(".thread-input")` is `false`,
+      and the element computes `flex-grow: 0`, `border-radius: 0`,
+      `padding: 1px 2px`, `font-size: 13.33px` — a raw unstyled browser input.
+      Adding the class gives `flex-grow: 1`, `border-radius: 999px`,
+      `padding: 12px 16px`. **The missing `flex: 1` is the half-width.**
+      Fixed by adding `class="thread-input"` to the element; the 16px floor
+      took the font size. **Not yet seen by eye** — guest entry is hidden and
+      I cannot sign in, so it is verified by computed values only. Look at it
+      on the device next time someone is signed in. The Apple-Messages
+      styling below is still open and sits on top of this.
+- [ ] **Message composer styling; match Apple Messages.**
       `.thread-composer` / `.thread-input` / `.thread-send-btn`
       (`style.css:4414-4423`). Target, from the reference Chris supplied:
       a full-width pill-shaped field spanning nearly the whole row; the send
