@@ -10681,3 +10681,37 @@ playable" passed *before* the fix too. The frame kept `has-video` and kept
 showing the ❚❚ pause icon over a panel with no src. That is why this looked
 like a video that was playing and simply would not render, and it is why 22
 tester runs never called it out.
+
+### v157 verified on the live site, real account (2026-12-16, 9:51-9:54 PM)
+
+Device confirmed on `burnclub-v157` in diagnostics **before** testing — the
+service worker can serve the previous build after a reload, so the version
+check is not optional.
+
+Ran block 1 of Chest/Triceps (Band Pull Aparts / Scap Push Up, 3 sets, 30s
+rest) and watched the video across both rest transitions:
+
+- Set 1 — playing
+- Set 2 — **playing**, a visibly different frame
+- Set 3 — **playing**, a third distinct frame
+
+On v156 that same sequence gave a flat blue panel from set 2 onward, with the
+❚❚ icon still showing. Exited with ✕ before the finish screen, so no completion
+was created — the app saved it as "WORKOUT IN PROGRESS — resume for 2h 0m",
+which is correct.
+
+### Cleaning up the test account, and the order that matters
+
+Signing out is part of the cleanup, not an afterthought. `signOut()` calls
+`forgetThisDeviceOnSignOut()` ([supabase-client.js:597](supabase-client.js:597)),
+and the device confirmed it: "Signed out. Your training data was removed from
+this device."
+
+That order is forced by [sync.js:576](sync.js:576). A local completion the
+server does not have is kept **and re-queued to push** — right for a push that
+failed, wrong for a row deleted on purpose. Delete server-side while a device
+still holds the data and the next pull puts it back. So: **clear the device
+first, delete second.**
+
+Worth remembering for any future support request that involves removing a
+member's data. It is not enough to delete the rows.

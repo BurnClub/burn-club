@@ -27,9 +27,16 @@ Raised in conversation, not yet scheduled. **Cosmetic work must not change how
 the app functions** — these are all appearance, and none should alter
 behaviour.
 
-- [ ] **Profile menu buttons: drop the blue, make them white.** The blue is not
-      working. `.settings-row` buttons on the profile page
-      (`index.html:1264` and siblings).
+- [ ] **Profile menu buttons: drop the blue, make them white.** Seen on the
+      device 2026-12-16: **nine** full-width solid-blue bars stacked one after
+      another, white text, right chevron — Appearance, Notifications, Workout
+      Sounds, Daily Check-In, Change Password, My Health Profile, Invite a
+      Friend, Help & Support, Log Out. That is a whole screen of blue slabs,
+      which is why it reads as heavy. White rows with a divider would match
+      the rest of the app and let the chevron do the work. `.settings-row`,
+      `index.html:1264` and siblings. Note Log Out is one of the nine — keep
+      it visually distinct from the eight benign ones once they go white, so
+      it is not easier to hit by accident.
 - [ ] **Collapse the Appearance card to a single light/dark toggle.** Today it
       is a row that opens a whole overlay (`#open-appearance-btn` ->
       `#appearance-overlay`, `index.html:1264` / `1357`). Chris wants the
@@ -66,8 +73,10 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       `.thread-input` (4421). Check each for the same zoom trap, one at a time.
       Note the check-in one: phone script 4 drove it and passed, but it was
       watching button visibility, not zoom. That pass proves nothing here.
-- [ ] **Blank-video fix on a real device.** Fixed and unit-tested at v157;
-      confirmed in `tests/player/` but not yet watched on the simulator.
+- [x] **Blank-video fix on a real device.** DONE 2026-12-16, 9:52-9:54 PM on
+      v157 (version confirmed in diagnostics first). Sets 1, 2 and 3 of the
+      Band Pull Aparts superset each played, three visibly different frames.
+      This is the exact sequence that showed a flat blue panel on v156.
 - [ ] **Blank video on other block kinds.** Only the superset path was
       observed. Timed circuit, straight sets and rep ladder use the same
       reset, so the fix should cover them — unconfirmed.
@@ -95,6 +104,11 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       video then played fine.
 - [ ] **Sticky "Set done" overlaps the middle move** on first render of a
       3-move superset. Scrolls clear; nothing is permanently hidden.
+- [ ] **Log Out has no confirmation.** One tap signs out and wipes the
+      device ("Your training data was removed from this device"). Recoverable
+      — the server keeps everything and signing back in restores it — so this
+      is not data loss, but it is one of nine identical blue bars with no
+      "are you sure". Observed 2026-12-16.
 - [ ] **`saveBenchmarkScore` depends on a hidden button** — fragile, noted
       earlier, not yet reworked.
 
