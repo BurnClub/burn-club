@@ -1,0 +1,125 @@
+# Burn Club — backlog
+
+Everything known-but-not-done, in one place. `NOTES.md` is the working log and
+explains *why* for each of these; this file is the index, so it stays short.
+
+**The ship bar (Chris, 2026-12-16):** a member can use the app the way it is
+meant to be used, without it breaking. Not "no bugs" — no breakage in normal
+use.
+
+Add to this the moment something is noticed, even mid-task. Capturing is not
+committing to fix it.
+
+---
+
+## Blocks ship
+
+- [ ] **iOS zooms on the finish-screen note and never zooms back.**
+      `.session-note-input` is 13px; iOS auto-zooms any input under 16px.
+      Surviving a reload is what makes it ship-blocking — the member is stuck
+      with both screen edges cut off. Fix the font-size, **not** the viewport:
+      `index.html:5` deliberately allows pinch-zoom and must keep allowing it.
+      Four more inputs share the pattern and are **unverified** — see below.
+
+## Design changes Chris has asked for (2026-12-16)
+
+Raised in conversation, not yet scheduled. **Cosmetic work must not change how
+the app functions** — these are all appearance, and none should alter
+behaviour.
+
+- [ ] **Profile menu buttons: drop the blue, make them white.** The blue is not
+      working. `.settings-row` buttons on the profile page
+      (`index.html:1264` and siblings).
+- [ ] **Collapse the Appearance card to a single light/dark toggle.** Today it
+      is a row that opens a whole overlay (`#open-appearance-btn` ->
+      `#appearance-overlay`, `index.html:1264` / `1357`). Chris wants the
+      switch inline on the profile page, not a screen of its own. Check what
+      else that overlay currently holds before deleting it.
+- [ ] **Message composer is half-width; match Apple Messages.**
+      `.thread-composer` / `.thread-input` / `.thread-send-btn`
+      (`style.css:4414-4423`). Target, from the reference Chris supplied:
+      a full-width pill-shaped field spanning nearly the whole row; the send
+      control a **small circular arrow button sitting inside the field at its
+      right edge**, not a large separate button beside it; a "+" button
+      outside the field on the left; generous left padding on the text.
+      Note `.thread-input` is also on the sub-16px zoom list above — fix both
+      in one pass.
+- [ ] **Notebook: remove the horizontal rules.** Too busy. **Keep** the red
+      vertical margin rule and the paper colour. `.notebook` and the ruled
+      background around `style.css:5135-5146`.
+- [ ] **Notebook typography: fewer weights and sizes.** Chris counts four
+      weights, several sizes and some all-caps on one page, and wants a
+      simpler system where the hierarchy is obvious at a glance. **These two
+      are one job:** `style.css:244` locks `.notebook-content *` to a 25px
+      baseline with `!important` *because* of the ruled lines. Removing the
+      rules removes the reason for the lock, which is what is currently
+      forcing the type into a rigid grid. Do the lines first, then the type.
+      Worth deciding the scale once and reusing it — the same four-weight
+      sprawl likely exists elsewhere.
+
+## Needs verifying before it can be rated
+
+Severity unknown. Do not guess — these are read off the CSS, not observed.
+
+- [ ] **Four more sub-16px inputs.** `.superset-weight-input` (style.css:2537),
+      `.habit-custom-row input` (3916), `.checkin-note-field textarea` (4084),
+      `.thread-input` (4421). Check each for the same zoom trap, one at a time.
+      Note the check-in one: phone script 4 drove it and passed, but it was
+      watching button visibility, not zoom. That pass proves nothing here.
+- [ ] **Blank-video fix on a real device.** Fixed and unit-tested at v157;
+      confirmed in `tests/player/` but not yet watched on the simulator.
+- [ ] **Blank video on other block kinds.** Only the superset path was
+      observed. Timed circuit, straight sets and rep ladder use the same
+      reset, so the fix should cover them — unconfirmed.
+- [ ] **Is `Online: no` real?** Diagnostics reported it on the simulator while
+      the network plainly worked. Probably the simulator; needs one look on a
+      real iPhone before it is treated as a finding.
+
+## Known, not ship-blocking
+
+- [ ] **A deleted completion comes back.** `sync.js:576` keeps any local
+      completion the server lacks and re-queues it to push. Correct for a
+      failed push, wrong for a deliberate delete — so a row deleted in SQL
+      returns on that device's next pull. Members cannot delete completions
+      today, so this bites support and cleanup, not members. Clear the device
+      (sign out) before deleting server-side.
+- [ ] **Duplicated unit label.** An empty rest-card weight box reads "lb lb" —
+      the placeholder and the `.rest-log-unit` span both say it (app.js:8208).
+      Resolves once a number is typed.
+- [ ] **"lb" vs "lbs".** Rest card says one, EMOM weight box the other.
+- [ ] **Black in-workout thumbnails.** Move thumbnails render black once the
+      workout is running; they show real frames on the block intro screens.
+      Same `<video preload="metadata">` family as the fixed bug (app.js:8479).
+- [ ] **EMOM intro disagrees with the player** about which exercises have
+      video — intro showed the "no video" placeholder for a Burpee whose
+      video then played fine.
+- [ ] **Sticky "Set done" overlaps the middle move** on first render of a
+      3-move superset. Scrolls clear; nothing is permanently hidden.
+- [ ] **`saveBenchmarkScore` depends on a hidden button** — fragile, noted
+      earlier, not yet reworked.
+
+## Waiting on a real coach login (cannot test from here)
+
+- [ ] T-112 server half, T-110 coach side, T-122 / T-123 / T-124 — all
+      harness-verified only, never exercised against a real admin session.
+
+## Chris's decisions — parked, need a call
+
+- [ ] **T-121: activities cannot be deleted.** Intended, or a gap?
+- [ ] **A real `unit` field + migration.** Server rows carry "undefined" in
+      titles today; the display patch hides it rather than fixing the data.
+- [ ] **AMRAP / EMOM demo video and poster images** — commission or skip?
+- [ ] **The whole-workout overview button.** Note that a "BLOCK n OF 5 ▾"
+      picker and a pre-start breakdown screen already exist — decide whether
+      this is still wanted on top of those.
+
+## Housekeeping
+
+- [ ] Phone script 5 — first open after a deploy, and home-screen install.
+- [ ] Leftover test rows:
+      `delete from lifts where completion_client_id = 'local-1796929172567';`
+      `delete from completions where client_id = 'local-1796929172567';`
+- [ ] Two `pg_policies` RLS queries still unrun.
+- [ ] **Optional:** call `registration.update()` on `visibilitychange` so an
+      open tab picks up a new build. Today an open page never self-updates;
+      the lag is one navigation.
