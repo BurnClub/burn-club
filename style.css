@@ -1603,7 +1603,17 @@ h1, h2, h3 {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.circuit-card p { position: relative; z-index: 1; margin: 0; font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--subtext-color); }
+/* Structure applies to EVERY <p> in the card: the background pictogram sits
+   behind the text, so each one needs the stacking context. Typography is
+   scoped to UNCLASSED <p> only. A classed child brings its own type, and at
+   (0,1,1) this rule silently beat it — .circuit-missing-title rendered
+   11px/400, pixel-identical to the note beneath it, so the "missing workout"
+   card had no title at all. Found by the specificity sweep, 2026-12-17.
+   The margin reset is :where()-wrapped so it costs no specificity and a
+   classed child can set its own (.circuit-missing-note wants 2px). */
+.circuit-card p { position: relative; z-index: 1; }
+:where(.circuit-card p) { margin: 0; }
+.circuit-card p:not([class]) { font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--subtext-color); }
 
 /* Background category pictogram — enlarged, angled, and bled off the card
    edge (Chris's 2026-08-06 request). Sits behind the text via z-index; tint
@@ -4408,8 +4418,15 @@ h1, h2, h3 {
   box-shadow: var(--shadow-sm);
 }
 .msg-bubble-row.from-me .msg-bubble { background: var(--blue); color: white; }
-.msg-bubble p { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-body); line-height: var(--leading-body); }
-.msg-sender { font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--accent-text); margin: 0 0 3px !important; }
+/* Same split as .circuit-card p. Unscoped, this beat .msg-sender (0,1,0),
+   so in a group thread the sender's NAME rendered 13px/400 — the same size
+   and weight as the message text beside it, distinguishable only by colour.
+   Someone hit this before and beat it on margin alone with !important; that
+   fossil is removed below now the reset carries no specificity. 2026-12-17. */
+.msg-bubble p { line-height: var(--leading-body); }
+:where(.msg-bubble p) { margin: 0; }
+.msg-bubble p:not([class]) { font-size: var(--text-sm); font-weight: var(--weight-body); }
+.msg-sender { font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--accent-text); margin: 0 0 3px; }
 .msg-bubble-row.from-me .msg-sender { color: rgba(255,255,255,0.85); }
 .msg-time { display: block; margin-top: 4px; font-size: var(--text-xs); font-weight: var(--weight-body); opacity: 0.6; }
 
@@ -5629,7 +5646,9 @@ h1, h2, h3 {
    token also sets section headings, which are meant to carry more weight than
    the cards under them. */
 .circuit-card h3 { font-weight: var(--weight-body); }
-.circuit-card p { font-weight: var(--weight-body); }
+/* Unclassed <p> only — this is about card DESCRIPTIONS. Unscoped it also
+   stripped the bold from .circuit-missing-title (2026-12-17). */
+.circuit-card p:not([class]) { font-weight: var(--weight-body); }
 
 /* ---------- SUPERSET / AMRAP ROWS: THE ORPHANED INDENT (2026-10-16) ----------
    Chris: "I don't like how there is so much empty space in the exercise lines."

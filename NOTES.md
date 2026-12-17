@@ -10942,3 +10942,79 @@ users once the lines went.
 Checked with markup matching the renderers' output, since real notebook data
 needs a signed-in account. The empty states were driven through the real
 `openNotebook()`.
+
+## The specificity sweep: two more live bugs (v161)
+
+Ran the sweep logged yesterday after the notebook refresh turned up a third
+instance of the same cascade trap. Two more were already shipped.
+
+### Method, and the one that did not work
+
+First attempt was static: parse style.css, compute specificity, report every
+pair where a descendant rule outranks a single-class rule on a shared
+property. That produced **82,651 candidates** — useless, because it paired
+every rule with every other regardless of whether an element could plausibly
+match both. `.amrap-ex-name` was reported as losing to `.streak-flame svg`.
+
+What worked was using the DOM as the matcher: only report a conflict when an
+element that actually exists matches both rules. Two problems to solve:
+
+1. **Coverage.** All three known bugs lived in JS-generated markup, which is
+   absent from the logged-out page. Fixed by extracting the HTML template
+   literals out of `app.js` and injecting them into a hidden sandbox — 512
+   elements of real component structure. Note the first pass MISSED `.nb-pill`
+   because it stripped `${...}` interpolations wholesale, and conditional
+   markup like `${isPR ? '<span class="nb-pill">' : ''}` lives inside them.
+   Keeping HTML found inside interpolations is what surfaced it.
+
+2. **Trusting the detector.** Re-introduced the pre-v160 `.nb-lift span` rule
+   and confirmed the sweep flagged `.nb-pill`, then confirmed it reports clean
+   against the fix. Same principle as the player tests: prove it fails on the
+   old code before believing a pass.
+
+**The high-signal filter: the winning rule's rightmost compound is a bare
+tag.** All three known bugs had it — `.nb-lift span`, `.notebook-content p`,
+`.field input`. An author writing `span` means "the span I have in mind" and
+sweeps up every component that happens to use that tag. A rule ending in a
+class (`.home-split-row .card-habits`) is deliberate scoping. That filter cut
+72 raw findings to 7, in two components, and both were real.
+
+### What it found
+
+**`.msg-sender` lost to `.msg-bubble p`.** In a group thread the sender's
+NAME rendered 13px/400 — the same size and weight as the message text beside
+it, separated only by colour. Meant to be 11px/700.
+
+There was a fossil here: `.msg-sender` carried `margin: 0 0 3px !important`.
+Someone hit this exact override before, beat it on margin with `!important`,
+and never noticed the font-size and weight were being lost too. The
+`!important` is now removed — the reset no longer has specificity to fight.
+
+**`.circuit-missing-title` and `.circuit-missing-note` lost to
+`.circuit-card p`** (and again to the 2026-10-15 "descriptions at light"
+rule). Both rendered 11px/400 in the same colour — *pixel-identical to each
+other*. The "saved workout no longer on your programme" card had no title.
+
+### The fix, and why it is a split rather than a scope
+
+The general rules carried two kinds of intent. Structure (`position`,
+`z-index` — the card's background pictogram sits behind the text) genuinely
+applies to every `<p>`. Typography was only ever meant for the plain
+unclassed ones. So each rule is split: structure stays general, typography
+goes to `p:not([class])`, and the margin reset is `:where()`-wrapped at zero
+specificity so a classed child can set its own.
+
+### Verified
+
+A/B of the original v160 sheet against the edited one, computed styles for
+**every element on the page — 2,021 of them**, transitions and animations
+frozen so nothing was sampled mid-flight. **Exactly three changed**, all
+intended. An earlier run without freezing reported eleven; the extra eight
+were a toast mid-fade, a pill mid-transition, and six heights reflowing from
+the three real changes. Worth remembering: a computed-style diff taken
+without freezing animation reports noise as a finding.
+
+Sweep re-run after the fix: **zero remaining bare-tag conflicts.**
+
+The parser is kept at `tools/css-specificity-parser.py`. The 48-then-72
+class-scoped findings were left alone — those are deliberate overrides.

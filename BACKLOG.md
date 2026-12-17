@@ -101,11 +101,13 @@ behaviour.
 
 Severity unknown. Do not guess — these are read off the CSS, not observed.
 
-- [ ] **Four more sub-16px inputs.** `.superset-weight-input` (style.css:2537),
-      `.habit-custom-row input` (3916), `.checkin-note-field textarea` (4084),
-      `.thread-input` (4421). Check each for the same zoom trap, one at a time.
-      Note the check-in one: phone script 4 drove it and passed, but it was
-      watching button visibility, not zoom. That pass proves nothing here.
+- [x] **Four more sub-16px inputs.** CLOSED 2026-12-17 — superseded by the
+      v158 global field floor, which raised every text field at once rather
+      than one at a time. Measured on live: 35 text fields, none under 16px,
+      none above (so the floor shrinks nothing). Six were found in the end,
+      not four — `.swap-picker-search` was never on this list and was only
+      caught by measuring computed values instead of grepping selector names.
+      Floor re-confirmed present on live at v160.
 - [x] **Blank-video fix on a real device.** DONE 2026-12-16, 9:52-9:54 PM on
       v157 (version confirmed in diagnostics first). Sets 1, 2 and 3 of the
       Band Pull Aparts superset each played, three visibly different frames.
@@ -119,17 +121,16 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
 
 ## Known, not ship-blocking
 
-- [ ] **Sweep for the specificity trap — it has bitten three times in one
-      day.** A general rule written with one more element/class than the
-      specific rule it should lose to, so it wins silently and the specific
-      rule looks like it is "not working". All three on 2026-12-16:
-      `.field input` beating `.checkin-note-field textarea` (the 16px guard),
-      `.notebook-content p` beating every `.nb-*` margin, and `.nb-lift span`
-      beating `.nb-pill` (badge at 1.37:1, invisible, for months). Worth
-      scanning `style.css` for descendant selectors that overlap a
-      single-class rule, rather than waiting to trip over the fourth.
-      `:where()` is the fix where the rule is a reset or a baseline.
-
+- [x] **DONE v161 — specificity sweep run.** Found two more already-live
+      bugs, both fixed: the group-message sender name rendered identical to
+      the message text (`.msg-bubble p` beat `.msg-sender`), and the
+      "workout no longer on your programme" card had no title — heading and
+      note were pixel-identical (`.circuit-card p` beat both). A fossil
+      `!important` on `.msg-sender` margin showed someone had hit this before
+      and only beaten it on one property. Verified by diffing computed styles
+      for all 2,021 elements with animations frozen: exactly three changed.
+      Sweep now reports zero. Parser kept at `tools/css-specificity-parser.py`
+      — worth re-running after any big CSS change. Detail in NOTES.md.
 - [ ] **A deleted completion comes back.** `sync.js:576` keeps any local
       completion the server lacks and re-queues it to push. Correct for a
       failed push, wrong for a deliberate delete — so a row deleted in SQL
