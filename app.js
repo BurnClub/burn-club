@@ -6189,6 +6189,13 @@ function showDemoVideo(frameId, videoId, ex) {
     video.pause();
     video.removeAttribute("src");
     video.load();                       // drops the buffered data
+    // The src is gone, so the memo of what is loaded must go with it. Leaving
+    // it set made the guard below skip re-loading the SAME exercise when it
+    // came back — and the player reset calls this with null on every phase
+    // render (setPlayerVideo(null), app.js ~9701), so from set 2 onward every
+    // block showed an empty panel that still claimed "has-video" and still
+    // showed a pause icon. Found running a full workout on 2026-12-16.
+    delete video.dataset.url;
     return;
   }
   if (video.dataset.url !== url) {

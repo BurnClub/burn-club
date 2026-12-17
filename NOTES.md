@@ -10451,3 +10451,233 @@ films from, with the technique text that is already in the library.
 `reports/final_gap_report.csv`: 102 there too, nothing in `data.js` missing
 from the report, nothing in the report missing from `data.js`. Library total
 688, so 586 exercises have a video. All 102 carry technique text.
+
+### v156 verified on the live site, real account (2026-12-16, 2:07–2:13 PM)
+
+The fix re-tested where it was found: live site, Jordan Tester signed in, the
+same Stairs session that lost its link under v155.
+
+1. Reloaded first and checked the version before trusting anything the screen
+   said — an open page never self-updates, so the tab was still running v155.
+   Backup & Sync then read `App version: burnclub-v156`.
+2. Completed the session at **17 minutes** rather than 30, so the surviving
+   record could not be confused with the one v155 wrote.
+3. Card went green: "Stairs — Cardio · 17 min logged ✓".
+4. Checked the push reached the server BEFORE reloading: **"Waiting to upload:
+   nothing"** at 2:11:07. The first reading was stale — it still said 2:07:57,
+   from before the write — so the panel was closed and reopened to force a
+   fresh snapshot. Worth knowing: that panel does not live-update.
+5. Reload 1 (2:11) → still "17 min logged ✓". Waited 45s (2:12) → still logged.
+   **Reload 2 (2:13) → still logged.** Two independent pulls.
+
+Under v155 this same sequence destroyed the link on the first reload.
+
+**Observation, probably an environment artifact, recorded so it is not
+rediscovered.** The diagnostics read `Online: no` throughout, seconds after
+the page loaded over the network. That line is `syncDiagnosticsText()`
+([sync.js:869](sync.js:869)), which tests `navigator.onLine === false`
+strictly — so the value really was `false`, not undefined. The iOS Simulator's
+Safari reports this unreliably and it did say `yes` at 11:16 this morning, so
+this is most likely the simulator, not the app. **Do not treat it as a member
+bug without seeing it on a real iPhone.**
+
+Two things it did establish, which are worth keeping:
+
+- **A push is attempted regardless.** `navigator.onLine === false` only
+  suppresses failure *counting* and the warning toast
+  ([sync.js:1016](sync.js:1016)) — deliberately, so a gym basement does not
+  nag. The write above reached the server while the flag said offline.
+- **So "Failed attempts: 0" is not evidence of health in that state** — it is
+  suppressed by the same flag. The honest line on that screen is **"Waiting to
+  upload"**, which holds the store name until a push actually succeeds. Use
+  that one, not the failure count, when checking whether something landed.
+
+Also noted, unresolved and minor: `app.js:12607` prints the same thing with a
+truthy test (`navigator.onLine ? "yes" : "no"`) rather than the strict one. The
+two would disagree if the value were ever `undefined`. Not worth a deploy on
+its own; fold it into the next change that touches that screen.
+
+## FOUND: the exercise video goes blank from set 2 onward, every block (2026-12-16)
+
+Found within two minutes of starting a real workout on the live site as Jordan
+Tester — Chest/Triceps, block 1, a superset. This is the #1 pre-tester
+priority area and it is the instructional content itself going missing.
+
+**What the member sees.** Set 1: the demo video plays, full width. Tap "Set
+done — rest 30s", then Skip Rest. Set 2: **a flat blue panel, no video** — with
+the pause icon showing, so the player believes it is playing. It never comes
+back for the rest of that block. Pausing and resuming does not recover it.
+
+**Mechanism — confirmed by prediction, not inferred.** `showDemoVideo()` only
+sets the source when the exercise changes ([app.js:6194](app.js:6194)):
+
+    if (video.dataset.url !== url) {
+      video.dataset.url = url;
+      video.src = url;
+      video.load();
+    }
+
+The rest card hides the panel with `style.display = "none"`
+(app.js:9707, 9915, 10013). Coming back to the same exercise,
+`dataset.url === url`, so `src` is never re-set and `load()` never runs — and
+iOS has already dropped what the element was rendering. `tryPlayDemo()` then
+calls `play()` on an element with nothing to show, which is why the control
+flips to the pause icon over an empty panel.
+
+That predicts the video SHOULD come back if the exercise changes, since then
+the guard does not apply. Tested on the device, both directions:
+
+- Blank on Band Pull Aparts, set 2 → tapped the other move, **Scap Push Up
+  played at once**.
+- Tapped back to Band Pull Aparts → **it played again**.
+
+So the guard is the cause, and the workaround is to tap another move and back —
+which no member will ever discover.
+
+**Scope, not yet established.** Seen on a superset, which uses the same
+persistent `player-video` panel as timed circuits, straight sets, rep ladders
+and EMOM ([app.js:8513](app.js:8513) calls `setPlayerVideo`). The same
+hide/show happens around every rest, so this most likely affects every block
+kind — but only the superset case has actually been observed. Do not write it
+up as "all block kinds" without checking the others.
+
+Also seen, smaller and probably the same family: the thumbnails in the move
+list render as black rectangles once the workout is running. They are
+`<video preload="metadata">` ([app.js:8479](app.js:8479)) and showed real
+frames on the pre-start screen.
+
+**Why no tester run caught it:** every finding so far has been about state,
+counts and text. Nothing in the harness looks at whether a video is actually
+showing pixels, and a blank panel reports no error — the DOM is intact, the
+element is "playing", and the console stays quiet.
+
+## FOUND: the finish screen's note box zooms the whole app, and it stays zoomed
+
+Found finishing the live Chest/Triceps run as Jordan Tester (2026-12-16).
+
+Tap "Anything worth noting?" on the end-of-workout screen and iOS zooms the
+page in. That is the documented iOS behaviour for an input under 16px — and
+`.session-note-input` is `font-size: var(--text-sm)`
+([style.css:5227](style.css:5227)), which is **13px** ([style.css:216](style.css:216)).
+
+**What makes it more than a nit: it does not zoom back out.** Dismissing the
+keyboard does not. Navigating to another tab does not — Profile came up with
+"Email" clipped to "ail" and the member's address cut off mid-domain.
+**A full page reload does not either.** The member is left zoomed, with both
+screen edges cut off, until they think to pinch out by hand.
+
+The contrast is clean, and both were observed in the same run:
+
+- `.weight-log-input`, the rest-card weight box — `--text-md` (16px) — typed
+  into it, **no zoom**.
+- `.session-note-input` — `--text-sm` (13px) — **zoomed**.
+
+**The fix is the font-size, not the viewport.** `index.html:5` is
+`width=device-width, initial-scale=1.0, viewport-fit=cover` with no
+`maximum-scale`/`user-scalable=no`, which is correct and should stay —
+suppressing pinch-zoom to dodge this would break zoom for anyone who needs it.
+Raise the input to 16px instead.
+
+**This is not a one-off.** Four other input rules use `--text-sm` and have the
+same exposure. Only the first was observed zooming; the rest are read off the
+CSS and need checking one by one before any claim is made about them:
+
+    .superset-weight-input        style.css:2537
+    .habit-custom-row input       style.css:3916
+    .checkin-note-field textarea  style.css:4084
+    .thread-input                 style.css:4421
+    .session-note-input           style.css:5227   <- observed
+
+Note `.checkin-note-field textarea` on that list. Phone script 4 drove that
+exact field earlier today and was reported as passing — but it was checking
+whether "Save Check-In" stayed clear of the keyboard, **not** whether the page
+zoomed. That pass does not rule this out; re-run it looking for zoom.
+
+This is what the "`--text-md: 16px` is load-bearing" note in memory was
+guarding against. The guard is on `.field input, .field select, .field
+textarea` ([style.css:693](style.css:693)) — every input that is styled by its
+own class instead of `.field` sits outside it.
+
+### The full workout run itself — what passed (2026-12-16, 2:15–2:40 PM)
+
+Chest/Triceps, all 5 blocks, live site, real signed-in account. First time the
+player has been driven end to end signed in on a phone.
+
+Passed, and worth keeping as the baseline:
+
+- All 5 blocks completed in order; block intros, "Start superset", per-set
+  advance and the "finishes this block" label on the last set all correct.
+- **Weights.** Typed 35 and 20 in the rest card; both carried forward
+  pre-filled to every later set as confirmations, and showed as "Last set
+  35 lb" on the move. A weight typed with the timer running **survived the
+  rest expiring** — the card closed itself and kept the value.
+- Only weight-tracked moves get a box: the bodyweight Incline Bench Push Up
+  correctly had none, the Supinated Tricep Kickback did.
+- Rest timers, Skip Rest, and natural expiry all behaved. EMOM ran the full
+  12:00 unattended with no drift (checked at 3 and 5 minutes against the
+  wall clock) and rotated the three exercises correctly, cycling back to
+  Burpee at minute 4.
+- "Skip" on the EMOM warns it skips **the whole block**, not one minute —
+  good, that is the destructive reading and it asks first.
+- Finish screen: 21:24 total time (2:15→2:36, correct), session note, RPE
+  slider 5→8.
+- **It saved.** "Waiting to upload: nothing" at 2:39:26, then a reload showed
+  CHEST/TRICEPS as "✓ DONE", "2/6 Done This Week", "25% Program Complete",
+  and Workout Mix 3→5 (Workouts 1→2, Cardio 2→3).
+
+Smaller things seen, not written up as findings:
+
+- The sticky "Set done" button overlaps the second move on first render in a
+  3-move superset. The page scrolls and nothing is permanently hidden, but the
+  member's first view of a 3-move block hides the middle one.
+- Unit wording is inconsistent: the rest card says "lb", the EMOM weight box
+  says "lbs".
+- The EMOM intro's rotation list showed the branded "no video" placeholder for
+  Burpee, but Burpee's video played fine once the minute started. The list
+  thumbnails and the player disagree about what exists.
+- In-workout move thumbnails render as black rectangles while the workout is
+  running; they show real frames on the block intro screens. Same `<video
+  preload="metadata">` family as the blank-panel bug above.
+
+## FIXED: the demo video now survives the rest card
+
+The blank-panel bug above, fixed 2026-12-16 at sw v157.
+
+**The mechanism was not what I first wrote.** I said the rest card's
+`display:none` left the guard believing the video was loaded. The `display:none`
+is incidental. The real path:
+
+`renderPhase`'s **reset** calls `setPlayerVideo(null)` on *every* phase render
+([app.js:9701](app.js:9701)) — the reset deliberately hides everything rather
+than trusting each block kind to clean up after itself. That reaches
+`showDemoVideo(..., null)`, whose no-url branch does
+`video.removeAttribute("src")` **but leaves `video.dataset.url` set**. The
+phase handler then calls `setPlayerVideo(exerciseName)`, the guard compares the
+stale `dataset.url` to the same URL, finds them equal, and skips re-setting the
+src it just stripped.
+
+Set 1 works only because `dataset.url` is unset on the very first render.
+
+The fix is one line in the no-url branch — `delete video.dataset.url;` — which
+is the same thing the `onerror` handler six lines below already does. The
+memo of what is loaded has to die with the thing it describes.
+
+### A DOM test, and why it lives somewhere new
+
+`tests/sync/` runs in jsc with no DOM, so it could not hold this. New:
+`tests/player/`, run with `./tests/player/run.sh`.
+
+The test pulls `showDemoVideo` **out of app.js by name** and evals it against a
+small DOM stub, rather than keeping a copy of the function. A copied function
+would keep passing after the real one changed, which is the failure mode that
+makes a test worse than no test.
+
+Checked against the old code first: **5 passed, 2 failed**, and the two that
+failed were exactly "set 2 restores the video" and "set 3 still has the video".
+On the fix: **7 passed, 0 failed**.
+
+One passing check is worth reading on its own — "set 2 marks the frame
+playable" passed *before* the fix too. The frame kept `has-video` and kept
+showing the ❚❚ pause icon over a panel with no src. That is why this looked
+like a video that was playing and simply would not render, and it is why 22
+tester runs never called it out.
