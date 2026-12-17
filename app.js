@@ -4150,37 +4150,40 @@ function renderNotifPrefs() {
   });
 }
 
-// Reuses the notification toggle row so "off" looks the same everywhere in
-// Profile, plus a line saying what off actually does — a member shouldn't have
-// to switch it off to find out whether it deletes their history.
+// Inline on the profile page since 2026-12-16 — it used to be a row that
+// opened an overlay. Three choices rather than a two-state switch: "Match my
+// phone" is the default and the app really does follow the phone's night mode
+// (41 themed rules plus token overrides in palette.css), so a light/dark
+// toggle would have had to quietly drop that for everyone already on it.
+//
+// Reuses .pill-filter, which is already on this same screen for the equipment
+// picker, instead of inventing a segmented control. role=radio rather than
+// plain buttons: it is one choice among three, and a screen reader should say
+// so. Only the chosen one is in the tab order, which is how a radio group is
+// meant to behave.
 function renderAppearanceSettings() {
+  const body = document.getElementById("appearance-body");
+  if (!body) return;
   const active = currentTheme();
-  document.getElementById("appearance-body").innerHTML = `
-    ${THEME_OPTIONS.map((o) => `
-      <button class="notif-row ${o.id === active ? "checked" : ""}" data-theme-choice="${o.id}" type="button">
-        <span class="notif-checkbox">${o.id === active ? "✓" : ""}</span>
-        <span class="notif-label">${o.label}</span>
-      </button>
-    `).join("")}
-    <p class="checkin-settings-note">${active === "system"
-      ? "Burn Club follows whatever your phone is set to, and switches with it."
-      : `Burn Club stays ${active} whatever your phone is set to.`}</p>
+  body.innerHTML = `
+    <div class="theme-choice-row">
+      ${THEME_OPTIONS.map((o) => `
+        <button class="pill-filter ${o.id === active ? "active" : ""}"
+                data-theme-choice="${o.id}" type="button"
+                role="radio" aria-checked="${o.id === active}"
+                tabindex="${o.id === active ? "0" : "-1"}">${o.label}</button>
+      `).join("")}
+    </div>
+    <p class="settings-appearance-note">${active === "system"
+      ? "Follows whatever your phone is set to, and switches with it."
+      : `Stays ${active} whatever your phone is set to.`}</p>
   `;
-  document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+  body.querySelectorAll("[data-theme-choice]").forEach((btn) => {
     btn.addEventListener("click", () => {
       setTheme(btn.dataset.themeChoice);
       renderAppearanceSettings();
     });
   });
-}
-
-function openAppearanceSettings() {
-  renderAppearanceSettings();
-  showOverlay("appearance-overlay");
-}
-
-function closeAppearanceSettings() {
-  document.getElementById("appearance-overlay").classList.remove("visible");
 }
 
 // Toggling it on plays the finish cue straight away. Two reasons: a member
@@ -4215,6 +4218,12 @@ function closeSoundSettings() {
   document.getElementById("sound-settings-overlay").classList.remove("visible");
 }
 
+// Reuses the notification toggle row so "off" looks the same everywhere in
+// Profile, plus a line saying what off actually does — a member shouldn't have
+// to switch it off to find out whether it deletes their history.
+// (This comment sat above renderAppearanceSettings until 2026-12-16; it had
+// drifted there when Appearance was added between the two in September, and
+// it has always described this function.)
 function renderCheckinSettings() {
   const on = checkinEnabled();
   document.getElementById("checkin-settings-body").innerHTML = `
@@ -10882,8 +10891,9 @@ function wireStaticControls() {
   on("open-invite-btn", "click", openInviteScreen);
   on("invite-close-btn", "click", closeInviteScreen);
   on("invite-copy-btn", "click", copyInviteLink);
-  on("open-appearance-btn", "click", openAppearanceSettings);
-  on("appearance-close-btn", "click", closeAppearanceSettings);
+  // Appearance is inline now, so it is rendered once at wire-up instead of
+  // being built when an overlay opens. It re-renders itself on each choice.
+  renderAppearanceSettings();
   on("notebook-close-btn", "click", closeNotebook);
   on("notebook-scrim", "click", closeNotebook);
   on("notebook-tabs", "click", (e) => {

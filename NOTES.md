@@ -10792,3 +10792,73 @@ device next time someone is signed in.
 82px of inner width — **1px of headroom**, which is none, and iOS renders text
 wider than desktop. Widened to 110px (17px headroom); the row still fits on a
 375px phone. The box is transparent at rest, so the extra width costs nothing.
+
+## Profile buttons go white, and Appearance comes inline (2026-12-16, v159)
+
+Chris: "the blue is not working for me, make the button white" and "make the
+Appearance card just be a toggle switch for light/dark mode".
+
+### Not a revert, even though white was here before
+
+Worth knowing before anyone "restores" the blue: these rows were white with a
+2px blue border on the morning of 2026-08-12, went solid blue that afternoon
+("all of the cards had blue backgrounds with white text"), and are white again
+now. This is **not** that August white. The bordered version is what made nine
+of them in a column read as nine outlined slabs; these use the app's ordinary
+card surface (`--card-white`, 1px `--border-strong`) so the list reads as a
+list, with the chevron muted to `--text-muted` so the label is what the eye
+lands on.
+
+**Log Out stays uniform.** Chris tried a red border and then red text in August
+and rejected both ("take the red away"), so the `danger` class on `#logout-btn`
+is left deliberately unstyled rather than looking like an oversight — the CSS
+now says so. It is still the one row that does something another tap cannot
+undo, and that is in BACKLOG.md as its own item rather than being quietly
+designed around.
+
+### Appearance is three choices, not a toggle — Chris's call
+
+The request was a light/dark toggle, but Appearance has **three** states:
+`system` ("Match my phone", the default), `light`, `dark`. The app really does
+follow the phone — 41 `data-theme="dark"` rules plus full token overrides in
+`palette.css` for both the media query and the attribute. A two-state toggle
+would have had to drop "Match my phone" and pin everyone currently on it.
+
+Asked rather than guessed; Chris chose an inline three-way control. So the
+overlay is gone entirely (its close button and both handlers with it) and the
+control sits in `.settings-list` itself, which was the actual point of the
+request — not opening a screen to change one setting.
+
+It reuses `.pill-filter`, already on this same screen for the equipment picker,
+rather than inventing a segmented control. `role="radio"` with roving
+`tabindex` so a screen reader says "one of three" instead of reading three
+unrelated buttons.
+
+### A comment that had been above the wrong function
+
+The comment "Reuses the notification toggle row so 'off' looks the same
+everywhere in Profile… whether it deletes their history" sat above
+`renderAppearanceSettings`. It describes `renderCheckinSettings` — which does
+reuse `.notif-row`, does have an on/off state, and is the one where "off"
+raises a question about history. It drifted when Appearance was inserted
+between them in September. Moved to the function it actually describes.
+
+### Verified
+
+Measured on the real local build, both themes, after clicking the control:
+
+| | dark | light |
+|---|---|---|
+| inactive pills | 6.72 | 4.55 |
+| active pill | 4.83 | 4.83 |
+| row label | 11.37 | 13.39 |
+| row chevron | 5.52 | 5.40 |
+| note | 5.52 | 5.40 |
+
+All above the 4.5:1 AA bar. Clicking a pill re-renders, applies the theme
+immediately and updates the explanatory line.
+
+One failure, **pre-existing and not caused by this**: `.settings-badge`
+("Incomplete") is 3.09:1 — white on `--danger`, 11px. It carries its own
+background, so its contrast never depended on the row colour. Logged in
+BACKLOG.md rather than fixed here.

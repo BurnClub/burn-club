@@ -3919,26 +3919,68 @@ h1, h2, h3 {
 .habit-limit-note { font-size: var(--text-sm); color: var(--text-muted); font-weight: var(--weight-body); text-align: center; margin-top: 8px; }
 
 .settings-list { display: flex; flex-direction: column; gap: var(--gap-item); }
-/* Solid blue/white-text card (2026-08-12 pass #2, Chris: "all of the cards
-   had blue backgrounds with white text") — replaces the blue-border/white-
-   bg version from earlier the same day. Log Out is uniform with the rest
-   now too (tried a red border to set it apart, then a red-text variant —
-   Chris didn't like either, "take the red away"). */
+/* White rows (2026-12-16, Chris: "the blue is not working for me, make the
+   button white").
+
+   History worth knowing before anyone "restores" the blue: these were white
+   with a blue border in the morning of 2026-08-12, went solid blue that
+   afternoon ("all of the cards had blue backgrounds with white text"), and
+   came back to white here. This is NOT a revert to the August white — that
+   one had a 2px blue border, which is what made nine of them in a column
+   read as nine outlined slabs. These take the app's ordinary card surface
+   instead, so the list reads as a list and the chevron does the work.
+
+   Log Out stays uniform with the rest. Chris tried a red border and then
+   red text in August and rejected both ("take the red away"), so the
+   `danger` class on #logout-btn is deliberately left unstyled rather than
+   being an oversight to fix. It is still the one row that does something
+   you cannot undo with another tap - see BACKLOG.md. */
 .settings-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--blue);
-  border: 2px solid var(--blue);
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
   padding: var(--pad-box) var(--pad-card);
   border-radius: var(--radius-sm);
   font-weight: var(--weight-body);
   font-size: var(--text-sm);
   font-family: var(--font-body);
   cursor: pointer;
-  color: white;
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--ease-quick) ease, border-color var(--ease-quick) ease;
 }
-.settings-row span:last-child { color: white; font-size: var(--text-md); }
+.settings-row:active { background: var(--field-bg); }
+/* The chevron is navigation furniture, not content: muted so the row's label
+   is the thing the eye lands on. Was white-on-blue at full strength. */
+.settings-row span:last-child { color: var(--text-muted); font-size: var(--text-md); }
+
+/* Appearance, inline (2026-12-16). A label and the three choices, sharing the
+   same white surface as the rows above it so the block still reads as part of
+   the same list rather than a panel dropped into it. */
+.settings-appearance {
+  background: var(--card-white);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--pad-box) var(--pad-card);
+}
+.settings-appearance-label {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  color: var(--text);
+  margin-bottom: 10px;
+}
+/* Its own row so the pills wrap together and stay clear of the label. The
+   equipment picker's .pill-filter-row carries a 16px bottom margin that would
+   push the note away from the pills, so this is not that class. */
+.theme-choice-row { display: flex; flex-wrap: wrap; gap: var(--gap-item); }
+.settings-appearance-note {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
 /* The chevron used to be the row's only right-hand child; the badge sits
    beside it in a wrapper so `span:last-child` above still means the chevron. */
 .settings-row-right { display: flex; align-items: center; gap: var(--gap-item); }

@@ -35,7 +35,7 @@ Raised in conversation, not yet scheduled. **Cosmetic work must not change how
 the app functions** — these are all appearance, and none should alter
 behaviour.
 
-- [ ] **Profile menu buttons: drop the blue, make them white.** Seen on the
+- [x] **DONE v159 — profile menu buttons are white.** Seen on the
       device 2026-12-16: **nine** full-width solid-blue bars stacked one after
       another, white text, right chevron — Appearance, Notifications, Workout
       Sounds, Daily Check-In, Change Password, My Health Profile, Invite a
@@ -45,7 +45,11 @@ behaviour.
       `index.html:1264` and siblings. Note Log Out is one of the nine — keep
       it visually distinct from the eight benign ones once they go white, so
       it is not easier to hit by accident.
-- [ ] **Collapse the Appearance card to a single light/dark toggle.** Today it
+- [x] **DONE v159 — Appearance is inline.** Chris chose a three-way control
+      (Light / Dark / Match my phone) over a two-state toggle, because the app
+      genuinely follows the phone and a toggle would have dropped that. The
+      overlay is gone entirely. Original note follows.
+- [ ] ~~Collapse the Appearance card to a single light/dark toggle.~~ Today it
       is a row that opens a whole overlay (`#open-appearance-btn` ->
       `#appearance-overlay`, `index.html:1264` / `1357`). Chris wants the
       switch inline on the profile page, not a screen of its own. Check what
@@ -126,6 +130,12 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       video then played fine.
 - [ ] **Sticky "Set done" overlaps the middle move** on first render of a
       3-move superset. Scrolls clear; nothing is permanently hidden.
+- [ ] **The "Incomplete" health-profile badge fails contrast.** 3.09:1
+      measured 2026-12-16 (needs 4.5:1 for 11px text). `.settings-badge` is
+      white on `--danger`; it has its own background, so this never depended
+      on the row colour and was NOT introduced by the white-rows change.
+      Pre-existing. Darkening `--danger` for this one use, or going to dark
+      text on a pale red, would both fix it.
 - [ ] **Log Out has no confirmation.** One tap signs out and wipes the
       device ("Your training data was removed from this device"). Recoverable
       — the server keeps everything and signing back in restores it — so this

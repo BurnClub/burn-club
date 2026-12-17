@@ -1261,7 +1261,17 @@
         </div>
 
         <div class="settings-list">
-          <button class="settings-row" id="open-appearance-btn"><span>Appearance</span><span>›</span></button>
+          <!-- Appearance is inline rather than a row that opens a screen
+               (Chris, 2026-12-16: "make the Appearance card just be a toggle
+               switch for light/dark mode"). It is a three-way control, not a
+               two-state switch, because "Match my phone" is the default and
+               the app genuinely follows the phone's night mode - a two-state
+               toggle would have had to drop that. Chris chose the three-way.
+               Keeps the id #appearance-body so the same renderer fills it. -->
+          <div class="settings-appearance">
+            <span class="settings-appearance-label">Appearance</span>
+            <div id="appearance-body" role="radiogroup" aria-label="Appearance"></div>
+          </div>
           <button class="settings-row" id="open-notifications-btn"><span>Notifications</span><span>›</span></button>
           <button class="settings-row" id="open-sound-settings-btn"><span>Workout Sounds</span><span>›</span></button>
           <button class="settings-row" id="open-checkin-settings-btn"><span>Daily Check-In</span><span>›</span></button>
@@ -1353,14 +1363,9 @@
       <!-- ---------- WHAT SHOWS IN PERSONAL BESTS (2026-09-04) ----------
            The completion screen is where the choice is offered in the moment;
            this is how it's changed afterwards, in either direction. -->
-      <!-- ---------- APPEARANCE (2026-09-04) ---------- -->
-      <div class="cardio-log-overlay" id="appearance-overlay">
-        <div class="cardio-log-card">
-          <button class="player-exit" id="appearance-close-btn">✕</button>
-          <h2 class="cardio-log-title">Appearance</h2>
-          <div id="appearance-body"></div>
-        </div>
-      </div>
+      <!-- The APPEARANCE overlay (2026-09-04) is gone as of 2026-12-16 — the
+           control moved inline into .settings-list above. Nothing else opened
+           it, so the overlay, its close button and both handlers went with it. -->
 
       <div class="cardio-log-overlay" id="pr-picker-overlay">
         <div class="cardio-log-card">
