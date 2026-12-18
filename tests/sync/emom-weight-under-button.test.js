@@ -50,18 +50,65 @@ check(!!sticky && /bottom:\s*0/.test(sticky[0]),
 
 // ---------------- the fix ----------------
 
-check(/#screen-player\[data-phase-kind="emom"\]\s*\{[^}]*padding-bottom:\s*0/.test(CSS),
+// Looked up by SELECTOR rather than by matching the rule's exact text. The
+// first version of this test regex-matched `#screen-player[...="emom"] {`
+// directly, which broke the moment the superset screen joined the same rule
+// as a second selector (2026-12-17) even though nothing about the EMOM
+// behaviour had changed. What matters is that the selector carries the
+// declaration, not whether it is alone in front of the brace.
+var CSSC = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+function declsFor(sel) {
+  var idx = 0;
+  for (;;) {
+    var at = CSSC.indexOf(sel, idx);
+    if (at === -1) return null;
+    idx = at + sel.length;
+    var open = CSSC.indexOf("{", at);
+    if (open === -1) return null;
+    // `sel` must be a WHOLE selector in the list: what follows it, up to the
+    // brace, is either nothing or the start of the next selector.
+    var after = CSSC.slice(at + sel.length, open).replace(/\s+/g, "");
+    if (after !== "" && after.charAt(0) !== ",") continue;
+    // ...and it must start one, rather than being the tail of a longer selector.
+    var before = CSSC.slice(0, at).replace(/\s+$/, "");
+    var ch = before.charAt(before.length - 1);
+    if (before !== "" && ch !== "," && ch !== "}" && ch !== "{") continue;
+    return CSSC.slice(open + 1, CSSC.indexOf("}", open));
+  }
+}
+
+var emomZero = declsFor('#screen-player[data-phase-kind="emom"]');
+check(emomZero !== null && /padding-bottom:\s*0/.test(emomZero),
   "the EMOM screen zeroes its own padding-bottom, dropping the stuck button to the floor");
 
-check(/#screen-player\[data-phase-kind="emom"\]\s+\.player-foot\s*\{[^}]*padding-bottom:\s*24px/.test(CSS),
+var emomFoot = declsFor('#screen-player[data-phase-kind="emom"] .player-foot');
+check(emomFoot !== null && /padding-bottom:\s*24px/.test(emomFoot),
   "and the 24px it gave up is put back on .player-foot, below the button");
 
 // The two halves are a pair: zeroing the screen without re-homing the 24px
 // leaves the button flush against the bottom edge on a notched phone.
-var zeroed = /#screen-player\[data-phase-kind="emom"\]\s*\{[^}]*padding-bottom:\s*0/.test(CSS);
-var rehomed = /#screen-player\[data-phase-kind="emom"\]\s+\.player-foot\s*\{[^}]*padding-bottom:\s*24px/.test(CSS);
+var zeroed = emomZero !== null && /padding-bottom:\s*0/.test(emomZero);
+var rehomed = emomFoot !== null && /padding-bottom:\s*24px/.test(emomFoot);
 check(zeroed === rehomed,
   "the two halves travel together — neither is a safe deletion on its own");
+
+// ---------------- the superset screen, same lift (2026-12-17) ----------------
+// The comment this test was written from said the same lift applied to the
+// superset's #player-complete-set-btn "but nothing is clipped there". That
+// held for a TWO-move superset and stopped holding at three: measured at
+// 375x812, list 506-765 with the button stuck at 735, clipping the third row
+// by 21px. Same cause, same fix, so both phases now share the rule.
+var ssZero = declsFor('#screen-player[data-phase-kind="superset"]');
+check(ssZero !== null && /padding-bottom:\s*0/.test(ssZero),
+  "the superset screen zeroes its padding-bottom too — a 3-move list was clipped by 21px");
+
+var ssFoot = declsFor('#screen-player[data-phase-kind="superset"] .player-foot');
+check(ssFoot !== null && /padding-bottom:\s*24px/.test(ssFoot),
+  "and the superset re-homes its 24px on .player-foot as well");
+
+check((ssZero !== null && /padding-bottom:\s*0/.test(ssZero))
+      === (ssFoot !== null && /padding-bottom:\s*24px/.test(ssFoot)),
+  "the superset's two halves travel together too");
 
 // ---------------- the structural premise the fix rests on ----------------
 // Space on .player-foot can only be harmless if the foot is BELOW both sticky
@@ -118,6 +165,16 @@ check(/\.player-screen\s*\{\s*padding-bottom:\s*24px;\s*\}/.test(CSS),
 check(true,
   "NOTE: a two-line exercise name still re-creates the overlap (-3px); the fix "
   + "buys 21px and a wrapped name costs 23px. Open design item, not a regression.");
+
+// Same shape on the superset, measured 2026-12-17: the 24px covers 3 moves
+// (0px overlap, was 21px) but NOT 6, and data.js has eight 6-move supersets
+// — those still overlap by 32px on first render. The screen scrolls, so
+// nothing is permanently hidden, which is what the original report said.
+// Closing that needs ~32px back from ABOVE the list: the same 375px demo
+// video, the same design call. Not a regression, and not a spacing tweak.
+check(true,
+  "NOTE: a 6-move superset still overlaps by 32px on first render and scrolls "
+  + "clear. Eight exist in data.js. Open design item, same cause as the EMOM one.");
 
 print("");
 print(pass + " passed   " + fail + " failed");

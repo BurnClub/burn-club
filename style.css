@@ -50,6 +50,12 @@
      value and still correct there. */
   --bg: #F8F8F8;
   --danger: var(--team-red);
+  /* The badge fill, split out 2026-12-17. The note below says --danger
+     "carries white text" — but that pass measured --danger AS text (2.91:1)
+     and never measured white ON it, which is 3.09:1 and also fails. Both
+     text badges used it. --danger itself is unchanged so the nav dot, which
+     is a 9px shape with a white border and no text, keeps its look. */
+  --danger-badge: var(--persimmon-700);   /* white on #A4562C = 5.32:1 */
   /* --danger is a FILL - it backs the unread and settings badges, where it
      carries white text. As TEXT on the page it is #D9776B at 2.91:1, so the
      four places that write an error message in it need their own value
@@ -2199,8 +2205,17 @@ h1, h2, h3 {
    put any library name into an EMOM slot. Fixing that needs height back from
    ABOVE the field, and the one item worth taking it from is the 375px square
    demo video; that is a design call, not a spacing tweak. */
-#screen-player[data-phase-kind="emom"] { padding-bottom: 0; }
-#screen-player[data-phase-kind="emom"] .player-foot { padding-bottom: 24px; }
+/* 2026-12-17: the paragraph above says "the same lift applies to the superset
+   screen's #player-complete-set-btn, but nothing is clipped there". That held
+   for a TWO-move superset and stopped holding at three. Measured at 375x812
+   with a 3-move superset: list 506-765, button stuck at 735 — the third row
+   clipped by 21px, the same 24px lift and the same cause. Same fix, so the
+   two phases share it rather than having it written twice. A 2-move superset
+   is unaffected: its list ends well above the button either way. */
+#screen-player[data-phase-kind="emom"],
+#screen-player[data-phase-kind="superset"] { padding-bottom: 0; }
+#screen-player[data-phase-kind="emom"] .player-foot,
+#screen-player[data-phase-kind="superset"] .player-foot { padding-bottom: 24px; }
 /* Tight at the top (Chris, 2026-12-04). .screen gives every screen in the app
    28px of top padding, so this is scoped to the player rather than changing
    all of them. 12px keeps the header off the very top edge without the band
@@ -3992,7 +4007,7 @@ h1, h2, h3 {
    beside it in a wrapper so `span:last-child` above still means the chevron. */
 .settings-row-right { display: flex; align-items: center; gap: var(--gap-item); }
 .settings-badge {
-  background: var(--danger);
+  background: var(--danger-badge);   /* not --danger: white on it was 3.09:1 */
   color: white;
   font-size: var(--text-xs);
   font-weight: var(--weight-body);
@@ -4327,7 +4342,8 @@ h1, h2, h3 {
   height: 16px;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--danger);
+  background: var(--danger-badge);   /* was --danger: white on it was 3.09:1.
+     The backlog only named the settings badge; this one had it too. */
   color: white;
   font-size: var(--text-xs);
   font-weight: var(--weight-body);

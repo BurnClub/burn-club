@@ -112,12 +112,22 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       v157 (version confirmed in diagnostics first). Sets 1, 2 and 3 of the
       Band Pull Aparts superset each played, three visibly different frames.
       This is the exact sequence that showed a flat blue panel on v156.
-- [ ] **Blank video on other block kinds.** Only the superset path was
-      observed. Timed circuit, straight sets and rep ladder use the same
-      reset, so the fix should cover them — unconfirmed.
-- [ ] **Is `Online: no` real?** Diagnostics reported it on the simulator while
-      the network plainly worked. Probably the simulator; needs one look on a
-      real iPhone before it is treated as a finding.
+- [x] **RATED v162 — blank video on other block kinds: covered.**
+      `showDemoVideo` is the only code that touches `video.dataset.url`, and
+      every path reaches it, so there is no second reset to go wrong. Note the
+      original assumption was backwards: the SUPERSET is the odd one out
+      (per-row buttons); the other kinds use the persistent panel. New test
+      `tests/player/the-panel-video-comes-back.test.js` drives that panel path
+      and fails on purpose with the fix stripped. Residual: DOM stub, so a
+      phone pass on one non-superset block would close it fully.
+- [x] **RATED v162 — `Online: no` was real, and the finding is a better one.**
+      Not a network bug. `navigator.onLine` reports the network INTERFACE, not
+      reachability, so `authDiagnostics()` could print "Online: no" directly
+      under "Server reachable: yes (HTTP 200)" — self-contradicting, in the
+      panel someone reads when already confused. The line now defers to the
+      probe above it; the app.js fallback is relabelled "Online (browser
+      flag)" and uses strict `=== false` like every behavioural path.
+      All three branches verified end-to-end. **No longer needs a phone.**
 
 ## Known, not ship-blocking
 
@@ -137,24 +147,37 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       returns on that device's next pull. Members cannot delete completions
       today, so this bites support and cleanup, not members. Clear the device
       (sign out) before deleting server-side.
-- [ ] **Duplicated unit label.** An empty rest-card weight box reads "lb lb" —
-      the placeholder and the `.rest-log-unit` span both say it (app.js:8208).
-      Resolves once a number is typed.
-- [ ] **"lb" vs "lbs".** Rest card says one, EMOM weight box the other.
+- [x] **DONE v162 — "lb lb" fixed.** The rest card had both a `placeholder="lb"`
+      and a `.rest-log-unit` span. Placeholder dropped; the span names the unit.
+- [x] **DONE v162 — units standardised on "lbs".** Four of the five places
+      already said "lbs"; only the rest card said "lb". The EMOM field keeps
+      its "lbs" PLACEHOLDER on purpose — it has a "Weight used" label and no
+      unit span, so there the placeholder is the only unit label.
 - [ ] **Black in-workout thumbnails.** Move thumbnails render black once the
       workout is running; they show real frames on the block intro screens.
       Same `<video preload="metadata">` family as the fixed bug (app.js:8479).
-- [ ] **EMOM intro disagrees with the player** about which exercises have
-      video — intro showed the "no video" placeholder for a Burpee whose
-      video then played fine.
-- [ ] **Sticky "Set done" overlaps the middle move** on first render of a
-      3-move superset. Scrolls clear; nothing is permanently hidden.
-- [ ] **The "Incomplete" health-profile badge fails contrast.** 3.09:1
-      measured 2026-12-16 (needs 4.5:1 for 11px text). `.settings-badge` is
-      white on `--danger`; it has its own background, so this never depended
-      on the row colour and was NOT introduced by the white-rows change.
-      Pre-existing. Darkening `--danger` for this one use, or going to dark
-      text on a pale red, would both fix it.
+- [x] **RATED + FIXED v162 — the EMOM intro never disagreed.** Both paths read
+      the same object and the same library field; the data has no duplicate or
+      missing entries. The real cause: a thumbnail that FAILS TO LOAD renders
+      the identical quiet box to an exercise with no clip (deliberate, per the
+      CSS note) — so a transient fetch failure read as "no demo", then the
+      player loaded the clip fine. The look stays; the thumbnail now retries
+      once before giving up. Detail in NOTES.md.
+- [x] **DONE v162 — superset sticky overlap.** Same cause as the EMOM weight
+      field (sticky `bottom:0` resolves against the padding box); the old
+      comment predicted it and called it harmless, which held at 2 moves and
+      failed at 3. Both phases now share the fix. 3 moves: 21px -> 0.
+- [ ] **A 6-move superset still overlaps by 32px on first render.** Residual
+      from the v162 fix, measured not guessed. `data.js` has EIGHT 6-move
+      supersets. The screen scrolls so nothing is permanently hidden. Needs
+      ~32px back from above the list — realistically the 375px demo video,
+      which is the same design call the EMOM two-line-name residual waits on.
+- [x] **DONE v162 — badge contrast, and there were TWO.** The backlog named
+      the health-profile badge; the unread message count badge had the same
+      white-on---danger 3.09:1. New `--danger-badge: var(--persimmon-700)`,
+      white on it = 5.32:1. `--danger` is unchanged so the 9px nav dot (no
+      text) keeps its look. The 2026-11-28 pass had measured --danger AS text
+      and never white ON it.
 - [ ] **Log Out has no confirmation.** One tap signs out and wipes the
       device ("Your training data was removed from this device"). Recoverable
       — the server keeps everything and signing back in restores it — so this

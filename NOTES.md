@@ -11018,3 +11018,194 @@ Sweep re-run after the fix: **zero remaining bare-tag conflicts.**
 
 The parser is kept at `tools/css-specificity-parser.py`. The 48-then-72
 class-scoped findings were left alone — those are deliberate overrides.
+
+## The two "needs verifying" items, both rated (v162)
+
+### 1. Blank video on the other block kinds — covered, no new bug
+
+The on-device check for the v157 fix was run on a superset. The note assumed
+the other kinds "use the same reset". Checking rather than assuming turned up
+a detail the note had backwards: **the superset is the odd one out.** Per the
+comment above `setPlayerVideo`, timed circuits, straight sets, rep ladders and
+EMOM use the persistent video panel; supersets and AMRAP get per-row play
+buttons. So the kind that WAS verified on a device is not the kind the others
+behave like.
+
+It is still covered, for a better reason than "same reset": **`showDemoVideo`
+is the only code in the app that touches `video.dataset.url`** — all four
+references live inside it — and every demo-video path reaches it, the panel
+through `setPlayerVideo`, the overlay directly. There is no second reset to
+go wrong. The one other place a video `src` is assigned (app.js:4876, the
+transition thumbnails) builds a fresh `<video>` per thumbnail and never has a
+`dataset.url` to desync.
+
+New test: `tests/player/the-panel-video-comes-back.test.js`, driving the panel
+path through the real `setPlayerVideo`. It **re-runs the same scenario with
+the v157 fix line stripped out and asserts that version fails** — so it cannot
+quietly go green if the fix is ever removed, and it asserts the fix line is
+still present before relying on being able to strip it. 12 checks.
+
+Residual: this is a DOM stub, so it proves the logic, not that a real clip
+plays on a timed circuit. Low risk, but a phone pass on one non-superset block
+would close it completely.
+
+### 2. `Online: no` — real reading, wrong conclusion, and a worse bug behind it
+
+My first hypothesis was that `navigator.onLine` was `undefined` on the
+simulator, since two of the three diagnostics use a truthy test and would
+print "no" for undefined. **That was wrong** — it is a boolean in any real
+browser, so on the simulator the flag was genuinely `false`.
+
+The actual defect is device-independent and bigger than the reading:
+`navigator.onLine` describes the network **interface**, not reachability. A
+captive portal, a VPN and the simulator all report false while requests
+succeed. So `authDiagnostics()` could print
+
+    Server reachable: yes (HTTP 200, 442ms)
+    Online: no
+
+— two lines that flatly contradict each other, in the one panel someone reads
+when they are already confused. The flag was right about the interface and
+useless about the problem.
+
+Fixed: the Online line now defers to the probe it sits under. Flag online →
+"yes". Flag offline but the server answered → says so and says which to
+trust. Flag offline and the server did not answer → plain "no", agreeing with
+the line above it. The `app.js` timeout fallback is relabelled "Online
+(browser flag)" — nothing probed the server on that path — and switched to
+strict `=== false`, matching every behavioural path in the app.
+
+All three branches driven end-to-end through the real panel, including
+spoofing the flag to false while the network stayed up. **This no longer needs
+a phone.**
+
+Worth keeping: the three diagnostics had drifted to two different tests for
+the same question, while `isOfflineError` and every behavioural path used
+strict `=== false` deliberately, with comments explaining why. The diagnostics
+were never brought along.
+
+## Four fixes before the v162 push
+
+### 1. "lb lb", and "lb" vs "lbs"
+
+Two backlog items, one cause each. The rest card's weight box carried
+`placeholder="lb"` AND a `.rest-log-unit` span saying "lb", so an empty box
+read **"lb lb"**. Five places print a unit; four said "lbs" and only the rest
+card said "lb".
+
+Dropped the placeholder — the span beside the box already names the unit —
+and the span now says "lbs" like everywhere else. The EMOM field KEEPS its
+"lbs" placeholder: it has a "Weight used" label and no unit span, so there
+the placeholder is the only thing naming the unit. Checking that before
+standardising is what stopped this removing the unit from that screen.
+
+### 2. The "Incomplete" badge — and a second badge nobody had logged
+
+White on `--danger` is 3.09:1 at 11px. The backlog named the health-profile
+badge; **the unread message count badge (style.css:4330) had exactly the
+same problem** and was not on the list. The third `--danger` use is a 9px
+nav dot with no text, so it is unaffected.
+
+There is a comment at the `--danger` definition saying it "carries white
+text" — written on 2026-11-28, when someone measured `--danger` AS TEXT
+(2.91:1) and gave the four error-message sites their own value. They never
+measured white ON it. Half the question got asked.
+
+Fixed with a new `--danger-badge: var(--persimmon-700)` — white on #A4562C is
+**5.32:1**. `--danger` itself is untouched so the nav dot keeps its look. I
+had said I would go dark-text-on-pale-red; measuring changed that — reaching
+4.5:1 that way needs #4A1810, which is muddy on salmon and stops reading as
+an alert.
+
+### 3. The EMOM intro "disagreement" — nothing disagreed
+
+Chased this properly and the reported cause does not exist. The intro and the
+player both read `this.circuit` (the swap-applied copy — `applyExerciseSwaps`
+at the source, so everything downstream sees substitutes), both call
+`EXERCISE_LIBRARY.find(x => x.name === name)`, both read `.videoUrl`. They
+agree by construction. The data is clean too: 688 library entries, zero
+near-duplicates where one has a video and one does not, zero block references
+missing from the library.
+
+The real mechanism is in the CSS, stated outright in a comment:
+
+    An exercise with no clip, and a clip that failed to load, land on the
+    same quiet box rather than a broken-video icon or an empty hole.
+
+So a thumbnail that fails to fetch is **indistinguishable from an exercise
+with no demo**. The Burpee has a video; its intro thumbnail failed to load
+(`preload="metadata"`, seeking `#t=2`), fell into the empty-box state, and
+then played perfectly in the player, which loads the full clip by a different
+route. Nothing disagreed — the intro had simply failed and had no way to say
+so.
+
+The conflation is deliberate and stays (Chris should not see a broken-video
+icon). What it now gets is **one retry** before giving up, so a transient
+fetch failure stops presenting itself as "this exercise has no demo". A real
+miss looks exactly as before.
+
+### 4. Sticky "Set done" over the superset list
+
+The comment above the EMOM fix predicted this and called it harmless:
+
+    The same lift applies to the superset screen's #player-complete-set-btn,
+    but nothing is clipped there
+
+True at two moves, false at three. Measured at 375x812: list 506-765, button
+stuck at 735, third row clipped 21px. Same cause as the EMOM bug — a sticky
+`bottom: 0` resolves against the scroll container's PADDING box, so
+`.player-screen`'s 24px lifts the button up into the content — and the same
+fix, so both phases now share one rule.
+
+After: 3 moves 0px (was 21), 2 moves unchanged, EMOM unchanged.
+
+**Residual, measured not guessed:** 6 moves still overlaps by 32px, and
+`data.js` has **eight 6-move supersets** (HAMSTRINGS/GLUTES and friends). The
+screen scrolls, so nothing is permanently hidden — which is what the original
+report said. Closing it needs ~32px back from above the list, realistically
+the 375px demo video: the same design call the EMOM residual is waiting on.
+
+### The existing test caught me
+
+`tests/sync/emom-weight-under-button.test.js` went 2-failing the moment the
+EMOM rule gained a second selector — it regex-matched the rule's exact text.
+Behaviour was unchanged, so the test was right to fire and wrong about why.
+Rewritten to look declarations up BY SELECTOR (a small whole-selector-in-list
+finder) instead of matching rule text, then extended to cover the superset
+half. Verified by removing the superset fix and watching exactly the two new
+checks fail: 16 passed / 0 failed with it, 14/2 without.
+
+### Pre-push verification of the four fixes
+
+Chris asked whether to test before or after pushing. Before, because three of
+the four had only been verified as code and arithmetic, never seen rendered.
+What that turned up:
+
+- **Badges.** The contrast numbers came from Python hex maths; measuring the
+  RENDERED elements confirmed 5.32:1 text in both themes, and badge-vs-surface
+  5.32 (settings) / 3.95 (unread) — both above the 3:1 shape bar. **Dark mode
+  had never been checked at all** when the colour was chosen, which is the
+  same gap that made the notebook PR pill fail. It passes, but that was luck
+  rather than diligence.
+  First attempt measured nothing useful: I guessed the unread badge's class
+  as `.msg-badge`/`.nav-badge` and got a transparent background, i.e. no rule
+  matched. The real one is `.msg-unread-badge`. A measurement that returns
+  "transparent" is a failed lookup, not a passing result.
+
+- **Unit label.** Rendered from the template text pulled out of app.js rather
+  than markup written here, so it tests what ships: no `placeholder`
+  attribute, unit span "lbs", and the field's visible text contains "lbs"
+  exactly once. The input also still computes to 16px, so the v158 floor
+  holds.
+
+- **The thumbnail retry.** This is the one worth having tested: it had never
+  been fired. Driving the real `wireTransitionThumbs()` against a URL that
+  cannot load gives **2 src assignments 434ms apart**, then the video removed
+  and the quiet box applied — retries exactly once, then stops. Both failure
+  modes that matter (never retrying, retrying forever) are excluded.
+  Took two attempts: the first positioned the row `position: fixed`, which
+  took it out of `#transition-body` — the IntersectionObserver's root — so
+  nothing ever intersected and the fill never ran. Zero src assignments read
+  like a broken retry and was a broken harness.
+
+- **Superset overlap** was already measured in the real layout.

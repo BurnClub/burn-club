@@ -1031,7 +1031,20 @@ async function authDiagnostics() {
         ? "NO — " + (serverRes.failed.message || serverRes.failed)
         : "yes (HTTP " + serverRes.r.status + ", " + serverRes.ms + "ms)");
 
-  add("Online", navigator.onLine ? "yes" : "no");
+  // navigator.onLine describes the network INTERFACE, not whether anything is
+  // reachable. A captive portal, a VPN, and the iOS Simulator can all report
+  // false while requests plainly succeed — so this line could print "no"
+  // directly under "Server reachable: yes (HTTP 200)" and flatly contradict
+  // it. That is what was read on the simulator on 2026-12-16 and logged as a
+  // possible finding; the flag was right about the interface and useless
+  // about the problem. The probe above is the measurement, this is a hint,
+  // and it now says which to trust. Strict === false to match every
+  // behavioural path in the app (see isOfflineError).
+  const flagSaysOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const serverAnswered = serverRes !== timedOut && !serverRes.failed;
+  add("Online", !flagSaysOffline ? "yes"
+    : serverAnswered ? "the browser's flag says no, but the server answered above — trust the server"
+    : "no");
   add("Browser", (navigator.userAgent || "").slice(0, 200));
   add("Checked at", new Date().toLocaleString());
   return lines.join("\n");

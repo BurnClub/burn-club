@@ -4873,10 +4873,27 @@ function wireTransitionThumbs() {
     v.preload = "metadata";
     v.tabIndex = -1;
     v.setAttribute("aria-hidden", "true");
-    v.src = `${url}#t=2`;
     // A clip that fails to load leaves the plain box rather than a broken
     // element - the row still reads correctly without it.
-    v.addEventListener("error", () => { v.remove(); box.classList.add("transition-move-thumb-none"); });
+    //
+    // But it gets ONE retry first (2026-12-17). That quiet box is also what
+    // an exercise with no clip at all looks like, deliberately (see the CSS
+    // note on .transition-move-thumb-none) — so a transient fetch failure
+    // here does not read as "the thumbnail didn't load", it reads as "this
+    // exercise has no demo". That is what was reported as "the EMOM intro
+    // disagrees with the player": a Burpee showed the empty box on the intro
+    // and then played perfectly in the player. Nothing disagreed — both read
+    // the same library field — the intro had simply failed to fetch and had
+    // no way to say so. The look is unchanged on a real miss; only a clip
+    // that exists gets a second chance.
+    let tries = 0;
+    const load = () => { v.src = `${url}#t=2`; };
+    v.addEventListener("error", () => {
+      if (tries++ < 1) { setTimeout(load, 400); return; }
+      v.remove();
+      box.classList.add("transition-move-thumb-none");
+    });
+    load();
     box.appendChild(v);
   };
 
@@ -8226,9 +8243,14 @@ const Player = {
             <input type="text" inputmode="decimal" enterkeyhint="done" maxlength="7"
                    class="weight-log-input" data-key="${esc(slot.key)}"
                    data-ex-name="${esc(slot.name)}" data-ex-cue="${esc(slot.cue || "")}"
-                   value="${esc(String(value))}" placeholder="lb"
+                   value="${esc(String(value))}"
                    aria-label="Weight for ${esc(slot.name)}" />
-            <span class="rest-log-unit">lb</span>
+            <!-- No placeholder: the unit span beside the box already says it,
+                 and an empty box showed BOTH, reading "lb lb" (2026-12-17).
+                 The EMOM field keeps its "lbs" placeholder because it has a
+                 "Weight used" label and no unit span — there the placeholder
+                 is the only thing naming the unit. -->
+            <span class="rest-log-unit">lbs</span>
           </div>
         </div>`;
     }).join("");
@@ -12621,7 +12643,11 @@ function wireAuthControls() {
             + " seconds. That almost always means this device cannot reach the "
             + "internet at all.\n\n"
             + "App version: " + appVersion() + "\n"
-            + "Online: " + (navigator.onLine ? "yes" : "no") + "\n"
+            // Strict === false, matching the convention everywhere else:
+            // anything that is not an explicit false counts as online.
+            // Labelled as the browser's flag because nothing probed the
+            // server on this path — the check timed out before it could.
+            + "Online (browser flag): " + (navigator.onLine === false ? "no" : "yes") + "\n"
             + "Browser: " + (navigator.userAgent || "").slice(0, 200);
       } catch (e) {
         text = "Couldn't run the check: " + (e.message || e);
