@@ -11209,3 +11209,54 @@ What that turned up:
   like a broken retry and was a broken harness.
 
 - **Superset overlap** was already measured in the real layout.
+
+## Chris's test workout (2026-12-17, for 12-18)
+
+Chris wrote a four-block workout to DO on his phone, not to look at. Loaded as
+`chris-test-2026-12-18` in `data.js`, programId `burn-club`, tag `Test`.
+
+**It is not SQL.** Worth writing down because both of us assumed otherwise at
+the start: `admin/data.js` is the authoring source and `03-seed-content.sql` is
+GENERATED from it, and the member app never fetches `workouts` from Supabase at
+all — it reads the shipped `data.js`. The admin live-publish bridge is
+localStorage and same-browser only, so it cannot reach a phone. Getting a
+workout onto a phone means editing `data.js` and deploying. Visibility is
+`c.programId === CURRENT_MEMBER.programId` and nothing finer, so this card is
+visible to everyone on `burn-club`, Kelly and Jordan included.
+
+`availableFrom` is `SEED_THIS_WEEK`, not a literal date: `circuitAvailability`
+buckets by week, so a literal would silently fall to "last week" if the session
+slipped past Sunday.
+
+**Six of nine names Chris wrote were not library names.** Resolved: Pushups ->
+`Push-Ups`; Skull Crushers -> `Neutral DB Skull Crusher`; DB Bicep Curl ->
+`Supinated DB Curl`; DB Tricep Kickback -> `Neutral Tricep Kickback`; DB
+Lateral Raise -> `Lateral Raise` (already DB). Two Chris chose: Shoulder Press
+-> `Seated DB Shoulder Press`, and "Cable Hammer Curl", which does not exist —
+`Cable Curl w/ Rope` is that movement, the rope being what makes the grip
+neutral.
+
+**Push-Ups has no demo video and is staying that way.** It is the genuine "no
+clip" case, so an empty thumbnail between two that load is the control: if all
+three ever fill, the retry added in v162 is masking a real failure. Verified it
+creates no `<video>` element at all, so a true miss never reaches the retry.
+
+Verified before asking to push: all 9 names resolve; availability computes
+`live`; all 14 phases (1 sets + 3 superset rounds + 1 emom + 9 interval
+stations) render with zero errors; the EMOM intro shows two thumbs plus the
+quiet box.
+
+Two things checked that turned out to be nothing. The card renders with a
+"completed" tick on a demo profile — `buildSeedCompletions` picks RANDOMLY from
+the weekly pool across 400 days, so any new circuit can draw one, and it is
+guarded by `if (!isDemoSession()) return []`. It will not appear on Chris's
+account. And the detail screen's sticky Start button covers mid-list content,
+which looked like the overlap family fixed in v162 — the scroller has 100px of
+bottom padding and the last row clears by 33px, so it is ordinary sticky
+behaviour.
+
+My own lookup was wrong a third time today: I queried completions by
+`circuitId` when the field is `workoutId`, read the 0 as "no completion", and
+had to go back. Wrong-field zero, wrong-class transparent, wrong-root observer
+— same shape three times. A zero from a lookup I wrote is a claim about my
+query first and the data second.

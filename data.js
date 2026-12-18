@@ -1184,6 +1184,78 @@ const SEED_LAST_WEEK = shiftWeeks(SEED_THIS_WEEK, -1);
 const SEED_NEXT_WEEK = shiftWeeks(SEED_THIS_WEEK, 1);
 
 const CIRCUITS = [
+  // ---------------- Chris's test workout (2026-12-17) ----------------
+  // Written by Chris to be DONE, not looked at: a full session on a real phone
+  // on 2026-12-18. That matters because it is the first time any of v158-v162
+  // will have been seen on a device rather than measured in a browser.
+  //
+  // The four blocks are picked for coverage, not balance. straight and
+  // superset both produce a rest card with a weight row, which is where the
+  // "lb lb" fix landed; emom exercises the thumbnail retry and the weight
+  // field; interval drives the persistent video panel, which has a test but
+  // has never once run on a device.
+  //
+  // Push-Ups has no demo video, and that is left alone deliberately: it is the
+  // genuine "no clip" case, so an empty thumbnail box sitting next to two that
+  // do load is the control proving the retry did not change how a real miss
+  // looks. If all three boxes fill, the retry is masking something.
+  //
+  // availableFrom is SEED_THIS_WEEK, not a literal date, so the card cannot
+  // drop out of the live week if the session slips a day.
+  {
+    id: "chris-test-2026-12-18",
+    programId: "burn-club",
+    availableFrom: SEED_THIS_WEEK,
+    category: "circuit",
+    tag: "Test",
+    title: "Test Workout",
+    meta: "Upper body · 4 blocks",
+    color: "yellow",
+    desc: "Pull ups, a cable superset, a nine minute EMOM and a dumbbell interval circuit. One of each block type, start to finish.",
+    blocks: [
+      {
+        type: "straight",
+        label: "Pull Ups",
+        sets: 4,
+        reps: 6,
+        rest: 90,
+        exercise: { name: "Pull Ups" },
+      },
+      {
+        type: "superset",
+        label: "Cable Superset",
+        rounds: 3,
+        rest: 75,
+        exercises: [
+          { name: "Incline Cable Chest Fly", reps: 12 },
+          { name: "Cable Curl w/ Rope", reps: 12 },
+        ],
+      },
+      {
+        type: "emom",
+        label: "EMOM",
+        duration: 540,
+        interval: 60,
+        exercises: [
+          { name: "Seated DB Shoulder Press", reps: 10 },
+          { name: "Push-Ups", reps: 10 },
+          { name: "Neutral DB Skull Crusher", reps: 12 },
+        ],
+      },
+      {
+        type: "interval",
+        label: "Interval Circuit",
+        rounds: 3,
+        work: 40,
+        rest: 20,
+        exercises: [
+          { name: "Lateral Raise" },
+          { name: "Supinated DB Curl" },
+          { name: "Neutral Tricep Kickback" },
+        ],
+      },
+    ],
+  },
   // ---------------- One workout per block type (2026-10-02, Chris) ----------------
   // Built for reviewing each player screen quickly, and for showing Kelly, not
   // for training: each holds exactly one block, named after the block type.

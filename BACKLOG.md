@@ -211,3 +211,14 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
 - [ ] **Optional:** call `registration.update()` on `visibilitychange` so an
       open tab picks up a new build. Today an open page never self-updates;
       the lag is one navigation.
+
+- [ ] **`data.js` and `admin/data.js` have diverged by 140 circuits** (59 only
+      in root, 81 only in admin; noticed 2026-12-17 while loading Chris's test
+      workout). Harmless today because the member app reads root `data.js` and
+      never fetches workouts from the server. But `supabase/README.md` says the
+      seed is generated from `admin/data.js` so "the database can't disagree
+      with the app" — which is no longer true for those 140. Decide whether the
+      two are meant to be one file, or whether admin is simply a superset and
+      the README should say so.
+- [ ] **Delete `chris-test-2026-12-18` from `data.js`** once Chris has done it
+      and we have what we need. It is visible to everyone on `burn-club`.
