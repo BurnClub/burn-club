@@ -265,10 +265,23 @@ function discardLocalMemberData() {
 // throw that away. In that case the data stays and the member is told — a
 // sweep that quietly skipped would be worse than no sweep, because they would
 // believe the device was clean.
-function forgetThisDeviceOnSignOut() {
-  if (!AUTH_MEMBER) return { cleared: 0, kept: [] };
+// What a sign-out RIGHT NOW would have to keep: the dirty set plus anything
+// still queued. Split out of forgetThisDeviceOnSignOut (2026-12-18) so the Log
+// Out confirmation can tell the member which of the two things is about to
+// happen — data wiped, or data held back because it has not reached the server
+// — without restating the rule. If a second copy of this test ever drifted, the
+// dialog would be lying about the very consequence it is asking consent for.
+// Read-only: no clearing, no queue mutation, safe to call from a render.
+function pendingOnThisDevice() {
+  if (!AUTH_MEMBER) return [];
   const kept = [...loadDirty()];
   SYNC_STATE.queue.forEach((n) => { if (kept.indexOf(n) === -1) kept.push(n); });
+  return kept;
+}
+
+function forgetThisDeviceOnSignOut() {
+  if (!AUTH_MEMBER) return { cleared: 0, kept: [] };
+  const kept = pendingOnThisDevice();
   if (kept.length) return { cleared: 0, kept };
   return { cleared: discardLocalMemberData(), kept: [] };
 }

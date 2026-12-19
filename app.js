@@ -8514,7 +8514,22 @@ const Player = {
                 data-move-index="${i}" aria-expanded="${open ? "true" : "false"}">
           <span class="superset-move-ord">${i + 1}</span>
           <span class="superset-thumb">${url
-            ? `<video muted playsinline preload="metadata" src="${esc(url)}"></video>`
+            // #t=2, the same fragment the intro thumbnails use. Without it the
+            // row sits on frame 0, which on these clips is the LOGO CROSSFADE,
+            // not footage - see the long note above wireTransitionThumbs() with
+            // the per-clip frame grabs. That is the whole of "black in-workout
+            // thumbnails": the intro screens seeked and the running workout did
+            // not, so the same move looked right before the block and wrong
+            // during it. Measured 2026-12-18: both rows at currentTime 0 and no
+            // fragment; bench press is the worst clip, still the logo at t=1.
+            //
+            // The seek costs bandwidth - ~1 MB a row against ~85 KB for bare
+            // metadata, per the same note. Accepted here rather than lazily
+            // loaded like the transition rows, because a superset list is 2-6
+            // rows and every reachable one is 2, so they are all on screen at
+            // once and an observer would defer nothing. If a long superset ever
+            // becomes reachable, make this lazy rather than dropping the seek.
+            ? `<video muted playsinline preload="metadata" src="${esc(url)}#t=2"></video>`
             : `<span class="superset-thumb-none">No demo</span>`}</span>
           <span class="superset-move-main">
             <span class="superset-move-name">${esc(rowLabelFor(e, oneMovement))}${
@@ -13094,7 +13109,29 @@ function wireRemainingControls() {
     Player.persist();
   });
 
-  on("logout-btn", "click", async () => {
+  // Log Out now asks first. The question names the consequence rather than
+  // saying "are you sure", because the consequence is the part nobody expects:
+  // a single tap takes the member's data off the device as well as ending the
+  // session. Which of the two happens is decided by pendingOnThisDevice(), the
+  // same function the sweep itself uses — so the dialog cannot promise one
+  // thing and the sweep do the other.
+  on("logout-btn", "click", () => {
+    const pending = typeof pendingOnThisDevice === "function" ? pendingOnThisDevice() : [];
+    const signedIn = typeof AUTH_MEMBER !== "undefined" && AUTH_MEMBER;
+    document.getElementById("logout-confirm-body").textContent = !signedIn
+      ? "You'll be returned to the sign-in screen."
+      : pending.length
+        ? "Some work hasn't backed up yet, so it will be kept on this device and sent next time you sign in here."
+        : "Your training data will be removed from this device. It stays on the server and comes back when you sign in again.";
+    showOverlay("logout-confirm-overlay");
+  });
+
+  on("logout-confirm-cancel-btn", "click", () => {
+    document.getElementById("logout-confirm-overlay").classList.remove("visible");
+  });
+
+  on("logout-confirm-yes-btn", "click", async () => {
+    document.getElementById("logout-confirm-overlay").classList.remove("visible");
     Player.stop();
     // Ends the Supabase session, not just the screen. Without this, Log Out
     // hides the app while the session stays in storage and the next visit

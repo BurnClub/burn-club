@@ -49,7 +49,7 @@ behaviour.
       (Light / Dark / Match my phone) over a two-state toggle, because the app
       genuinely follows the phone and a toggle would have dropped that. The
       overlay is gone entirely. Original note follows.
-- [ ] ~~Collapse the Appearance card to a single light/dark toggle.~~ Today it
+- [x] ~~Collapse the Appearance card to a single light/dark toggle.~~ Today it
       is a row that opens a whole overlay (`#open-appearance-btn` ->
       `#appearance-overlay`, `index.html:1264` / `1357`). Chris wants the
       switch inline on the profile page, not a screen of its own. Check what
@@ -68,7 +68,18 @@ behaviour.
       I cannot sign in, so it is verified by computed values only. Look at it
       on the device next time someone is signed in. The Apple-Messages
       styling below is still open and sits on top of this.
-- [ ] **Message composer styling; match Apple Messages.**
+- [x] **DONE v164 — composer restyled to the Apple Messages shape.** Send
+      control moved inside the field at its right edge, outline 2px
+      periwinkle -> 1px neutral, field spans the full row (84% -> 100%),
+      glyph is an up arrow with an aria-label it never had. CSS-only; the
+      markup was left alone. **The "+" button was deliberately NOT built** —
+      `messages` is `body text` with no media column anywhere in the stack,
+      so it would be a control that does nothing. **Chris decided 2026-12-18:
+      leave it out until attachments exist** — so if photo attachments are ever
+      built, the "+" is part of that work, not a separate styling job. Do not
+      re-raise this as a gap against the reference; the deviation is deliberate.
+      Original note follows.
+- [x] ~~Message composer styling; match Apple Messages.~~
       `.thread-composer` / `.thread-input` / `.thread-send-btn`
       (`style.css:4414-4423`). Target, from the reference Chris supplied:
       a full-width pill-shaped field spanning nearly the whole row; the send
@@ -81,13 +92,13 @@ behaviour.
       Red margin rule and paper colour kept. Seventeen text styles became
       four; the PR badge was found to have never been readable (1.37:1) and
       is fixed. Details in NOTES.md. Original note follows.
-- [ ] ~~Notebook: remove the horizontal rules.~~ Too busy. **Keep** the red
+- [x] ~~Notebook: remove the horizontal rules.~~ Too busy. **Keep** the red
       vertical margin rule and the paper colour. `.notebook` and the ruled
       background around `style.css:5135-5146`.
 - [x] **DONE v160 — notebook typography.** Note for the record: there are
       only TWO font weights in the app (400/700), not four. What read as four
       was seventeen distinct text styles. Original note follows.
-- [ ] ~~Notebook typography: fewer weights and sizes.~~ Chris counts four
+- [x] ~~Notebook typography: fewer weights and sizes.~~ Chris counts four
       weights, several sizes and some all-caps on one page, and wants a
       simpler system where the hierarchy is obvious at a glance. **These two
       are one job:** `style.css:244` locks `.notebook-content *` to a 25px
@@ -153,9 +164,19 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       already said "lbs"; only the rest card said "lb". The EMOM field keeps
       its "lbs" PLACEHOLDER on purpose — it has a "Weight used" label and no
       unit span, so there the placeholder is the only unit label.
-- [ ] **Black in-workout thumbnails.** Move thumbnails render black once the
-      workout is running; they show real frames on the block intro screens.
-      Same `<video preload="metadata">` family as the fixed bug (app.js:8479).
+- [x] **DONE v164 — in-workout thumbnails show real frames.** Cause was a
+      single missing media fragment: the superset row rendered
+      `src="...mp4"` while every other thumbnail renders `src="...mp4#t=2"`.
+      Frame 0 on these clips is the LOGO CROSSFADE, not footage, which is why
+      the intro screens (which seek) looked right and the running workout did
+      not. Strictly it renders the logo rather than black — black is just how
+      it reads on the darker clips. Measured before: both rows at
+      `currentTime: 0`; after: both at 2. Bench press is the worst clip, still
+      the logo at t=1, which is why the established fragment is t=2.
+      Bandwidth: the seek costs ~1 MB a row against ~85 KB for bare metadata.
+      Accepted rather than lazy-loaded, because a superset list is 2-6 rows and
+      every REACHABLE one is 2 — all on screen at once, so an observer would
+      defer nothing. Make it lazy if a long superset ever becomes reachable.
 - [x] **RATED + FIXED v162 — the EMOM intro never disagreed.** Both paths read
       the same object and the same library field; the data has no duplicate or
       missing entries. The real cause: a thumbnail that FAILS TO LOAD renders
@@ -167,22 +188,48 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       field (sticky `bottom:0` resolves against the padding box); the old
       comment predicted it and called it harmless, which held at 2 moves and
       failed at 3. Both phases now share the fix. 3 moves: 21px -> 0.
-- [ ] **A 6-move superset still overlaps by 32px on first render.** Residual
-      from the v162 fix, measured not guessed. `data.js` has EIGHT 6-move
-      supersets. The screen scrolls so nothing is permanently hidden. Needs
-      ~32px back from above the list — realistically the 375px demo video,
-      which is the same design call the EMOM two-line-name residual waits on.
+- [x] **CLOSED 2026-12-18 — no overlap left to fix, and no design call needed.**
+      Chased both residuals properly instead of reclaiming height from the
+      375px video. Findings:
+      * **The eight 6-move supersets are unreachable.** All sit on programId
+        `fit-functional-test-week-1792947605130`, not `burn-club`, and all are
+        `undated`, so they fail BOTH `mine()` and `inWeek()`. No member can
+        open one. Every superset a burn-club member can actually reach is
+        **2 moves**, which the v162 fix already covers.
+      * **The EMOM two-line name is fixed.** With the longest label reachable
+        today ("Bulgarian Split Squats — Right Leg") the weight field clears
+        the sticky button by 28px. The v162 padding move handled it.
+      * **Threshold, for when someone authors something longer:** the name
+        fits at 3 lines with 7px to spare and overlaps by 17px at 4. Four
+        lines needs ~63 characters — the longest library name (51) plus a
+        cue. Nothing today reaches it.
+      * Even that synthetic 4-line case **scrolls clear by 28px**, which is
+        the same ordinary sticky-footer behaviour as the workout detail
+        screen. Not a trap.
+      Do not reopen this by shrinking the demo video; it would cost the demo
+      on exactly the screens that rely on the persistent panel (and the
+      superset screen does use it — the "supersets get per-row play buttons"
+      note elsewhere is wrong, measured 2026-12-18: zero row play buttons,
+      panel loaded and playing).
 - [x] **DONE v162 — badge contrast, and there were TWO.** The backlog named
       the health-profile badge; the unread message count badge had the same
       white-on---danger 3.09:1. New `--danger-badge: var(--persimmon-700)`,
       white on it = 5.32:1. `--danger` is unchanged so the 9px nav dot (no
       text) keeps its look. The 2026-11-28 pass had measured --danger AS text
       and never white ON it.
-- [ ] **Log Out has no confirmation.** One tap signs out and wipes the
-      device ("Your training data was removed from this device"). Recoverable
-      — the server keeps everything and signing back in restores it — so this
-      is not data loss, but it is one of nine identical blue bars with no
-      "are you sure". Observed 2026-12-16.
+- [x] **DONE v164 — Log Out asks first.** Reuses the existing skip-confirm
+      overlay pattern, so no new CSS. The question names the CONSEQUENCE
+      rather than saying "are you sure", because the consequence is the part
+      nobody expects: the tap takes the member's data off the device as well
+      as ending the session. Which of the two happens is read from
+      `pendingOnThisDevice()` (extracted from `forgetThisDeviceOnSignOut` so
+      the dialog and the sweep cannot drift) — "removed from this device, it
+      stays on the server" when nothing is outstanding, "kept on this device"
+      when something has not synced. Covered by
+      `tests/sync/the-logout-dialog-tells-the-truth.test.js`, which pins the
+      agreement rather than either value, and was verified to fail when the
+      sweep is made to ignore the queue.
+      Nit left alone: "Stay Signed In" wraps to two lines on the ghost button.
 - [ ] **`saveBenchmarkScore` depends on a hidden button** — fragile, noted
       earlier, not yet reworked.
 

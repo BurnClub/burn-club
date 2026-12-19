@@ -11260,3 +11260,175 @@ My own lookup was wrong a third time today: I queried completions by
 had to go back. Wrong-field zero, wrong-class transparent, wrong-root observer
 — same shape three times. A zero from a lookup I wrote is a claim about my
 query first and the data second.
+
+## The phone pass finally happened (2026-12-18)
+
+Chris did the four-block test workout on his phone start to finish and reported
+it went great — everything operated, nothing broke.
+
+That closes a gap that had been open for **six deploys**: v158 through v163 had
+all been verified by measurement, computed styles and DOM tests, and not one of
+them had been looked at by a human on a real device. Specifically now
+device-confirmed in normal use: the v158 input floor and composer width, v159's
+profile rows and the three-way Appearance control, v160's notebook refresh,
+v161's message-sender and missing-workout fixes, and v162's unit labels, badge
+contrast, thumbnail retry and superset sticky spacing.
+
+Worth being precise about what this does and does not prove. It proves the
+workout flow holds up end to end on a device, which is the #1 pre-tester
+priority and the thing the ship bar is actually about. It does not prove the
+screens Chris did not pass through — he was doing a workout, not reading
+messages, so the Apple Messages composer is still unseen by eye, and the v158
+note asking someone to look at it on a device still stands.
+
+Chris wants a second test workout covering the block types this one missed:
+amrap, ladder, cardio-choice and rest. Three of the eight types remain
+device-unverified.
+
+## Composer restyled to Apple Messages (v164, 2026-12-18)
+
+The last of the three design changes Chris raised on 12-16. The bubbles were
+already close — `--bubble-in: #E9E9EB` carries a comment calling it "the actual
+iMessage grey" — so the composer was the only part reading as a different app:
+a 44px blue disc sitting OUTSIDE a heavy 2px periwinkle pill, the field taking
+84% of the row.
+
+Now: field spans 100%, 1px neutral outline, and the send control is a 30px disc
+INSIDE the field at the right edge, 5px in, vertically centred. Field keeps 44px
+of right padding so text can never run under it (30 button + 5 inset + 9 gap —
+change one, change the other).
+
+**CSS-only.** `.thread-composer` is a `<form>` holding exactly the input and the
+button, so making the form the positioning context was enough; no wrapper div,
+no DOM moved. A cosmetic pass should not be restructuring markup. The one HTML
+change is the glyph: `➤` (which read as a play button) to `↑`, plus an
+`aria-label="Send"` the button never had — a bare glyph gave it no accessible
+name at all.
+
+**Two things this turned up that were not the job.**
+
+The field had `background` unset, so it fell to the browser default WHITE — in
+*both* themes. Dark mode has been showing a white pill on a dark page. Fixed by
+`--card-white` (#FFF light, night-surface dark). Note `--color-surface` would
+have been wrong: it is oat #F1ECE3, and this screen is deliberately built on
+Apple's neutrals, so an oat field was the only warm thing on it and read beige.
+
+And there was no `::placeholder` rule at all, so the placeholder was the browser
+default: 2.78 on the dark field. Now `--text-muted`, like every other input.
+
+The send disc needed its own token. Neither blue works in both themes:
+`--blue-600` carries white at 4.83 but is 2.65 against the dark field;
+`--blue-500` is 4.05 against the field but carries white at 3.17. The arrow is a
+graphical affordance rather than text, so the 3:1 bar applies to it — which
+`--blue-500` clears on both counts and `--blue-600` does not. `--composer-send`
+is defined in all three theme blocks, following `--bubble-in`'s pattern.
+
+Final: light 13.39 text / 5.40 placeholder / 4.83 arrow / 4.83 disc-vs-field;
+dark 11.37 / 5.52 / 3.17 / 4.05. No failures. Behaviour verified unchanged —
+button click sends one, form submit sends one, field clears, and the button is
+the top element at its own centre, which matters now that it sits over the field.
+
+**A measuring lesson, the fourth this week.** My first "is the page running new
+CSS?" check fetched style.css and matched the new rule — it passed, and the page
+was still rendering the OLD styles from cache. Fetching the file tests what the
+server has, not what the page is using. Read the CSSOM or the computed style.
+
+**The "+" button: decided.** Chris, 2026-12-18 — leave it out until attachments
+exist. The composer therefore deviates from the Apple reference by one control,
+on purpose. If photo attachments are ever built, the "+" belongs to that work.
+This is settled; it should not come back as a styling gap.
+
+## The overlap residuals: nothing to fix (2026-12-18)
+
+Chris said "do the overlap", which I'd framed as needing a design call about
+reclaiming ~30px from the 375px demo video. Measured it properly first, and the
+call is not needed — there is no overlap left that a member can reach.
+
+**The eight 6-move supersets cannot be opened by anyone.** They are all on
+programId `fit-functional-test-week-1792947605130`, not `burn-club`, and all are
+`undated` — failing both `mine()` and `inWeek()`. I had logged "EIGHT 6-move
+supersets exist" as if that made the case urgent; it made it moot, and I never
+checked which program they were on. Every superset reachable from `burn-club` is
+2 moves.
+
+**The EMOM two-line name is already fixed.** Longest reachable label
+("Bulgarian Split Squats — Right Leg") clears the sticky button by 28px. The
+v162 padding move did the job.
+
+**The threshold, since someone may author something longer:** 3 lines of name
+clears by 7px, 4 lines overlaps by 17px. Reaching 4 lines takes ~63 characters —
+the longest library name is 51, so it needs that plus a cue. And even that
+synthetic case scrolls clear by 28px, exactly like the detail screen's sticky
+Start button. Ordinary sticky behaviour, not a trap.
+
+**A note I had wrong.** I have been carrying "supersets and AMRAP get per-row
+play buttons, the other kinds use the persistent panel". The superset work
+screen has ZERO row play buttons and the persistent panel loaded and playing.
+So shrinking the video on supersets would have removed the demo, not tidied
+dead space — which is what made this worth measuring before changing.
+
+The lesson is the same one as the 6-move count: "eight of these exist" is only
+alarming until you ask whether anyone can get to them. Reach first, then
+severity.
+
+## In-workout thumbnails were the logo, not black (v164, 2026-12-18)
+
+One missing media fragment. `renderSupersetRows` rendered
+`src="${url}"` where every other thumbnail in the app renders `src="${url}#t=2"`.
+
+Frame 0 of these clips is the logo crossfade — there is a long note above
+`wireTransitionThumbs()` with per-clip frame grabs establishing exactly this,
+including that bench press is still showing the logo at t=1, which is why the
+chosen frame is t=2. So the intro screens, which seek, looked right, and the
+running workout, which did not, looked wrong. Same move, two screens, two
+different frames.
+
+The backlog called them "black". They are the logo; black is how that reads on
+the darker clips. Worth correcting because "black" suggests a decode or paint
+failure and sends you looking in the wrong place.
+
+Measured before: both rows `currentTime: 0`, no fragment. After: both at 2, real
+footage on screen.
+
+The seek is not free — ~1 MB a row against ~85 KB for bare metadata, per that
+same note. Taken rather than lazy-loading because a superset list is 2-6 rows and
+every reachable one is 2, so they are all on screen at once and an
+IntersectionObserver would defer nothing. If a long superset ever becomes
+reachable, make it lazy rather than dropping the seek.
+
+**Third stale-code catch today.** The page kept running the old `app.js` through
+a reload. No service worker, no cache storage — plain HTTP caching. What saved
+it was testing `Player.renderSupersetRows.toString()` for the fragment, i.e.
+asking the LIVE FUNCTION what it does, rather than fetching the file and
+checking the server's bytes. Fetch tests the server; toString tests the page.
+
+## Log Out asks first (v164, 2026-12-18)
+
+One tap on one of nine profile rows both ended the session and wiped the
+member's data off the device. Recoverable — the server keeps everything — but
+recoverable is not the same as expected, and nothing warned.
+
+Reuses the skip-confirm overlay pattern, so no new CSS.
+
+**The dialog names the consequence, not "are you sure".** The surprising part
+is not that Log Out logs you out; it is that it clears the device. And WHICH of
+the two things happens depends on whether anything is still waiting to sync — so
+the dialog reads that and says so: "removed from this device, it stays on the
+server" when the queue is clear, "kept on this device" when it is not.
+
+To do that honestly it had to ask the same question the sweep asks. I pulled
+`pendingOnThisDevice()` out of `forgetThisDeviceOnSignOut()` rather than writing
+a second copy of the test, because two copies is exactly how a dialog ends up
+promising one thing while the sweep does another — consent given for a
+consequence that does not happen.
+
+`tests/sync/the-logout-dialog-tells-the-truth.test.js` pins THE AGREEMENT, not
+either value: whatever `pendingOnThisDevice()` lists, the sweep must keep. Four
+cases including a push in flight (queued but not yet marked dirty), which is the
+realistic drift — and proven: making the sweep ignore the queue fails that exact
+check, and restoring it passes.
+
+Verified in the browser: tapping Log Out signs nobody out, Cancel leaves you on
+the profile, confirm goes through to the login screen with the right toast. The
+two signed-in message branches were exercised by standing in for AUTH_MEMBER,
+since I cannot type a password — both globals restored afterwards.

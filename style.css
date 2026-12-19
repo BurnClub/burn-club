@@ -440,6 +440,14 @@
   --chip: #17243F;
   --chip-text: #FFFFFF;
   --bubble-in: #E9E9EB;   /* incoming message bubble */
+  /* The composer's send disc. Its own token because the two themes want
+     DIFFERENT blues and neither works in both: --blue-600 carries white at
+     4.83 but is only 2.65 against the dark field, and --blue-500 is 4.05
+     against that field but carries white at 3.17. The arrow is a graphical
+     affordance, not text, so the 3:1 bar applies to it - which --blue-500
+     clears on both counts in dark and --blue-600 does not. Apple does the
+     same: its dark send button is a brighter blue. */
+  --composer-send: var(--blue-600);
   --positive: var(--jade-700);    /* "up" deltas — see the dark value for why it moves */
   --habit-done: #3A7156;  /* a shade down from --jade-700, which was 4.24:1 on the mint card */
 }
@@ -493,6 +501,7 @@
   --lemon-dark: var(--persimmon-400);
   --purple: var(--blue-800);
   --bubble-in: #2C3444;
+  --composer-send: var(--blue-500);   /* 4.05 vs the field; see the light note */
   /* #166534 is 7.1:1 on white and only 1.9:1 on the dark card — a green
      that reads as 'up' has to get lighter, not darker, when the ground does
      the opposite. This one is 7.0:1 on #1B2130. */
@@ -563,6 +572,7 @@
     --lemon-dark: var(--persimmon-400);
     --purple: var(--blue-800);
     --bubble-in: #2C3444;
+    --composer-send: var(--blue-500);   /* 4.05 vs the field; see the light note */
     /* #166534 is 7.1:1 on white and only 1.9:1 on the dark card — a green
        that reads as 'up' has to get lighter, not darker, when the ground does
        the opposite. This one is 7.0:1 on #1B2130. */
@@ -4483,23 +4493,64 @@ h1, h2, h3 {
   left: -18px;
   border-bottom-right-radius: 12px;
 }
-.thread-composer { display: flex; gap: var(--gap-item); }
+/* The composer, restyled to the Apple Messages shape (2026-12-18, Chris).
+   The bubbles above it were already close - grey incoming left, blue outgoing
+   right, with a tail - so the composer was the only part that read as a
+   different app: a 44px blue disc sitting OUTSIDE a heavy 2px-outlined pill.
+
+   Two changes carry the whole look. The send control moves INSIDE the field at
+   its right edge, and the outline drops from 2px periwinkle to 1px of the
+   neutral border token. Nothing here is restructured: .thread-composer is a
+   <form> holding exactly the input and the button, so making the form the
+   positioning context is enough and the markup is untouched. A cosmetic pass
+   should not be moving elements around the DOM.
+
+   The field keeps 44px of right padding so text can never run under the
+   button. That number is the button (30px) plus its inset (5px) plus a 9px
+   gap - change one and change the other. */
+.thread-composer { position: relative; display: flex; }
 .thread-input {
   flex: 1;
-  border: 2px solid var(--periwinkle);
+  /* min-width:0 so a long unbroken word cannot push the field wider than the
+     row; flex items floor at their content width without it. */
+  min-width: 0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  padding: var(--pill);
+  /* Right side clears the send button. No font-size: the 16px field floor at
+     the end of this file overrides it anyway with !important, so the
+     --text-sm that used to sit here was dead and read as if 13px applied. */
+  padding: 10px 44px 10px 16px;
   font-family: var(--font-body);
-  font-size: var(--text-sm);
+  /* --card-white, NOT --color-surface. The app-wide surface token is oat
+     (#F1ECE3) and this screen is the one place that is wrong: the thread is
+     built on Apple's own neutrals - see --bubble-in above, "the actual iMessage
+     grey" - on a #F8F8F8 page, so an oat field was the only warm thing on the
+     screen and read as beige. --card-white is #FFF in light and night-surface
+     in dark, which is what Apple's composer does in each. */
+  background: var(--card-white);
+  color: inherit;
 }
+/* The field had no ::placeholder rule at all, so it fell to the browser
+   default: 2.78 on the dark field. Every other input here uses --text-muted. */
+.thread-input::placeholder { color: var(--text-muted); }
 .thread-send-btn {
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  right: 5px;
+  /* Centred rather than pinned to the bottom. Apple pins it because its field
+     grows to several lines; this is a single-line <input> that cannot grow, so
+     centring is the same thing here and survives a font-size change. */
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   border: none;
-  background: var(--blue);
+  background: var(--composer-send);
   color: white;
-  font-size: var(--text-md);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
   cursor: pointer;
   flex-shrink: 0;
 }
