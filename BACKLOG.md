@@ -230,8 +230,25 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       agreement rather than either value, and was verified to fail when the
       sweep is made to ignore the queue.
       Nit left alone: "Stay Signed In" wraps to two lines on the ghost button.
-- [ ] **`saveBenchmarkScore` depends on a hidden button** — fragile, noted
-      earlier, not yet reworked.
+- [x] **DONE v166 — `saveBenchmarkScore` no longer depends on a hidden
+      button.** Investigated first: NO route to a duplicate was reachable.
+      The handler is synchronous so the `display:none` always lands before a
+      second tap; the score section is only ever built by `finish()`, which
+      is the one and only way onto that screen; and the button is not in a
+      form, so Enter cannot reach it. So this was a latent fragility, not a
+      live bug — a CSS property doing the job of a flag.
+      Fixed anyway, on the finish-once (T-77) precedent: a benchmark result
+      is a row the member sees in Progress and CANNOT delete, so its guard
+      should not rest on a stylesheet rule staying written the way it is.
+      `benchmarkScoreSaved` is reset per finish, so a later attempt at the
+      same benchmark still scores. Covered by
+      `tests/sync/benchmark-score-saves-once.test.js` — 8 of its 10 checks
+      fail against the pre-fix app.js.
+- [ ] **`saveBenchmarkLog` has the same shape** — the self-logged benchmark
+      path at `app.js:3153` is guarded only by `closeBenchmarkLog()` hiding
+      the overlay. Found while fixing the above; same reasoning says it is
+      not reachable today, and the same reasoning says the guard does not
+      belong in the overlay. Not fixed: it was not the item on this list.
 
 ## Waiting on a real coach login (cannot test from here)
 

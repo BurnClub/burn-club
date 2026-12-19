@@ -170,6 +170,16 @@ let COMPLETIONS = [];
 let progressRange = "week"; // "week" | "month" | "year"
 let currentCompletionEntry = null; // the just-logged completion, for the RPE slider to update
 let currentBenchmarkId = null; // set on finish() when the just-completed circuit is a benchmark
+// Whether THIS finish has already written its benchmark result. Until
+// 2026-12-18 the only thing stopping a second write was the Save button being
+// given display:none at the end of saveBenchmarkScore() - a CSS property doing
+// the job of a flag. It held, because the handler is synchronous and the
+// section is only ever built by finish(), so no second click could reach a
+// hidden button. But a benchmark result is a row the member sees in Progress
+// and CANNOT delete, which is the same reason finish-once (T-77) was fixed
+// despite also being hard to reach by hand. The guard belongs in the function,
+// not in the stylesheet.
+let benchmarkScoreSaved = false;
 
 // ---------------- Demo seeding, and who must never get it ----------------
 // The loaders below invent history when localStorage is empty: 229
@@ -3219,6 +3229,7 @@ function setupBenchmarkScoreSection(circuit, roundsByBlock) {
   }
 
   section.style.display = "";
+  benchmarkScoreSaved = false;
   document.getElementById("benchmark-score-saved").style.display = "none";
   document.getElementById("benchmark-score-save-btn").style.display = "";
   document.getElementById("benchmark-score-min").value = "";
@@ -3242,6 +3253,7 @@ function setupBenchmarkScoreSection(circuit, roundsByBlock) {
 
 function saveBenchmarkScore() {
   if (!currentBenchmarkId) return;
+  if (benchmarkScoreSaved) return;
   const benchmark = BENCHMARKS.find((b) => b.id === currentBenchmarkId);
   if (!benchmark) return;
 
@@ -3272,6 +3284,7 @@ function saveBenchmarkScore() {
   };
   BENCHMARK_RESULTS.push(logged);
   BENCHMARK_RESULTS_TOUCHED.add(logged.id);
+  benchmarkScoreSaved = true;
   saveBenchmarkResults();
 
   document.getElementById("benchmark-score-saved").style.display = "";

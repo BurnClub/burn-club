@@ -11462,3 +11462,39 @@ Verified before push: all 9 names resolve, availability is
 {"state":"live","weekStart":"2026-12-14"} so it lands in this week, the detail
 screen reads back exactly as written, and all 17 phases render with zero
 console errors.
+
+## saveBenchmarkScore: the guard was a CSS property (v166, 2026-12-18)
+
+The backlog called this "depends on a hidden button — fragile". Investigating
+it first was worth it, because the honest finding is that **no route to a
+duplicate was reachable**:
+
+- the click handler is synchronous, so the `display:none` at the end of the
+  function always lands before any second tap can be dispatched;
+- the score section is only ever built by `setupBenchmarkScoreSection`, called
+  from exactly one place — `finish()` — and `showScreen("screen-workout")`
+  appears exactly once in app.js, so the complete screen cannot be re-entered;
+- the button is not inside a `<form>` and is not `type=submit`, so Enter in the
+  score field cannot reach it either.
+
+So this was a latent fragility, not a live bug. I fixed it anyway, and the
+reason is the one `finish-once` (T-77) already wrote down: a benchmark result
+is a row the member sees in Progress and **cannot delete**. A guard on a
+permanent, member-visible, undeletable write should not depend on a stylesheet
+rule continuing to be written the way it is today. Anyone adding a keyboard
+shortcut, a second Save control, or a retry-on-failed-push would get two rows
+with no warning.
+
+`benchmarkScoreSaved` resets per finish, not forever — doing the same benchmark
+again later must still be scoreable, and an empty box returning early must not
+burn the guard. Both are pinned in the test.
+
+**Found in passing:** `saveBenchmarkLog` (app.js:3153, the self-logged path)
+has the identical shape — its only guard is `closeBenchmarkLog()` hiding the
+overlay. Same reasoning, same non-reachability. Left alone and put on the
+backlog rather than widened into silently: it was not the item being worked.
+
+Also worth noting for the next name-collision: my first edit anchor matched
+BOTH benchmark write paths, because they build an identically shaped `logged`
+object. The assert fired before any write, so nothing was damaged — but that
+is the second time this session a "unique" anchor was not unique.
