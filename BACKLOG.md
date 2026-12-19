@@ -267,5 +267,12 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       with the app" — which is no longer true for those 140. Decide whether the
       two are meant to be one file, or whether admin is simply a superset and
       the README should say so.
-- [ ] **Delete `chris-test-2026-12-18` from `data.js`** once Chris has done it
-      and we have what we need. It is visible to everyone on `burn-club`.
+- [ ] **Delete the test workouts from `data.js`** once Chris has done them
+      and we have what we need: `chris-test-2026-12-18` (upper, done
+      12-18) and `chris-test-2026-12-19` (legs). Both are visible to
+      everyone on `burn-club`.
+- [ ] **Film clips for `sissy-squat` and `barbell-hip-thrusts`.** Both are
+      in the 12-19 leg workout and both show the quiet "No demo" box.
+      `sissy-squat` was added to the library 2026-12-18 and has never had
+      one; `barbell-hip-thrusts` predates it. The filename IS the id, so
+      they want to be `sissy-squat.mp4` and `barbell-hip-thrusts.mp4`.

@@ -590,6 +590,13 @@ const EXERCISE_LIBRARY = [
   { id: "single-leg-v-up-to-bicycle", name: "Single Leg V-Up to Bicycle", bodyParts: ["Abs", "Obliques"], modality: "Core", equipment: ["Bodyweight"], technique: "Lift the torso and one leg to meet, then cycle the legs through a bicycle.", trackWeight: false, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/single-leg-v-up-to-bicycle.mp4" },
   { id: "single-sided-kb-db-deadlift", name: "Single Sided KB/DB Deadlift", bodyParts: ["Hamstrings", "Glutes"], modality: "Strength", equipment: ["KB", "DB"], technique: "Hinge with a flat back and one weight at the side, resisting the pull to lean toward it.", trackWeight: true, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/single-sided-kb-db-deadlift.mp4" },
   { id: "single-stair-sprint", name: "Single Stair Sprint", bodyParts: ["Full Body"], modality: "Cardio", equipment: ["Stairs"], technique: "Sprint up one stair at a time, driving the knees and keeping the steps quick.", trackWeight: false, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/single-stair-sprint.mp4" },
+  // Added 2026-12-18 for Chris's leg workout — the library had no "sissy"
+  // entry at all. videoUrl is "" per the convention at the top of this file:
+  // the filename IS the id, so an empty string means "not filmed yet", which
+  // is how the other 102 unfilmed entries are written. It will show the quiet
+  // "No demo" box until a clip exists. trackWeight false because the standard
+  // movement is bodyweight; flip it if you start holding a plate.
+  { id: "sissy-squat", name: "Sissy Squat", bodyParts: ["Quads"], modality: "Strength", equipment: ["Bodyweight"], technique: "Rise onto the balls of the feet and lean back from the knees, lowering until the torso and thighs form one straight line, then drive back up.", trackWeight: false, videoUrl: "" },
   { id: "smith-machine-alternating-reverse-lunge", name: "Smith Machine Alternating Reverse Lunge", bodyParts: ["Quads", "Glutes"], modality: "Strength", equipment: ["Smith Machine"], technique: "Bar on the back, step one foot back into a lunge, drive up, then alternate.", trackWeight: false, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/smith-machine-alternating-reverse-lunge.mp4" },
   { id: "smith-machine-incline-chest-press", name: "Smith Machine Incline Chest Press", bodyParts: ["Chest"], modality: "Strength", equipment: ["Smith Machine"], technique: "On an incline, lower the bar to the upper chest, then press straight up the track.", trackWeight: false, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/smith-machine-incline-chest-press.mp4" },
   { id: "smith-machine-reverse-lunge-to-knee-drive", name: "Smith Machine Reverse Lunge to Knee Drive", bodyParts: ["Quads", "Glutes"], modality: "Strength", equipment: ["Smith Machine"], technique: "Step back into a lunge, then drive that knee up to hip height as you stand.", trackWeight: false, videoUrl: "https://nuszxjopsxwpywojbrdw.supabase.co/storage/v1/object/public/exercise-videos/smith-machine-reverse-lunge-to-knee-drive.mp4" },
@@ -1252,6 +1259,79 @@ const CIRCUITS = [
           { name: "Lateral Raise" },
           { name: "Supinated DB Curl" },
           { name: "Neutral Tricep Kickback" },
+        ],
+      },
+    ],
+  },
+  // ---------------- Chris's leg workout (2026-12-18, for 12-19) ----------------
+  // Second test workout, written by Chris to be done on a phone. Rest is 90s
+  // between sets on both the straight block and the superset, as he asked.
+  //
+  // Block 2 is a THREE-move superset, which is the exact case the v162 sticky
+  // fix was measured against: before it, the third row was clipped 21px by the
+  // "Set done" button at 375x812; after, 0. This is the first time that fix
+  // meets a real workout rather than a test harness - worth looking at.
+  //
+  // Two names needed resolving: "Box Step Ups" is `Box/Bench Step Ups` and
+  // "Lateral Squat" is `Lateral DB Squat` (Chris's pick - the library has no
+  // plain "Lateral Squat"). "Sissy Squat" did not exist at all and was added
+  // to the library today; it has no clip yet, so it shows the quiet "No demo"
+  // box. `Barbell Hip Thrusts` has no clip either - Chris chose it over the
+  // DB version knowing that.
+  //
+  // The EMOM is 6 MINUTES TOTAL, Chris's call: six intervals, so three rounds
+  // of each of the two moves, not six rounds of both.
+  {
+    id: "chris-test-2026-12-19",
+    programId: "burn-club",
+    availableFrom: SEED_THIS_WEEK,
+    category: "circuit",
+    tag: "Test",
+    title: "Leg Day",
+    meta: "Lower body · 4 blocks",
+    color: "periwinkle",
+    desc: "Back squats, a three-move superset, a six minute EMOM and a lateral timed circuit. 90 seconds rest between sets.",
+    blocks: [
+      {
+        type: "straight",
+        label: "Barbell Back Squat",
+        sets: 3,
+        reps: 6,
+        rest: 90,
+        exercise: { name: "Barbell Back Squat" },
+      },
+      {
+        type: "superset",
+        label: "Sissy Squat + Step Ups",
+        rounds: 3,
+        rest: 90,
+        exercises: [
+          { name: "Sissy Squat", reps: 8 },
+          { name: "Box/Bench Step Ups", reps: 6, cue: "Right" },
+          { name: "Box/Bench Step Ups", reps: 6, cue: "Left" },
+        ],
+      },
+      {
+        type: "emom",
+        label: "EMOM",
+        duration: 360,
+        interval: 60,
+        exercises: [
+          { name: "Alternating Reverse DB Lunge", reps: 8, cue: "Each Leg" },
+          { name: "Barbell Hip Thrusts", reps: 10 },
+        ],
+      },
+      {
+        type: "interval",
+        label: "Timed Circuit",
+        rounds: 3,
+        work: 20,
+        rest: 30,
+        exercises: [
+          { name: "Lateral DB Squat", cue: "Right" },
+          { name: "Lateral DB Squat", cue: "Left" },
+          { name: "Lateral Step Ups", cue: "Right" },
+          { name: "Lateral Step Ups", cue: "Left" },
         ],
       },
     ],

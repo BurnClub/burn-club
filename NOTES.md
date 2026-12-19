@@ -11432,3 +11432,33 @@ Verified in the browser: tapping Log Out signs nobody out, Cancel leaves you on
 the profile, confirm goes through to the login screen with the right toast. The
 two signed-in message branches were exercised by standing in for AUTH_MEMBER,
 since I cannot type a password — both globals restored afterwards.
+
+## Chris's leg workout (2026-12-18, to be done 12-19)
+
+Second test workout, written by Chris. Four blocks again, but the useful
+difference is **block 2 is a THREE-move superset** — the first real workout to
+exercise the v162 sticky fix, which until now had only ever been measured
+against a test harness. It holds: all three rows clear the "Set done" button
+with 42px to spare, worst clip 0.
+
+Name resolution, which is where these keep costing time:
+- "Box Step Ups"   -> `Box/Bench Step Ups`
+- "Lateral Squat"  -> `Lateral DB Squat` (CHRIS'S correction, not mine — my
+  search regex required "lateral squat" contiguous, so it never saw the entry
+  and I wrongly reported there was no plain lateral squat. There is one.)
+- "Sissy Squat"    -> did not exist. ADDED to the library today.
+
+`Sissy Squat` was added to BOTH root `data.js` and `admin/data.js` — unlike
+CIRCUITS, which have diverged by 140, the two EXERCISE_LIBRARYs are exactly in
+sync (688 -> 689 each, identical ids), and that is worth keeping. videoUrl is
+"" per the file's own convention, so it shows the quiet "No demo" box until a
+clip is filmed. `Barbell Hip Thrusts` has no clip either — Chris chose it over
+the DB version knowing that, so this workout has TWO unfilmed moves.
+
+The EMOM is 6 minutes TOTAL (Chris's call): six intervals, three rounds of each
+of the two moves — not six rounds of both.
+
+Verified before push: all 9 names resolve, availability is
+{"state":"live","weekStart":"2026-12-14"} so it lands in this week, the detail
+screen reads back exactly as written, and all 17 phases render with zero
+console errors.
