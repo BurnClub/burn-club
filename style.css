@@ -4490,6 +4490,29 @@ h1, h2, h3 {
    Someone hit this before and beat it on margin alone with !important; that
    fossil is removed below now the reset carries no specificity. 2026-12-17. */
 .msg-bubble p { line-height: var(--leading-body); }
+/* ---------- TEXT THE APP DID NOT WRITE (2026-12-19, T-126) ----------
+   Message bubbles and notebook notes hold the only words in the app that the
+   app does not choose: a member's and Kelly's. A URL or an email address has
+   no space in it to wrap at, so without this it runs straight past the right
+   edge of the phone and the rest is UNREACHABLE - the page does not scroll
+   sideways, so it cannot be read, selected or copied. The member sees half a
+   link and has to ask for it again, and it happens in both directions.
+
+   Measured on the deployed site at 375px before this, inside a real bubble
+   (204px of usable width): an email address overflowed by 33px, a programme
+   link by 82px, an Instagram link with a tracking query string by 247px.
+   Notebook notes have a wider box (309px), so only a link carrying a query
+   string spilled there - by 48px, and that one was seen for real, not
+   measured.
+
+   break-word rather than break-all: ordinary sentences still wrap at spaces
+   exactly as before, and only a word that would otherwise overflow is broken.
+   There was exactly ONE word-break rule in this whole stylesheet before today
+   and it was on the diagnostics box. */
+.msg-bubble p,
+.nb-note {
+  overflow-wrap: break-word;
+}
 :where(.msg-bubble p) { margin: 0; }
 .msg-bubble p:not([class]) { font-size: var(--text-sm); font-weight: var(--weight-body); }
 .msg-sender { font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--accent-text); margin: 0 0 3px; }

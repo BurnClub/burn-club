@@ -11565,3 +11565,38 @@ Two things fell out of it:
 
 Measured after, both themes: glyph centred to (0, 0) on all three sampled
 buttons, 36x36 boxes unchanged, both player X's at left: 8.
+
+## T-126: links ran off the side of the screen (v168, 2026-12-19)
+
+Kelly sends a member a link or an email address; the bubble does not wrap it,
+the text carries past the right edge, and the rest is **unreachable** — the
+page does not scroll sideways, so it cannot be read, selected or copied. The
+member sees half a link and has to ask for it again. It happens in both
+directions.
+
+Cause: nothing in the stylesheet set `overflow-wrap` on member- or
+coach-written text. There was exactly ONE `word-break` rule in 5,500 lines and
+it was on the diagnostics box.
+
+Message bubbles and notebook notes hold the only words in the app the app does
+not choose. Everywhere else the text is ours and we know it wraps. One rule now
+covers both.
+
+`break-word`, not `break-all`: ordinary sentences still wrap at spaces exactly
+as before, and only a word that would otherwise overflow is broken.
+
+**Measured before and after, same page, same element, by toggling the new rule
+through the CSSOM** — at 320px, where the bubble has 194px of usable width:
+
+| | before | after |
+|---|---|---|
+| programme link | 29px over | 0 |
+| Instagram link with query string | 163px over | 0 |
+| notebook note, same link (254px box) | 103px over | 0 |
+
+**One of the tester's four did not reproduce:** the email address fits at 194px
+in a direct thread and never overflowed for me. The tester measured 33px of
+overflow in a 204px bubble, which is narrower than the one I had — most likely
+a group thread, where the sender name changes the layout. The fix covers it
+either way, but I could not stand the original measurement up and should not
+claim I did.

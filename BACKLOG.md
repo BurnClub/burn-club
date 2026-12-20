@@ -272,6 +272,14 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       shipped since 12-04: a 1px SQUARE border on the bare X in dark mode, and
       the bare X being black-on-dark at 1.34:1.
 
+- [x] **DONE v168 — T-126, links and emails no longer run off the screen.**
+      `overflow-wrap: break-word` on `.msg-bubble p` and `.nb-note`, the only
+      two places the app displays words it did not write. Measured at 320px by
+      toggling the rule through the CSSOM: programme link 29px over -> 0,
+      Instagram link 163 -> 0, notebook note 103 -> 0. The tester's email-
+      address case did not reproduce at the width I had; the fix covers it but
+      that measurement is unconfirmed.
+
 ## Waiting on a real coach login (cannot test from here)
 
 - [ ] T-112 server half, T-110 coach side, T-122 / T-123 / T-124 — all
