@@ -86,9 +86,26 @@ function renderCircuitCard(c) {
 }
 
 // A member's community is the people on their own program (2026-08-13) —
-// see FEED's own note in data.js. Falls back to showing everything if a
-// profile somehow has no programId, so the card is never mysteriously empty.
+// see FEED's own note in data.js.
+//
+// NOBODY INVENTED (2026-12-19, T-128). The bundled FEED is demo dressing: six
+// hardcoded rows of people who do not exist — "Jamie R.", "Priya K.", "Marcus
+// T." — with times that never move ("12m ago"). Three of them are tagged
+// `burn-club`, which is CHRIS'S OWN programme id, so his account and every
+// pre-tester on that programme saw strangers presented as their community.
+// A real member sees real activity or nothing. Never strangers.
+//
+// Chris said on 2026-10-13 "now is the time when we start getting rid of the
+// invented, demo information". That was done in admin; the member app went on
+// shipping it, which is the demo-data trap this project keeps hitting: the
+// card looks full in demo and is wrong signed in.
+//
+// The old "no programId, so show everything" fallback went with it. It existed
+// so the card was "never mysteriously empty", but it could only fire for a
+// member with no programme at all, and what it showed them was the invented
+// rows — a worse answer than empty.
 function feedForCurrentMember() {
+  if (!isDemoSession()) return [];
   if (!CURRENT_MEMBER.programId) return FEED;
   return FEED.filter((f) => f.programId === CURRENT_MEMBER.programId);
 }
@@ -10976,7 +10993,15 @@ function init() {
   // .buzz-row markup (2026-08-11). Both read the same program-scoped list
   // (2026-08-13) so Home and
   // Community can't disagree about who a member's community is.
-  const buzz = feedForCurrentMember().map(renderHomeBuzzRow).join("");
+  // Chris, 2026-12-19: keep the panel empty for now, and decide what kind of
+  // notifications belong in it closer to go-live. Empty is not the same as
+  // broken, though — a heading over a blank coloured box reads as a loading
+  // failure, which is exactly what the tester saw. One quiet line says the
+  // same thing honestly and commits to nothing about what will go here.
+  const feed = feedForCurrentMember();
+  const buzz = feed.length
+    ? feed.map(renderHomeBuzzRow).join("")
+    : `<p class="buzz-empty">Nothing yet.</p>`;
   document.getElementById("community-feed").innerHTML = buzz;
   document.getElementById("home-community-feed").innerHTML = buzz;
   updateUnreadBadges();

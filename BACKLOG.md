@@ -297,13 +297,14 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       first worthwhile frame. The seek is named (`DEMO_SEEK_SECONDS`,
       `demoClipSrc()`, `resetDemoToFirstGoodFrame()`) because a bare literal in
       two places with nothing connecting them is how v164 missed the panel.
-- [ ] **T-128 — remove the demo FEED for real members.** Chris's call,
-      2026-12-19: **keep the Community Buzz panel empty for now**, and decide
-      what notifications belong in it closer to go-live. That settles the Buzz
-      half. Still to do: `FEED` in `data.js` is the demo seed tagged
-      `burn-club` / `fit-functional`, so a real member on `burn-club` — Chris's
-      own account included — sees three invented people frozen at "12m ago".
-      Real members should see an honest empty state, not strangers.
+- [x] **DONE v171 — T-128, the feed invents nobody.** `feedForCurrentMember()`
+      returns nothing for a real session and keeps the seed for demo. The "no
+      programId, so show everything" fallback went too — it could only fire for
+      a member with no programme and showed them the invented rows. Chris's
+      call: panel stays empty until closer to go-live, but with one quiet
+      line ("Nothing yet.", 4.61:1 on the peach card) rather than a blank box.
+      **Still open for go-live: decide what notifications belong in Community
+      Buzz and the Activity Feed.**
 
 ## Waiting on a real coach login (cannot test from here)
 

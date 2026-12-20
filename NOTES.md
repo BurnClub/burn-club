@@ -11673,3 +11673,44 @@ now.** What notifications belong in it is a decision to make closer to go-live.
 That settles the second half of T-128; the first half — real members seeing
 three invented people frozen at "12m ago", because `FEED` is still the demo
 seed tagged `burn-club` — still needs removing.
+
+## T-128: the feed invented people (v171, 2026-12-19)
+
+Two faces of one thing. A real member on any generated programme id saw a card
+headed "Activity Feed" with **nothing under it** — no explanation, reading as
+broken rather than empty. A member on `burn-club` instead saw three invented
+people — "Jamie R.", "Priya K.", "Marcus T." — with times that never move
+("12m ago"). `burn-club` is **Chris's own programme id**, so his account, and
+any pre-tester put on that programme, saw strangers presented as their
+community.
+
+This is the demo-data trap this project keeps hitting, in its purest form: the
+card looks full in demo and is wrong signed in. `NOTES.md` of 2026-10-13
+records Chris saying "now is the time when we start getting rid of the
+invented, demo information" — that was done in **admin**, and the member app
+went on shipping the seed.
+
+`feedForCurrentMember()` now returns nothing for a real session and keeps the
+seed for demo, the same `isDemoSession()` guard the seeded completions use.
+
+**The old fallback went with it.** "No programId, so show everything" existed so
+the card was "never mysteriously empty". It could only ever fire for a member
+with no programme at all, and what it showed them was the invented rows — a
+worse answer than empty, and the comment made it sound protective.
+
+**Chris's call, asked at the time:** keep the panel empty for now and decide
+what notifications belong there closer to go-live — but with one quiet line
+rather than a blank coloured box, because the blankness was the tester's actual
+complaint. "Nothing yet." in `--subtext-color`, the token the buzz rows
+themselves use, so it reads as the card's own secondary text: measured 4.61:1
+on the peach card, passing 4.5.
+
+`tests/sync/the-feed-invents-nobody.test.js` — 7 checks, 4 of which fail on the
+pre-fix file. The two demo checks pass on BOTH: removing the seed from the demo
+would be a different kind of wrong, and that had to stay.
+
+**Worth recording because it nearly fooled me:** a measurement in this session
+showed the demo feed returning 0 rows, which would have meant I had broken the
+demo. It was a stub of `AUTH_MEMBER` left behind by an earlier script that
+threw halfway. The code was fine. A leaked global from a failed probe looks
+exactly like a regression.

@@ -1726,6 +1726,11 @@ h1, h2, h3 {
    natural size (measured ~262px total) while still peeking a partial next
    row as a scroll cue. */
 .buzz-list { display: flex; flex-direction: column; max-height: 150px; overflow-y: auto; }
+/* The empty state for both feed surfaces (2026-12-19, T-128). --subtext-color
+   is the token the buzz rows themselves use, so this reads as the card's own
+   secondary text on whichever card it lands on — Home's .card-community and
+   the Community tab's white one tint it differently. */
+.buzz-empty { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--subtext-color); }
 .buzz-row {
   display: flex;
   align-items: flex-start;
