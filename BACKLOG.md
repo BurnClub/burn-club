@@ -280,6 +280,14 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       address case did not reproduce at the width I had; the fix covers it but
       that measurement is unconfirmed.
 
+- [x] **DONE v169 — T-127, a workout done early now counts.** Third pass in
+      `scheduleCompletionMap()` fills a slot from the week before. Late
+      sessions still do not count, deliberately and unchanged: a number the
+      member has already read must not move. Bounded to one week back so a
+      repeat of the same workout from an earlier block cannot tick a future
+      slot. **Chris may want to confirm the early/late asymmetry** — it changes
+      a number members see.
+
 ## Waiting on a real coach login (cannot test from here)
 
 - [ ] T-112 server half, T-110 coach side, T-122 / T-123 / T-124 — all

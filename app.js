@@ -2284,6 +2284,28 @@ function renderDayCell(date, byDate, today, showName) {
 // Done This Week". A session done the FOLLOWING week still does not count
 // towards the week it was scheduled in, which is deliberate — it would make
 // the number the member is reading wrong.
+//
+// A session done EARLY does count, from pass three (2026-12-19, tester T-127).
+// The Calendar offers a "look ahead" week whose workouts start with one tap,
+// so a member who knows they are busy on Tuesday can do Tuesday's session on
+// Saturday. Before this it matched NOTHING, ever: not the week-5 slot (no
+// week-5 day asks for that workout) and not the week-6 slot (the session is
+// outside week 6's window). The work saved and synced fine; the credit for it
+// was lost permanently, and when Tuesday came the Calendar still showed the
+// session as outstanding.
+//
+// Early and late are treated differently on purpose, and the reason is the
+// same one that rules late sessions out: a number the member has ALREADY READ
+// must not change underneath them. Crediting a late session rewrites last
+// week's "2/6" after they have seen it. Crediting an early one fills a slot in
+// a week they have not reached yet — nothing they have read moves, and the
+// overall programme percentage goes up immediately, which is honest, because
+// they really have done one more session.
+//
+// Bounded to the week before, not "any time earlier", because a template can
+// schedule the same workout in several weeks: an unbounded search would let a
+// session from week 2 tick a slot in week 6 that the member never trained
+// for. One week back is the realistic distance for working ahead.
 function scheduleCompletionMap(template, startDate) {
   const done = new Map();
   if (!startDate || !template || !template.length) return done;
@@ -2330,6 +2352,15 @@ function scheduleCompletionMap(template, startDate) {
     if (done.has(item.day)) return;
     const weekFirst = (Math.ceil(item.day / 7) - 1) * 7 + 1;
     take(item, keyForDay(weekFirst), keyForDay(weekFirst + 6));
+  });
+  // Pass three: done EARLY, in the week before it was scheduled. Runs last so
+  // that every slot which can be filled from its OWN week already has been —
+  // a session only reaches back a week if nothing in its own week wanted it.
+  items.forEach((item) => {
+    if (done.has(item.day)) return;
+    const weekFirst = (Math.ceil(item.day / 7) - 1) * 7 + 1;
+    if (weekFirst <= 1) return; // nothing is scheduled before week one
+    take(item, keyForDay(weekFirst - 7), keyForDay(weekFirst - 1));
   });
   return done;
 }

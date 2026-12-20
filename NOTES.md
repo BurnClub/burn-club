@@ -11600,3 +11600,38 @@ overflow in a 204px bubble, which is narrower than the one I had — most likely
 a group thread, where the sender name changes the layout. The fix covers it
 either way, but I could not stand the original measurement up and should not
 claim I did.
+
+## T-127: a workout done early counted for nothing, ever (v169, 2026-12-19)
+
+The Calendar offers a "look ahead" week whose workouts start with one tap. A
+member who knows they are busy on Tuesday does Tuesday's session on Saturday.
+It saved, it synced, it appeared in Progress and the notebook — and it matched
+**no scheduled day, ever**. Not the week-5 slot (no week-5 day asks for that
+workout) and not the week-6 slot (pass two only looks inside week 6's own
+window). When Tuesday came, the Calendar still showed it outstanding. The work
+was kept; the credit was lost permanently.
+
+`scheduleCompletionMap()` had two passes — exact date, then anywhere in the
+slot's own programme week. Pass three now fills a slot from **the week before**.
+
+**Early and late are treated differently on purpose**, and it is the same
+principle that rules late sessions out: *a number the member has already read
+must not change underneath them.* Crediting a late session rewrites last week's
+"2/6" after they have seen it. Crediting an early one fills a slot in a week
+they have not reached yet — nothing they have read moves, and the overall
+programme percentage rises immediately, which is honest, because they really
+have done one more session. **Worth Chris confirming**, since it changes a
+number members see.
+
+**Bounded to one week back, not "any time earlier",** because a template can
+schedule the same workout in several weeks — an unbounded search would let a
+session from week 2 tick a week-6 slot the member never trained for. The test
+pins exactly that case.
+
+Pass three runs last so every slot that can be filled from its own week already
+has been; a session only reaches back if nothing in its own week wanted it.
+
+`tests/sync/a-workout-done-early-still-counts.test.js`, 9 checks, 3 of which
+fail on the pre-fix file. The checks for late sessions, training on the day,
+and a session moved with the app's own handle pass on BOTH — that is the point:
+the existing behaviour had to stay exactly as it was.
