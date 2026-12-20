@@ -2236,9 +2236,14 @@ h1, h2, h3 {
    bar. This makes it 16px closer. If it ever reads badly on a real device,
    the fix is a safe-area inset here, not putting the 28px back. */
 #screen-player { padding-top: 12px; }
-/* The X to the edge, cancelling most of .screen's 20px side padding. The 36px
-   box is kept, so the tap target does not move with the paint. */
-#player-exit-btn { margin-left: -12px; }
+/* The X to the edge, cancelling most of the container's 20px side padding.
+   The 36px box is kept, so the tap target does not move with the paint.
+   Both player screens, since 2026-12-19: .screen pads 20px and
+   .player-transition pads var(--pad-panel), which is also 20px, so the same
+   nudge lands in the same place on each. Without it on the transition screen
+   the two halves of one player sat 12px apart. */
+#player-exit-btn,
+#transition-exit-btn { margin-left: -12px; }
 .player-screen.visible { display: flex; flex-direction: column; }
 /* A long Straight Sets/Rep Ladder checklist (e.g. a 9-rung ladder) can exceed
    the screen's height — without this, flexbox shrinks the video and other
@@ -2271,24 +2276,59 @@ h1, h2, h3 {
   font-size: var(--text-md);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
+  /* Centre the glyph (2026-12-19, Chris: "off center on the circle, which
+     isn't really a circle also"). He was exactly right, and about all 20 of
+     these: the rule had NO centring of any kind - no flex, no grid, no
+     line-height, no padding - so the X sat wherever the font's baseline
+     dropped it, low and slightly left of the disc's middle. A round disc with
+     an off-centre mark in it reads as a bad circle, which is why the shape
+     looked wrong rather than the glyph.
+     grid + place-items centres both axes WITHOUT touching the 36x36 box, so
+     every tap target is the size it was. Same trap the block pill hit when its
+     padding went out with its background and it collapsed to 13px tall. */
+  display: grid;
+  place-items: center;
+  line-height: 1;
 }
 /* Every .player-exit X, everywhere it's used (2026-08-11, widened from
    player-screen-only) — normal blue at 40% opacity background, black X
    (was dark blue --deepblue). */
 .player-exit { background: rgba(120, 140, 227, 0.4); color: black; }
-/* Just an X on the player's work screen (Chris, 2026-12-04) - no disc, no
-   shadow. Scoped to the id, NOT .player-exit: that class is on 21 close
-   buttons across the app (every modal, sheet and overlay) and the 2026-08-11
-   comment above records that it was deliberately widened from player-only to
-   all of them. Changing the class would restyle all 21.
+/* Just an X on the player's screens - no disc, no shadow. Chris asked for the
+   WORK screen on 2026-12-04, and for the BLOCK TRANSITION screen on
+   2026-12-19 ("the x on the workout player in the top left"): that one still
+   had the disc, so the two halves of the same player did not match.
+   Scoped to the ids, NOT .player-exit: that class is on 20 close buttons
+   across the app (every modal, sheet and overlay) and the 2026-08-11 comment
+   above records that it was deliberately widened from player-only to all of
+   them. Changing the class would restyle all 20. Chris's call on 12-19 was to
+   leave the other 19 with their disc and just centre their glyph.
 
    The 36x36 box stays. Only the paint is removed, so the tap target is
    unchanged - the same trap as the block pill, which collapsed to 13px tall
    when its padding went with its background. */
-#player-exit-btn {
+#player-exit-btn,
+#transition-exit-btn {
   background: none;
   box-shadow: none;
   border-radius: 0;
+  /* border:none matters and was MISSING here from 2026-12-04 until 12-19.
+     Dark mode gives every .player-exit `border: 1px solid var(--border-strong)`
+     (two rules, the media query and the explicit [data-theme="dark"] block) to
+     put an edge on a disc that has no shadow in dark. An id selector only wins
+     for the properties it declares, and this rule never declared `border` - so
+     a disc-less X still took the border, and with border-radius:0 it drew as a
+     1px SQUARE sitting around the X. Shipped that way on the work screen for
+     two weeks; found 12-19 while de-discing the transition screen. */
+  border: none;
+  /* The X follows the THEME's text colour, not the hard `color: black` that
+     .player-exit sets for its disc (2026-12-19). Black works on a pale disc
+     (6.66:1) and is invisible without one: measured 1.34:1 against the dark
+     page, i.e. a black X on a near-black background. That had been true of the
+     work screen's X since 12-04 and would have shipped to the transition
+     screen with it. Chris asked for "black or dark text", which is what --text
+     is in light mode; in dark mode the same intent is a light X. */
+  color: var(--text);
 }
 .player-progress-text { font-size: var(--text-sm); font-weight: var(--weight-body); color: var(--text-muted); }
 .player-progress-track {
@@ -4508,6 +4548,12 @@ h1, h2, h3 {
    The field keeps 44px of right padding so text can never run under the
    button. That number is the button (30px) plus its inset (5px) plus a 9px
    gap - change one and change the other. */
+/* A failed message is tappable (2026-12-19, T-125): tapping sends it again.
+   Only the cursor and a faint edge say so - the bubble keeps its colour,
+   because the member's words are still their words and greying them out reads
+   as "this is gone" when the whole point of the fix is that it is not. */
+.msg-bubble-failed { cursor: pointer; outline: 1px dashed var(--border-strong); outline-offset: 2px; }
+.msg-bubble-failed:focus-visible { outline-style: solid; }
 .thread-composer { position: relative; display: flex; }
 .thread-input {
   flex: 1;

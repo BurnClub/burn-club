@@ -11498,3 +11498,70 @@ Also worth noting for the next name-collision: my first edit anchor matched
 BOTH benchmark write paths, because they build an identically shaped `logged`
 object. The assert fired before any write, so nothing was damaged — but that
 is the second time this session a "unique" anchor was not unique.
+
+## T-125: a failed message deleted itself (v167, 2026-12-19)
+
+Tester run 23's worst finding, and the only one that loses data. A message that
+failed to send was correctly marked "Not sent" — and then **deleted itself
+about fifteen seconds later**, while the member was still looking at the
+thread. The composer had been cleared the instant they tapped send, so their
+words were gone with no trace anywhere.
+
+The send path already knew this was the wrong outcome. Its own comment reads
+"silently removing their words is the one thing worse than not sending", and it
+deliberately kept the bubble on screen. `loadMessagesFromServer()` — the
+15-second poll — then did `MESSAGES.length = 0` and refilled from the server,
+taking it away. **Two correct-looking pieces of code, one defeating the other.**
+
+Messages were the ONE kind of work in the app not written down: workouts,
+weights, notes, habits and check-ins all queue and drain when signal returns.
+Now unsent messages persist too, per member, and survive both the poll and a
+reload.
+
+**Retry is a tap, not automatic.** If the original push reached the server and
+only the reply was lost, an automatic resend would quietly deliver the same
+message to Kelly twice. `restoreUnsentMessages()` catches that case anyway — it
+drops any local copy whose words are already on the server — but a
+member-initiated retry is the honest default. The old label said only "check
+your connection", with a comment explaining that promising a retry nothing
+listens for is worse than a plain failure. Something listens now, so the label
+says "tap to retry".
+
+Verified by reproducing it: the real poll lifted out of the pre-fix `app.js`
+deletes the message; the same poll from the fixed file keeps it. Pinned by
+`tests/sync/an-unsent-message-is-not-deleted.test.js` (13 checks), which lifts
+the REAL poll rather than stubbing it — stubbing the poll and testing only the
+helper would have passed while the bug lived on.
+
+**A trap worth remembering:** my first before/after harness showed the fix
+failing. It was the harness — it never stubbed the `UNSENT_MESSAGES_KEY`
+const, so `saveUnsentMessages` threw a ReferenceError that its own `try/catch`
+swallowed. A catch meant for a full disk will hide a programming error just as
+quietly.
+
+## The player's X (v167, 2026-12-19)
+
+Chris: "the x on the workout player in the top left is off center on the
+circle, which isnt really a circle also". Right on both counts, and about all
+20 of these buttons: `.player-exit` had **no centring rule of any kind** — no
+flex, no grid, no line-height, no padding — so the glyph sat wherever the
+font's baseline dropped it. A round disc with an off-centre mark in it reads as
+a bad circle, which is why the SHAPE looked wrong when the fault was the glyph.
+
+The one he was looking at was the **block transition** screen. The work screen
+had been de-disced on 12-04; the transition screen had not, so the two halves
+of one player did not match. His call was to de-disc the transition screen and
+leave the other 19 their disc, but centre them all.
+
+Two things fell out of it:
+- **A dark-mode bug shipped since 12-04.** Dark mode gives every `.player-exit`
+  a 1px border to replace the shadow it removes. The bare-X rule never declared
+  `border`, and an id selector only wins for properties it declares — so a
+  disc-less X still took the border and, with `border-radius: 0`, drew it as a
+  1px SQUARE around the X.
+- **The bare X was invisible in dark mode: 1.34:1.** `.player-exit` sets
+  `color: black`, which is right on a pale disc (6.66:1) and wrong without one.
+  Now follows `--text`: 12.61 light, 13.90 dark. Also shipped since 12-04.
+
+Measured after, both themes: glyph centred to (0, 0) on all three sampled
+buttons, 36x36 boxes unchanged, both player X's at left: 8.

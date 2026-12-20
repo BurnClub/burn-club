@@ -10252,7 +10252,7 @@ function renderMessageBubble(m, isGroup) {
   const fromMe = messageIsMine(m);
   return `
     <div class="msg-bubble-row ${fromMe ? "from-me" : ""}">
-      <div class="msg-bubble">
+      <div class="msg-bubble${m.failed ? " msg-bubble-failed" : ""}"${m.failed ? ` data-retry-id="${esc(m.id)}" role="button" tabindex="0" aria-label="Message not sent. Tap to try again."` : ""}>
         ${isGroup && !fromMe ? `<p class="msg-sender">${esc(m.senderName)}</p>` : ""}
         <p>${esc(m.text)}</p>
         <span class="msg-time">${m.time}</span>
@@ -10362,6 +10362,70 @@ async function loadAppSettingsFromServer() {
   if (document.getElementById("tab-progress").classList.contains("visible")) renderProgressTab();
 }
 
+// ---------------- Unsent messages (2026-12-19, T-125) ----------------
+// A message that failed to send used to be marked "Not sent" and then DELETED
+// about fifteen seconds later by the thread poll below, which does
+// MESSAGES.length = 0 and refills from the server. The failed bubble only ever
+// lived in that in-memory array, and the composer was cleared the instant the
+// member tapped send - so their words were gone with no trace. A reload or
+// backgrounding the app did the same thing.
+//
+// The send path already knew this was the wrong outcome; its own comment says
+// "silently removing their words is the one thing worse than not sending". It
+// kept the bubble on screen. The poll then took it away anyway.
+//
+// Messages were the ONE kind of work in the app not written down: workouts,
+// weights, notes, habits and check-ins all go into a queue that drains when
+// signal returns. These now persist too, per member, and survive both the poll
+// and a reload.
+const UNSENT_MESSAGES_KEY = "burnclub-unsent-messages";
+
+function loadUnsentMessages() {
+  if (typeof CURRENT_MEMBER === "undefined" || !CURRENT_MEMBER) return [];
+  try {
+    return JSON.parse(localStorage.getItem(memberKey(UNSENT_MESSAGES_KEY)) || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveUnsentMessages(list) {
+  try {
+    localStorage.setItem(memberKey(UNSENT_MESSAGES_KEY), JSON.stringify(list));
+  } catch (e) {
+    // A full disk must not also cost them the bubble that is already on screen.
+  }
+}
+
+function rememberUnsentMessage(m) {
+  const list = loadUnsentMessages();
+  if (!list.some((u) => u.id === m.id)) list.push(m);
+  saveUnsentMessages(list);
+}
+
+function forgetUnsentMessage(id) {
+  saveUnsentMessages(loadUnsentMessages().filter((u) => u.id !== id));
+}
+
+// Put unsent messages back after the server refill has emptied the list.
+// Anything whose words are now ON the server is dropped instead: that means
+// the push actually landed and only the reply was lost, and keeping the local
+// copy would show the member their own message twice.
+function restoreUnsentMessages() {
+  const unsent = loadUnsentMessages();
+  if (!unsent.length) return;
+  const kept = [];
+  unsent.forEach((u) => {
+    const landed = MESSAGES.some(
+      (m) => m.conversationId === u.conversationId && m.text === u.text && messageIsMine(m)
+    );
+    if (landed) return;
+    MESSAGES.push(u);
+    kept.push(u);
+  });
+  if (kept.length !== unsent.length) saveUnsentMessages(kept);
+}
+
 async function loadMessagesFromServer() {
   if (!messagingIsLive() || typeof fetchMessages !== "function") return;
   if (typeof fetchMyGroups === "function") MY_GROUPS = await fetchMyGroups();
@@ -10373,6 +10437,9 @@ async function loadMessagesFromServer() {
   // thread, and merging would resurrect a seeded demo message beside it.
   MESSAGES.length = 0;
   res.messages.forEach((m) => MESSAGES.push(m));
+  // Before anything renders: the refill above is what used to delete a failed
+  // message fifteen seconds after the member wrote it (T-125).
+  restoreUnsentMessages();
   updateUnreadBadges();
   if (openThreadId) renderThreadMessages();
   renderConversationList();
@@ -10423,10 +10490,51 @@ async function sendThreadMessage(text) {
   } else if (i !== -1) {
     // Kept on screen and marked, rather than deleted: the member wrote it, and
     // silently removing their words is the one thing worse than not sending.
-    // Not "tap to retry": nothing is listening for that tap. A label that
-    // promises an action the app does not have is worse than a plain failure.
-    MESSAGES[i].time = "Not sent — check your connection";
+    // The label now DOES say "tap to retry" - as of 2026-12-19 something is
+    // listening (retryUnsentMessage), so it is a promise the app keeps. Before
+    // that it deliberately said only "check your connection", because a label
+    // promising an action the app does not have is worse than a plain failure.
+    MESSAGES[i].time = "Not sent — tap to retry";
     MESSAGES[i].failed = true;
+    // Written to disk so the poll below, and a reload, cannot take it away.
+    rememberUnsentMessage(MESSAGES[i]);
+  }
+  renderThreadMessages();
+}
+
+// Tapping a failed bubble sends it again (2026-12-19, T-125). Deliberately a
+// TAP rather than an automatic resend: if the original push reached the server
+// and only the reply was lost, resending by itself would quietly deliver the
+// same message to Kelly twice. restoreUnsentMessages() catches that case on
+// the next poll by dropping any local copy whose words are already on the
+// server, but a member-initiated retry is the honest default - they can see
+// the thread and decide.
+async function retryUnsentMessage(id) {
+  const i = MESSAGES.findIndex((m) => m.id === id);
+  if (i === -1) return;
+  const m = MESSAGES[i];
+  const target = conversationTarget(m.conversationId);
+  if (!target) return;
+
+  m.time = "Sending…";
+  m.failed = false;
+  m.pending = true;
+  renderThreadMessages();
+
+  const res = await pushMessage({
+    conversationId: m.conversationId, kind: target.kind,
+    memberId: target.memberId, programId: target.programId,
+    groupId: target.groupId, body: m.text,
+  });
+
+  const j = MESSAGES.findIndex((x) => x.id === id);
+  if (res.ok) {
+    forgetUnsentMessage(id);
+    if (j !== -1) MESSAGES[j] = res.message;
+  } else if (j !== -1) {
+    MESSAGES[j].time = "Not sent — tap to retry";
+    MESSAGES[j].failed = true;
+    MESSAGES[j].pending = false;
   }
   renderThreadMessages();
 }
@@ -12878,6 +12986,20 @@ function wireRemainingControls() {
     btn.addEventListener("click", () => openNotebook("today"));
   });
   on("thread-back-btn", "click", openMessagesInbox);
+  // Delegated, because the bubbles are re-rendered on every poll and a handler
+  // bound to one would be thrown away with it (2026-12-19, T-125).
+  const threadList = document.getElementById("thread-messages");
+  if (threadList) {
+    const retryFromEvent = (e) => {
+      const hit = e.target.closest("[data-retry-id]");
+      if (!hit) return;
+      retryUnsentMessage(hit.getAttribute("data-retry-id"));
+    };
+    threadList.addEventListener("click", retryFromEvent);
+    threadList.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); retryFromEvent(e); }
+    });
+  }
   on("thread-composer", "submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("thread-input");

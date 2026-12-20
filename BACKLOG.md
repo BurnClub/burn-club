@@ -191,11 +191,10 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
 - [x] **CLOSED 2026-12-18 — no overlap left to fix, and no design call needed.**
       Chased both residuals properly instead of reclaiming height from the
       375px video. Findings:
-      * **The eight 6-move supersets are unreachable.** All sit on programId
-        `fit-functional-test-week-1792947605130`, not `burn-club`, and all are
-        `undated`, so they fail BOTH `mine()` and `inWeek()`. No member can
-        open one. Every superset a burn-club member can actually reach is
-        **2 moves**, which the v162 fix already covers.
+      * ~~**The eight 6-move supersets are unreachable.**~~ **WRONG — see the
+        reopened item below.** They are unreachable *from Chris's account*,
+        which is what I actually measured, but I wrote it as if it were true
+        of everyone.
       * **The EMOM two-line name is fixed.** With the longest label reachable
         today ("Bulgarian Split Squats — Right Leg") the weight field clears
         the sticky button by 28px. The v162 padding move handled it.
@@ -211,6 +210,18 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       superset screen does use it — the "supersets get per-row play buttons"
       note elsewhere is wrong, measured 2026-12-18: zero row play buttons,
       panel loaded and playing).
+- [ ] **REOPENED 2026-12-19 — the 6-move superset work screen, on a device.**
+      I closed this on 12-18 saying the eight 6-move supersets were
+      unreachable. That was measured against `burn-club` (Chris's program) and
+      stated as though it were general. It is not: `programId
+      fit-functional-test-week-1792947605130` is **Jordan Tester's** program,
+      so all eight are fully reachable by the tester account, and by anyone
+      else put on that program. Jordan's 48 circuits hold 96 two-move
+      supersets, 48 three-move and 8 six-move.
+      What is actually known: 3-move clears the sticky "Set done" button by
+      42px at 375x812 (measured 12-18 on Chris's Leg Day). 6-move has never
+      been measured or looked at. Handed to tester run 23 on a real device —
+      do not re-close this on my own reasoning a second time.
 - [x] **DONE v162 — badge contrast, and there were TWO.** The backlog named
       the health-profile badge; the unread message count badge had the same
       white-on---danger 3.09:1. New `--danger-badge: var(--persimmon-700)`,
@@ -249,6 +260,17 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       the overlay. Found while fixing the above; same reasoning says it is
       not reachable today, and the same reasoning says the guard does not
       belong in the overlay. Not fixed: it was not the item on this list.
+
+- [x] **DONE v167 — T-125, a failed message no longer deletes itself.** Unsent
+      messages now persist per member and survive both the 15-second poll and a
+      reload; a failed bubble is tappable and resends. Retry is a tap, not
+      automatic, so a push that actually landed cannot be delivered twice.
+      Pinned by `tests/sync/an-unsent-message-is-not-deleted.test.js`.
+- [x] **DONE v167 — the player's X.** Centred the glyph on all 20
+      `.player-exit` buttons (there was no centring rule at all), de-disced the
+      block transition screen to match the work screen, and fixed two things
+      shipped since 12-04: a 1px SQUARE border on the bare X in dark mode, and
+      the bare X being black-on-dark at 1.34:1.
 
 ## Waiting on a real coach login (cannot test from here)
 
