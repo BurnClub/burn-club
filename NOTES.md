@@ -11635,3 +11635,41 @@ has been; a session only reaches back if nothing in its own week wanted it.
 fail on the pre-fix file. The checks for late sessions, training on the day,
 and a session moved with the app's own handle pass on BOTH — that is the point:
 the existing behaviour had to stay exactly as it was.
+
+## T-132: the video panel sat on the logo (v170, 2026-12-19)
+
+The tester filed this as **suspected**, reachable only if autoplay were refused
+(Low Power Mode and the like), and could not confirm it on a real phone.
+
+It is worse than that, and confirmed. The panel rested on the logo **every time
+a demo finished its plays**, on every phone, with no refusal needed:
+`attachDemoControls`'s `ended` handler set `video.currentTime = 0` on purpose —
+a 2026-10-16 fix, because these clips end dark and a black rectangle reads as
+broken. But frame 0 is the logo crossfade, so it traded a black rectangle for a
+Kelly logo. The autoplay path the tester described is the rarer half of the
+same fault.
+
+Three things fixed, and one cause removed:
+- `showDemoVideo()` now loads with `#t=2`, which is what T-132 actually reported.
+- The two `currentTime = 0` resets park the clip on the first worthwhile frame.
+- The seek is now **named** — `DEMO_SEEK_SECONDS`, with `demoClipSrc()` and
+  `resetDemoToFirstGoodFrame()`.
+
+That last one is the real fix. v164 added `#t=2` to the superset rows and the
+intro thumbnails and missed the big panel, because the fragment was a bare
+literal in two places with nothing connecting them. There are now zero bare
+`#t=2` literals in app.js.
+
+`resetDemoToFirstGoodFrame` falls back to 0 for a clip shorter than the seek
+point, since seeking past the end leaves it wherever the browser likes.
+
+Measured: panel src ends `#t=2`; after being played out it rests at
+`currentTime: 2`, paused, on real footage — it was 0, the logo, before.
+
+## Chris's call on Community Buzz (2026-12-19)
+
+Asked while T-132 was in progress: **keep the Community Buzz panel empty for
+now.** What notifications belong in it is a decision to make closer to go-live.
+That settles the second half of T-128; the first half — real members seeing
+three invented people frozen at "12m ago", because `FEED` is still the demo
+seed tagged `burn-club` — still needs removing.

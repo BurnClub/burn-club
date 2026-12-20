@@ -23,6 +23,8 @@ function extract(name) {
 
 var showSrc = extract("showDemoVideo");
 var setSrc  = extract("setPlayerVideo");
+var DEMO_SEEK_SRC = "var DEMO_SEEK_SECONDS = 2;\n" + extract("demoClipSrc");
+var SEEK = "#t=2";
 
 // The v157 fix, verbatim. If this line ever moves or changes shape the test
 // stops being able to strip it, so assert it is present before relying on it.
@@ -77,6 +79,10 @@ function runScenario(showFnSrc) {
   ];
   function attachDemoControls() {}
   function tryPlayDemo(v) { v.paused = false; }
+  // T-132 (2026-12-19): showDemoVideo builds its src through demoClipSrc now,
+  // so the panel loads past the logo crossfade like every other surface. The
+  // real helper, not a stand-in, so a change to the seek shows up here.
+  eval(DEMO_SEEK_SRC);
   eval(showFnSrc);
   eval(setSrc);
 
@@ -108,14 +114,14 @@ function runScenario(showFnSrc) {
 // ---- 1. The shipped code -------------------------------------------------
 print("  (panel path, shipped code)");
 var r = runScenario(showSrc);
-check("first visit loads the clip",            r.first.src === "https://example.com/goblet-squat.mp4");
+check("first visit loads the clip",            r.first.src === "https://example.com/goblet-squat.mp4" + SEEK);
 check("first visit marks the frame playable",  r.first.hasVideo === true);
 check("the reset strips the src",              r.afterReset.src === undefined);
 check("the reset also clears has-video",       r.afterReset.hasVideo === false);
-check("SECOND visit reloads the same clip",    r.second.src === "https://example.com/goblet-squat.mp4");
+check("SECOND visit reloads the same clip",    r.second.src === "https://example.com/goblet-squat.mp4" + SEEK);
 check("second visit is playable, not a shell", r.second.hasVideo === true && r.second.paused === false);
-check("a different exercise loads its own",    r.other.src === "https://example.com/dead-bug.mp4");
-check("THIRD visit, after another exercise",   r.third.src === "https://example.com/goblet-squat.mp4");
+check("a different exercise loads its own",    r.other.src === "https://example.com/dead-bug.mp4" + SEEK);
+check("THIRD visit, after another exercise",   r.third.src === "https://example.com/goblet-squat.mp4" + SEEK);
 check("the panel names the exercise",          r.label === "Demo Video — Goblet Squat");
 
 // ---- 2. The same scenario with the fix removed ---------------------------

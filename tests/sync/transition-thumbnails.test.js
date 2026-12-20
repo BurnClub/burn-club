@@ -56,8 +56,18 @@ check(/function wireTransitionThumbs/.test(APP),
   "wireTransitionThumbs() exists");
 
 // t=2, and nothing else. A bare src, or #t=0, ships a logo.
-check(/#t=2/.test(APP),
-  "the thumbnail seeks to t=2 — past the longest logo crossfade measured");
+//
+// The seek stopped being a literal on 2026-12-19 (T-132): it was written out
+// by hand here and in the superset rows, and the big video panel was missed
+// between them, so the panel loaded at frame 0 — the logo — for two weeks.
+// It is one named constant now, and these check the constant and that this
+// path goes through the helper, rather than searching app.js for "#t=2".
+check(/const DEMO_SEEK_SECONDS = 2;/.test(APP),
+  "the seek point is 2s — past the longest logo crossfade measured");
+check(/function demoClipSrc\(url\)[\s\S]{0,120}#t=\$\{DEMO_SEEK_SECONDS\}/.test(APP),
+  "and demoClipSrc() is what turns it into a media fragment");
+check(/wireTransitionThumbs[\s\S]*?v\.src = demoClipSrc\(url\)/.test(APP),
+  "the thumbnail gets its src through demoClipSrc, not a hand-written fragment");
 check(!/#t=1`/.test(APP),
   "and NOT t=1, which was tried and left the logo showing on barbell-bench-press");
 

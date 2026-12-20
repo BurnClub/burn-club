@@ -4931,7 +4931,7 @@ function wireTransitionThumbs() {
     // no way to say so. The look is unchanged on a real miss; only a clip
     // that exists gets a second chance.
     let tries = 0;
-    const load = () => { v.src = `${url}#t=2`; };
+    const load = () => { v.src = demoClipSrc(url); };
     v.addEventListener("error", () => {
       if (tries++ < 1) { setTimeout(load, 400); return; }
       v.remove();
@@ -6188,6 +6188,31 @@ function closeExerciseVideo() {
 // attention and battery, not bandwidth.
 const DEMO_PLAYS_BEFORE_STOP = 2;
 
+// How far into a clip is the first frame worth showing a member. Every clip
+// opens with a logo crossfade: measured 2026-12-17, bulgarian-split-squats is
+// clean by t=1.0 but barbell-bench-press is STILL the logo at t=1.0 and clean
+// at t=2.0, so 2 is the number that works for all of them.
+//
+// Named because scattering the literal is exactly how T-132 happened: v164
+// added "#t=2" to the superset row thumbnails and to the intro thumbnails and
+// MISSED the big panel, which went on loading at frame 0 - the logo - with
+// nothing to connect the three places. Use demoClipSrc() and
+// resetDemoToFirstGoodFrame() rather than writing the fragment or the seek by
+// hand again.
+const DEMO_SEEK_SECONDS = 2;
+
+function demoClipSrc(url) {
+  return `${url}#t=${DEMO_SEEK_SECONDS}`;
+}
+
+// Park a clip on its first worthwhile frame rather than on 0. A clip shorter
+// than the seek point keeps its old behaviour, because seeking past the end
+// would leave it wherever the browser decides.
+function resetDemoToFirstGoodFrame(video) {
+  const d = video.duration || 0;
+  video.currentTime = d > DEMO_SEEK_SECONDS ? DEMO_SEEK_SECONDS : 0;
+}
+
 // Every demo surface gets the same two behaviours: it stops itself after a
 // couple of plays, and it has a visible control. Called once per frame; safe to
 // call again, since it only wires what it hasn't already.
@@ -6202,17 +6227,25 @@ function attachDemoControls(frame, video) {
     const played = Number(video.dataset.played || 0) + 1;
     video.dataset.played = String(played);
     if (played < DEMO_PLAYS_BEFORE_STOP && frame.dataset.stopped !== "1") {
-      video.currentTime = 0;
+      resetDemoToFirstGoodFrame(video);
       tryPlayDemo(video);
     } else {
       setDemoStopped(frame, video, true);
-      // Back to the first frame (2026-10-16). A demo that has played itself
-      // out sits on its LAST frame, and these clips end dark — a black
-      // rectangle where the exercise should be, which reads as broken rather
-      // than as "tap to watch it again". Only on this path: a member who hit
-      // pause did it to look at something, and yanking them back to the start
-      // would be the opposite of what they asked for.
-      video.currentTime = 0;
+      // Back to the first GOOD frame (2026-10-16, corrected 2026-12-19). A demo
+      // that has played itself out sits on its LAST frame, and these clips end
+      // dark — a black rectangle where the exercise should be, which reads as
+      // broken rather than as "tap to watch it again".
+      //
+      // It used to go to currentTime = 0, which is the logo crossfade: it
+      // traded a black rectangle for a Kelly logo. This is the COMMON half of
+      // T-132 — the tester found the panel on the logo and put it down to
+      // autoplay being refused, but it happens every single time a demo
+      // finishes its plays, on every phone, with no refusal needed.
+      //
+      // Only on this path: a member who hit pause did it to look at something,
+      // and yanking them back to the start would be the opposite of what they
+      // asked for.
+      resetDemoToFirstGoodFrame(video);
     }
   });
 
@@ -6243,7 +6276,7 @@ function setDemoStopped(frame, video, stopped) {
     // Asking for it again starts the count over — the member wants to watch it
     // a couple more times, not get one play and another stop.
     video.dataset.played = "0";
-    if (video.ended || video.currentTime >= (video.duration || 0) - 0.05) video.currentTime = 0;
+    if (video.ended || video.currentTime >= (video.duration || 0) - 0.05) resetDemoToFirstGoodFrame(video);
     tryPlayDemo(video);
   }
 }
@@ -6270,7 +6303,12 @@ function showDemoVideo(frameId, videoId, ex) {
   }
   if (video.dataset.url !== url) {
     video.dataset.url = url;
-    video.src = url;
+    // #t=2 via demoClipSrc, the same fragment the thumbnails use. Without it
+    // this panel loaded at frame 0 - the logo crossfade - so any time it was
+    // not actively playing the member saw a full-width Kelly logo instead of
+    // the move they were about to do (T-132). dataset.url keeps the BARE url,
+    // so the "is this already loaded" guard above is unaffected.
+    video.src = demoClipSrc(url);
     video.load();                       // after a reset, setting src alone can leave it idle
     video.onerror = () => {
       frame.classList.remove("has-video");
@@ -8573,7 +8611,7 @@ const Player = {
             // rows and every reachable one is 2, so they are all on screen at
             // once and an observer would defer nothing. If a long superset ever
             // becomes reachable, make this lazy rather than dropping the seek.
-            ? `<video muted playsinline preload="metadata" src="${esc(url)}#t=2"></video>`
+            ? `<video muted playsinline preload="metadata" src="${esc(demoClipSrc(url))}"></video>`
             : `<span class="superset-thumb-none">No demo</span>`}</span>
           <span class="superset-move-main">
             <span class="superset-move-name">${esc(rowLabelFor(e, oneMovement))}${

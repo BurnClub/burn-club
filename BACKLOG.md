@@ -288,6 +288,23 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       slot. **Chris may want to confirm the early/late asymmetry** — it changes
       a number members see.
 
+- [x] **DONE v170 — T-132, the demo panel no longer sits on the logo.** The
+      tester filed it as "suspected, needs autoplay to be refused". It was
+      confirmed and more common than that: the `ended` handler set
+      `currentTime = 0` deliberately (2026-10-16, to avoid resting on a dark
+      final frame) and frame 0 IS the logo, so the panel showed it every time a
+      demo played out. Panel now loads at `#t=2` and both resets park on the
+      first worthwhile frame. The seek is named (`DEMO_SEEK_SECONDS`,
+      `demoClipSrc()`, `resetDemoToFirstGoodFrame()`) because a bare literal in
+      two places with nothing connecting them is how v164 missed the panel.
+- [ ] **T-128 — remove the demo FEED for real members.** Chris's call,
+      2026-12-19: **keep the Community Buzz panel empty for now**, and decide
+      what notifications belong in it closer to go-live. That settles the Buzz
+      half. Still to do: `FEED` in `data.js` is the demo seed tagged
+      `burn-club` / `fit-functional`, so a real member on `burn-club` — Chris's
+      own account included — sees three invented people frozen at "12m ago".
+      Real members should see an honest empty state, not strangers.
+
 ## Waiting on a real coach login (cannot test from here)
 
 - [ ] T-112 server half, T-110 coach side, T-122 / T-123 / T-124 — all
