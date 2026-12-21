@@ -7078,11 +7078,39 @@ const MAX_LOGGED_WEIGHT = 2000;
 // behind it is a decimal point; anything else is a separator and goes.
 function normaliseDecimalComma(text) {
   if (text.indexOf(",") === -1) return text;
-  // Only the one-comma-then-one-or-two-digits shape is a decimal point.
-  // "1,234.5" fails that test on the dot and falls through to the strip,
-  // which is the right answer for it anyway.
-  const m = /^(\d+),(\d{1,2})$/.exec(text);
-  return m ? m[1] + "." + m[2] : text.replace(/,/g, "");
+
+  // T-135 (2026-12-20). This used to end `: text.replace(/,/g, "")` — ANY
+  // string that was not the decimal shape had its commas stripped and was
+  // handed on as if it were a number. So "22,5," — one slip on a key next to
+  // the one you want — became 225, passed "Numbers only", passed the 2000
+  // cap because 225 lb is an ordinary weight, and was pre-filled into every
+  // remaining set and synced to Kelly as real coaching data. Nothing on
+  // screen said anything. "12,,5" became 125 the same way, and ",5" became 5.
+  //
+  // T-68 is recorded in NOTES.md as having fixed "ten times the weight,
+  // silently". It fixed the comma that IS a decimal point; it left every
+  // other comma string silently reinterpreted. A malformed number must be
+  // refused, not guessed at.
+  //
+  // So: commas are stripped only in the two shapes where they are really
+  // separators. Anything else keeps its commas, fails the caller's
+  // `^\d*\.?\d*$` test, and the member is told it was not saved.
+
+  // One trailing comma is someone still typing — "22," on the way to "22,5" —
+  // and is tolerated exactly as the caller already tolerates "22.".
+  const body = text.replace(/,$/, "");
+  if (body.indexOf(",") === -1) return body;
+
+  // A decimal comma: one comma with one or two digits behind it.
+  const dec = /^(\d+),(\d{1,2})$/.exec(body);
+  if (dec) return dec[1] + "." + dec[2];
+
+  // Thousands separators, in the only shape they legally take. "1,234.5"
+  // lands here rather than falling through to a blind strip.
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(body)) return body.replace(/,/g, "");
+
+  // Malformed. Hand it back with its commas so it is refused.
+  return text;
 }
 
 function parseLoggedWeight(raw) {

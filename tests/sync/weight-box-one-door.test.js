@@ -41,8 +41,24 @@ check(parseLoggedWeight("7,25").value === 7.25, "two digits behind the comma are
 check(parseLoggedWeight("1,000").value === 1000, "1,000 is a thousand, not one");
 check(parseLoggedWeight("1,234.5").value === 1234.5, "a comma AND a point means the comma is a separator");
 check(parseLoggedWeight("1,0000").state === "rejected",
-  "four digits behind a comma is a separator, so 10000 is over the cap and refused");
-check(parseLoggedWeight("12,5,5").value === 1255, "two commas are separators, and the result is still checked");
+  "four digits behind a comma is neither a decimal nor a separator, so it is refused");
+
+// CORRECTED 2026-12-20, T-135. This line used to assert
+//     parseLoggedWeight("12,5,5").value === 1255
+// under the heading "two commas are separators, and the result is still
+// checked". That was wrong, and the test being green is why it survived.
+//
+// "12,5,5" is not a thousands-separated number — that would be "1,255". It is
+// a typo, and turning it into 1255 is the T-68 fault ("ten times the weight,
+// silently") in a shape T-68 did not cover. The tester found the same hole
+// from the other end: "22,5," quietly became 225, which passes every check
+// below it because 225 lb is an ordinary weight.
+//
+// A malformed number is refused, never guessed at.
+check(parseLoggedWeight("12,5,5").state === "rejected",
+  "two commas in a shape no separator takes is a typo, and is REFUSED, not read as 1255");
+check(parseLoggedWeight("12,5,5").value !== 1255,
+  "the old expectation here (1255) was the bug, enshrined as a passing test");
 check(normaliseDecimalComma("80") === "80", "a plain number is left alone");
 
 // The whole point: the ten-times-heavier number can no longer be stored.

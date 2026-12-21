@@ -301,6 +301,14 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       first worthwhile frame. The seek is named (`DEMO_SEEK_SECONDS`,
       `demoClipSrc()`, `resetDemoToFirstGoodFrame()`) because a bare literal in
       two places with nothing connecting them is how v164 missed the panel.
+- [x] **DONE v173 — T-135, a slipped comma no longer logs ten times the
+      weight.** `22,5,` stored 225 silently and pre-filled it into every
+      remaining set. Commas are now stripped only in the two shapes that really
+      are separators; anything else is refused. The 2000 cap could never have
+      caught it — 225 lb is an ordinary weight. Also corrects
+      `weight-box-one-door.test.js:45`, which had **asserted the bug as
+      correct** since T-68 and was green the whole time.
+
 - [x] **DONE v172 — the rough edges, run 23.** Four findings, all verified on
       screen. **T-129:** the block intro pill was a `<span>` styled as a button
       with no handler — it pressed and did nothing on every block of every

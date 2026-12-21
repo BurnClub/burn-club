@@ -7087,10 +7087,24 @@ restored on load, and `saveGroup` / `deleteGroup` / `saveChallenge` /
 - [ ] **Technique text.** 661 of 663 exercises have none. It is also what the
       app reads aloud, so an empty field is a silently missing feature rather
       than a blank line.
-- [x] **Videos — done 2026-09-30.** All 375 named clips are compressed and in
-      the public `exercise-videos` bucket, and they play in the app. The
-      remaining 299 exercises have no footage yet; that's filming, not a task
-      for here.
+- [x] **Videos — 586 of 689 live, counted 2026-12-20.** The clips are in the
+      public `exercise-videos` bucket and play in the app. **103 exercises
+      have no footage**, and `exercise-videos-to-film.csv` in this repo lists
+      102 of them. That's filming, not a task for here.
+
+      **The old figures below were stale and I repeated them in a plan for
+      Chris, who caught it.** The line said "375 clips, 299 remaining" and was
+      written 2026-09-30; 211 clips have been added since and nobody updated
+      it. Count it, don't quote it:
+
+      ```
+      node -e 'const fs=require("fs");const lib=new Function(fs.readFileSync("data.js","utf8")+"; return EXERCISE_LIBRARY;")();
+      console.log(lib.length, lib.filter(e=>e.videoUrl&&e.videoUrl.trim()).length)'
+      ```
+
+      A checked-off item is the most dangerous kind of stale note: it reads as
+      settled, so nothing prompts a re-count. Any number in these notes that
+      can be derived from the data should be derived, not remembered.
 - [ ] **Reload the exercises table in Supabase.** Ten misspelled ids were
       fixed in `data.js` on 2026-09-24 (`peck-deck` → `pec-deck`,
       `dd-reverse-crunch` → `db-`, `eg-extension` → `leg-`, `posts-march` →
@@ -11785,3 +11799,47 @@ opens by looking the benchmark up by that id and returning when it finds
 nothing. The state reset IS the guard. Adding a flag would have been dead code
 dressed as caution. Instead it is written down and locked by a test — removing
 the `benchmarkLogId = null` line fails **6 checks**, including the duplicate row.
+
+## T-135: a slipped comma logged ten times the weight (v173, 2026-12-20)
+
+Tester run 24. Type `22,5,` meaning 22.5 — one slip onto a key next to the one
+you want — and the app recorded **225 lb**. Silently: no warning, box styled as
+accepted, the 225 then pre-filled into every remaining set and synced to Kelly
+as real coaching data. `12,,5` became 125 the same way, and `,5` became 5.
+
+`normaliseDecimalComma()` ended `: text.replace(/,/g, "")`. Any string that was
+not the decimal shape had its commas stripped and was handed on **as if it were
+a number**. By the time it reached the validator it was digits, so it passed
+"Numbers only"; and it passed the 2000 cap because 225 lb is an ordinary
+weight. **No bound could ever have caught this** — the only defence is refusing
+to reinterpret the string.
+
+Commas are now stripped only in the two shapes where they really are
+separators: a decimal comma (`\d+,\d{1,2}`) and true thousands
+(`\d{1,3}(,\d{3})+`). Anything else keeps its commas, fails the caller's test,
+and the member is told. One *trailing* comma is treated as someone still typing
+— the same tolerance the parser already gives `22.` — so `22,5,` reads as 22.5,
+which is what they meant.
+
+**The part worth remembering.** `NOTES.md` records T-68 as having fixed "ten
+times the weight, silently". It fixed the comma that IS a decimal point and
+left every other comma string silently reinterpreted — and
+`tests/sync/weight-box-one-door.test.js:45` **asserted the bug as correct**:
+
+```
+check(parseLoggedWeight("12,5,5").value === 1255,
+  "two commas are separators, and the result is still checked");
+```
+
+That test was green for four months. "12,5,5" is not a thousands-separated
+number — that would be "1,255" — it is a typo, and the test declared the typo's
+reinterpretation to be the specification. A passing test is only as good as the
+claim it encodes, and this one encoded the defect. It is corrected in place,
+with the old expectation quoted, because the reasoning error is the useful part.
+
+Checked on a real rest card and then through `recordRestWeight` itself: `22,5,`
+stores **22.5** (was 225), `12,5,7` and `12,,5` store **nothing** and show
+"Numbers only — not saved", `22,5` is 22.5 and `1,234` is 1234.
+`tests/sync/a-slipped-comma-is-not-a-weight.test.js` — 16 checks, 7 failing on
+the pre-fix file. All four write paths gate on `parsed.state === "ok"`, so the
+parser is the single door.
