@@ -5945,7 +5945,11 @@ h1, h2, h3 {
    exercise on a superset. The name is on every row even where it repeats the
    screen behind, because the card covers that screen and a bare box with
    nothing naming it is the one thing a member cannot check. */
-.rest-log-row { display: flex; align-items: center; gap: 10px; }
+/* flex-wrap so the weight warning's flex-basis: 100% drops it onto its own
+   line under the row rather than fighting for width beside the name (T-131).
+   The two columns themselves never wrap: .rest-log-main is flex: 1 with
+   min-width: 0 so it shrinks, and .rest-log-field is flex-shrink: 0. */
+.rest-log-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .rest-log-main { flex: 1; min-width: 0; }
 .rest-log-name {
   margin: 0;
@@ -7658,3 +7662,11 @@ textarea,
 select {
   font-size: max(16px, var(--field-font-size, 16px)) !important;
 }
+
+/* The logout dialog's two buttons size to their labels (2026-12-20, T-133).
+   Shared .skip-confirm-actions gives every confirm dialog two equal halves,
+   which is right when the labels are short — but "Stay Signed In" needed 138px
+   and got 136, so it wrapped onto two lines inside its pill on the one dialog
+   that most wants to be read calmly. Scoped to this overlay so the Skip
+   dialog's even split is untouched. */
+#logout-confirm-overlay .skip-confirm-actions > button { flex: 1 1 auto; white-space: nowrap; }

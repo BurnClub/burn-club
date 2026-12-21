@@ -11351,6 +11351,18 @@ supersets exist" as if that made the case urgent; it made it moot, and I never
 checked which program they were on. Every superset reachable from `burn-club` is
 2 moves.
 
+> **CORRECTION, 2026-12-20 — the paragraph above is WRONG and is kept only so
+> the mistake stays visible.** Tester run 23 opened one. `availableFrom:
+> undefined` does not mean unreachable: these sit on the **schedule template**,
+> on day 2 of every week, and open from the Calendar like anything else. The
+> reasoning above was about the weekly list only, and I stated it as a fact
+> about the whole app. It was also wrong twice in opposite directions — I first
+> closed the item calling them unreachable, then reopened it with the wrong
+> mechanism ("because they're Jordan's programme"). The tester established what
+> actually happens, and then measured it: the sixth row clears the button by
+> **42px** at 375×812 and again at 320×568, so there was never anything to fix
+> here. Correct conclusion, arrived at twice by luck rather than by checking.
+
 **The EMOM two-line name is already fixed.** Longest reachable label
 ("Bulgarian Split Squats — Right Leg") clears the sticky button by 28px. The
 v162 padding move did the job.
@@ -11714,3 +11726,62 @@ showed the demo feed returning 0 rows, which would have meant I had broken the
 demo. It was a stub of `AUTH_MEMBER` left behind by an earlier script that
 threw halfway. The code was fine. A leaked global from a failed probe looks
 exactly like a regression.
+
+## The rough edges, run 23 (v172, 2026-12-20)
+
+Four findings and one re-examination, all verified on screen before pushing.
+
+**T-129 — the pill that pressed and did nothing.** Every block of every workout
+opens on an intro screen with a pill reading "BLOCK 2 OF 5 ▾". It carried
+`.player-block-btn` — pointer cursor, the ▾, the `:active` press — but it was a
+`<span>` with no handler anywhere in `app.js`. The identical control on the
+*next* screen opens the whole-workout overview, so a member learned the control
+and then met a dead copy of it. The intro screen was also the one place the
+overview could not be reached at all — and the overview is the feature Chris
+named as the top pre-tester priority.
+
+Now a real `<button>` wired to the same `openWorkoutOverview`. Checked on the
+deployed-code path: tapping it on block 1 of 4 opens the overview with all four
+blocks listed and block 1 marked current, and closing it returns to the intro
+screen with "Start straight sets" still there. `Player.currentPhase()` is valid
+on the transition screen — it IS a phase — which is why no new state was needed.
+
+**T-131 — the weight error that hid the lift.** `markWeightInput()` looks for
+the row with `input.closest(".weight-row, .amrap-row-line2, .player-emom-weight")`.
+The rest card's row was never in that list, so it fell through to
+`input.parentElement` — `.rest-log-field`, a flex row that does **not** wrap.
+The warning carries `flex-basis: 100%`, so landing there forced the field to
+full width and collapsed `.rest-log-main` (it is `min-width: 0`). The exercise
+name vanished behind the box; on a six-move superset there was no telling which
+lift had been rejected.
+
+Named `.rest-log-row` in the list and gave that row `flex-wrap: wrap`, which is
+what `.weight-log-warn`'s own comment says it was built for. Measured on a real
+rest card during a real superset: name width **149 → 149**, box moved **0px**,
+warning sits below the name with no overlap, other row untouched.
+
+**T-133 — the destructive button led.** Chris's call: swap the **weight**, keep
+the positions, so nothing moves under a thumb that knows the screen and a
+mis-aimed tap lands on staying signed in. "Stay Signed In" is now the solid
+button and "Log Out" the quiet one. Scoped to this dialog — the Skip dialog's
+even split is untouched.
+
+The wrap the tester also flagged was **4px**: the label needed 138px and the
+even split gave it 136, so it broke onto two lines. `flex: 1 1 auto` on this
+overlay's buttons only. Both now 56px tall, single line, no overflow.
+
+**T-134 — a coach-typed name went in raw.** `renderCardioLog()` interpolated
+`activityType` and `distanceUnit` unescaped; the picker twelve lines below has
+always `esc()`'d the same value, so this was an oversight. Not exploitable by a
+member — Chris is the only one who can type these — but "the only person who
+can break it is the owner" is not a boundary, it is a fact about who holds the
+admin login today. `minutes` and `distanceValue` are parseInt/parseFloat with a
+`|| 0`, so they were never the risk.
+
+**saveBenchmarkLog — NO fix needed, and that is the finding.** Held since v166
+as the twin of the `saveBenchmarkScore` guard. It is already protected:
+`closeBenchmarkLog()` sets `benchmarkLogId = null` synchronously, and the save
+opens by looking the benchmark up by that id and returning when it finds
+nothing. The state reset IS the guard. Adding a flag would have been dead code
+dressed as caution. Instead it is written down and locked by a test — removing
+the `benchmarkLogId = null` line fails **6 checks**, including the duplicate row.

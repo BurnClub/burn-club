@@ -2080,6 +2080,12 @@ function logCardioActivity({ activityType, distanceValue, minutes, source, date 
   return entry;
 }
 
+// activityType and distanceUnit are esc()'d (2026-12-20, T-134). Both are
+// strings Chris types in Admin -> Settings -> Cardio Activities, pulled from
+// the backend, and they were dropped into the page raw. The picker twelve
+// lines below has always escaped the SAME value, so this was an oversight
+// rather than a decision. minutes and distanceValue are parseInt/parseFloat
+// with a || 0, so they are numbers by the time they get here.
 function renderCardioLog() {
   const container = document.getElementById("cardio-log-list");
   if (!container) return;
@@ -2092,7 +2098,7 @@ function renderCardioLog() {
     : entries.map((e) => `
         <div class="cardio-log-row">
           <div class="cardio-log-row-left">
-            <span class="cardio-log-activity">${e.activityType}${e.distanceValue ? ` · ${e.distanceValue} ${e.distanceUnit}` : ""}</span>
+            <span class="cardio-log-activity">${esc(e.activityType)}${e.distanceValue ? ` · ${e.distanceValue} ${esc(e.distanceUnit)}` : ""}</span>
             <span class="cardio-log-meta">${e.minutes} min · ${formatShortDate(e.date)}</span>
           </div>
           ${e.source === "wearable" ? `<span class="cardio-log-source">Synced</span>` : ""}
@@ -7385,9 +7391,18 @@ function splicedAddition(was, now) {
 // Says so on the row itself. A number the app will not store must never look
 // like one it has stored — the box is the only thing the member reads.
 function markWeightInput(input, parsed) {
-  // Three screens have weight boxes now, and they are laid out differently:
-  // the end-of-block checklist row, an AMRAP list row, and the EMOM field.
-  const row = input.closest(".weight-row, .amrap-row-line2, .player-emom-weight")
+  // FOUR screens have weight boxes now, and they are laid out differently:
+  // the end-of-block checklist row, an AMRAP list row, the EMOM field, and
+  // the between-sets rest card.
+  //
+  // .rest-log-row was missing from this list until 2026-12-20 (T-131), so the
+  // rest card fell through to input.parentElement — .rest-log-field, a flex
+  // row that does NOT wrap. The warning carries flex-basis: 100%, so landing
+  // there forced the field to full width and collapsed .rest-log-main (it is
+  // min-width: 0) — the exercise name vanished behind the box, and on a
+  // six-move superset there was no way to tell which lift was being rejected.
+  // Named here, the warning lands on the row and drops to its own line.
+  const row = input.closest(".weight-row, .amrap-row-line2, .player-emom-weight, .rest-log-row")
     || input.parentElement;
   let warn = row ? row.querySelector(".weight-log-warn") : null;
   if (parsed.state === "rejected") {
@@ -13171,6 +13186,13 @@ function wireRemainingControls() {
 
   on("exercise-video-close-btn", "click", closeExerciseVideo);
   on("player-block-label", "click", openWorkoutOverview);
+  // The SAME control on the block intro screen (2026-12-20, T-129). It carried
+  // .player-block-btn — the pointer cursor, the ▾ and the :active press — but
+  // it was a <span> with no handler anywhere, so it pressed and did nothing on
+  // every block of every workout. Worse, the intro screen was the one place
+  // the whole-workout overview could not be reached at all: a member learns
+  // the control on the timer screen and then meets a dead copy of it.
+  on("transition-pill", "click", openWorkoutOverview);
   on("overview-close-btn", "click", closeWorkoutOverview);
   // Tapping the dimmed area closes it too: it is a glance, not a screen to be
   // navigated out of.

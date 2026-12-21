@@ -668,9 +668,16 @@
         <div class="cardio-log-card skip-confirm-card">
           <h2 class="cardio-log-title">Log out?</h2>
           <p class="block-notes-body" id="logout-confirm-body"></p>
+          <!-- The WEIGHT is swapped here, and only here (2026-12-20, T-133).
+               Every other confirm dialog is ghost-left / primary-right, and
+               both buttons keep those positions so nothing moves under a
+               thumb that knows this screen. What changes is which one pulls
+               the eye: this is the one dialog whose confirm can destroy work
+               the member cannot get back, so the solid button is the SAFE
+               choice and a mis-aimed tap lands on staying signed in. -->
           <div class="skip-confirm-actions">
-            <button class="btn-ghost-lg" id="logout-confirm-cancel-btn">Stay Signed In</button>
-            <button class="btn-primary" id="logout-confirm-yes-btn">Log Out</button>
+            <button class="btn-primary" id="logout-confirm-cancel-btn">Stay Signed In</button>
+            <button class="btn-ghost-lg" id="logout-confirm-yes-btn">Log Out</button>
           </div>
         </div>
       </div>
@@ -932,7 +939,7 @@
       <div class="player-transition" id="player-transition">
         <header class="player-header">
           <button class="player-exit" id="transition-exit-btn" aria-label="Leave workout">✕</button>
-          <span class="detail-tag player-block-btn" id="transition-pill">Block 1 of 1</span>
+          <button class="detail-tag player-block-btn" id="transition-pill" type="button">Block 1 of 1</button>
         </header>
 
         <div class="transition-body" id="transition-body">

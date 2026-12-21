@@ -255,11 +255,15 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       same benchmark still scores. Covered by
       `tests/sync/benchmark-score-saves-once.test.js` — 8 of its 10 checks
       fail against the pre-fix app.js.
-- [ ] **`saveBenchmarkLog` has the same shape** — the self-logged benchmark
-      path at `app.js:3153` is guarded only by `closeBenchmarkLog()` hiding
-      the overlay. Found while fixing the above; same reasoning says it is
-      not reachable today, and the same reasoning says the guard does not
-      belong in the overlay. Not fixed: it was not the item on this list.
+- [x] **CLOSED v172 — `saveBenchmarkLog` needed no fix, and that is the
+      finding.** It is already protected, just not by a flag:
+      `closeBenchmarkLog()` nulls `benchmarkLogId` synchronously, and the save
+      opens by looking the benchmark up by that id and returning when it finds
+      nothing. The state reset IS the guard. Adding a second one would have
+      been dead code dressed as caution. Written down and locked instead by
+      `tests/sync/benchmark-log-saves-once.test.js` — deleting the
+      `benchmarkLogId = null` line fails 6 of its 8 checks, duplicate row
+      included.
 
 - [x] **DONE v167 — T-125, a failed message no longer deletes itself.** Unsent
       messages now persist per member and survive both the 15-second poll and a
@@ -297,6 +301,19 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       first worthwhile frame. The seek is named (`DEMO_SEEK_SECONDS`,
       `demoClipSrc()`, `resetDemoToFirstGoodFrame()`) because a bare literal in
       two places with nothing connecting them is how v164 missed the panel.
+- [x] **DONE v172 — the rough edges, run 23.** Four findings, all verified on
+      screen. **T-129:** the block intro pill was a `<span>` styled as a button
+      with no handler — it pressed and did nothing on every block of every
+      workout, and the intro screen was the one place the whole-workout
+      overview could not be reached. Now a real button wired to the same
+      `openWorkoutOverview`. **T-131:** a rejected weight hid the exercise name
+      because the warning landed in the non-wrapping `.rest-log-field`; the row
+      is named now and wraps (name width 149 → 149, box moved 0px).
+      **T-133:** "Stay Signed In" is the solid button and "Log Out" the quiet
+      one, positions kept — Chris's call — and the 4px shortfall that wrapped
+      the label is gone. **T-134:** `activityType` and `distanceUnit` are
+      `esc()`'d in the cardio log.
+
 - [x] **DONE v171 — T-128, the feed invents nobody.** `feedForCurrentMember()`
       returns nothing for a real session and keeps the seed for demo. The "no
       programId, so show everything" fallback went too — it could only fire for
