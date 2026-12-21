@@ -17,7 +17,7 @@
 // it is how a deploy actually reaches a member. Bump it on any deploy that
 // changes app.js, sync.js, data.js, style.css or index.html — not just on
 // changes to this file.
-const CACHE = "burnclub-v173";
+const CACHE = "burnclub-v174";
 
 // The shell: enough to open the app and run a workout from local data.
 // Deliberately not the demo videos — they are ~1MB each and the browser's own
@@ -37,13 +37,51 @@ const SHELL = [
   "./vendor/supabase-js-2.116.0.umd.js",
 ];
 
+// A HALF-BUILT SHELL IS NOT A SHELL (tester T-138).
+//
+// This used to swallow every per-file failure — `cache.add(url).catch(() => {})`
+// — on the reasoning in the comment that sat here: addAll fails the whole
+// install if any single file 404s, which would leave no cache at all, so a
+// missing file should cost only itself.
+//
+// That reasoning holds on a phone that has nothing yet. On an UPDATE it is the
+// opposite, because activate below deletes every cache that is not this one: a
+// shell that cached index.html and missed app.js does not cost "only app.js",
+// it REPLACES a complete working cache with a broken one. The member opens the
+// app in a gym with no signal and gets a blank page, and it heals only on the
+// next online load.
+//
+// And that is the expected case, not a freak one. Pages serves the shell from a
+// CDN that does not update everywhere at once — the same fact the fetch
+// handler's T-108 fix below exists to survive.
+//
+// So an update that cannot cache the whole shell FAILS the install. A worker
+// that never activates leaves the OLD one in charge of a cache that is complete
+// and a version token that matches it: stale, whole and honest. The browser
+// tries again on the next load — and since T-137 the page asks on every return
+// to the app, so the retry is minutes away, not days.
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE)
-      // addAll fails the whole install if any single file 404s, which would
-      // leave no cache at all. Individually, a missing file costs only itself.
-      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => {}))))
-      .then(() => self.skipWaiting())
+    Promise.all([caches.keys(), caches.open(CACHE)]).then(([keys, cache]) =>
+      // Each file reports itself rather than throwing, so one 404 does not
+      // cancel the fetches still in flight behind it. The decision is made
+      // once, below, when every answer is in.
+      Promise.all(SHELL.map((url) => cache.add(url).then(() => null, () => url)))
+        .then((results) => {
+          const missing = results.filter(Boolean);
+          // Nothing to protect. A first install has no complete cache to fall
+          // back on, so a partial shell genuinely does beat no shell — this is
+          // the case the old swallow was written for, and it keeps it.
+          const firstEver = !keys.some((k) => k !== CACHE);
+          if (!missing.length || firstEver) return self.skipWaiting();
+          // Take the half-built cache with us. caches.match() searches EVERY
+          // cache in the origin, so one left behind would quietly start
+          // answering for the files it did manage to fetch.
+          return caches.delete(CACHE).then(() => {
+            throw new Error("incomplete shell, install abandoned: " + missing.join(", "));
+          });
+        })
+    )
   );
 });
 

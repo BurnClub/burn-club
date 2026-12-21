@@ -1594,8 +1594,65 @@
   // awaited: if it fails — an old browser, a private window, a blocked
   // registration — the app is exactly as it was before, just online-only.
   if ("serviceWorker" in navigator) {
+    // A DEPLOY HAS TO REACH THE PHONE (tester T-137).
+    //
+    // register() runs once, here, inside this load handler. A PWA on iOS is not
+    // reloaded for days, so nothing ever asked again — and on 2026-12-20 a real
+    // iPhone was found running burnclub-v171 thirty-six minutes after v172 went
+    // live, with nothing telling the member or anyone else. One reload fixed
+    // it. For a beta group that is testers filing bugs fixed yesterday, which
+    // costs their goodwill and our time.
+    //
+    // So: ask again each time the member comes back to the app, and reload once
+    // a newer worker has actually taken over.
+    const sw = navigator.serviceWorker;
+
+    // Whether a worker was already in charge when this page loaded. The new
+    // worker's clients.claim() fires controllerchange on a member's FIRST ever
+    // visit too, and reloading on that would reload the app for everyone who
+    // has just arrived. Read here, before registering, because by the time the
+    // event arrives the answer has already changed.
+    const hadController = !!sw.controller;
+
+    // A workout is actually running. The heartbeat, not the screen — the same
+    // flag the wake lock keys on, and the one thing that means a live session.
+    // Nothing about updating may happen on top of one: a reload loses the
+    // timer, the set rows and any weight typed but not yet saved, which is far
+    // worse than running yesterday's build for another twenty minutes. typeof,
+    // because the whole point of the worker is that the app can open with
+    // pieces of itself missing.
+    const inWorkout = () => typeof Player !== "undefined" && !!Player.heartbeatId;
+
+    let updatePending = false;
+    let reloading = false;
+    const reloadIfSafe = () => {
+      if (!updatePending || reloading || !hadController || inWorkout()) return;
+      reloading = true;
+      location.reload();
+    };
+
+    sw.addEventListener("controllerchange", () => {
+      updatePending = true;
+      reloadIfSafe();
+    });
+
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+      sw.register("sw.js").then((reg) => {
+        if (!reg) return;
+        let lastCheck = 0;
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState !== "visible") return;
+          // A worker that claimed the page mid-workout, now that it is over.
+          reloadIfSafe();
+          if (inWorkout()) return;
+          // Throttled: a member flicking between apps between sets would
+          // otherwise fire a request each time, and the case this exists for
+          // is minutes or days apart, never seconds.
+          if (Date.now() - lastCheck < 60000) return;
+          lastCheck = Date.now();
+          reg.update().catch(() => {});
+        });
+      }).catch(() => {});
     });
   }
 </script>

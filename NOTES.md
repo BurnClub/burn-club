@@ -11843,3 +11843,100 @@ stores **22.5** (was 225), `12,5,7` and `12,,5` store **nothing** and show
 `tests/sync/a-slipped-comma-is-not-a-weight.test.js` — 16 checks, 7 failing on
 the pre-fix file. All four write paths gate on `parsed.state === "ok"`, so the
 parser is the single door.
+
+## T-137 + T-138: the service worker pair (v174, 2026-12-20)
+
+Both are about a member running the wrong code after a deploy, and both live in
+the same twenty lines, so they were one piece of work.
+
+**T-137 — a deploy did not reach the phone.** `register("sw.js")` runs once,
+inside the page's `load` handler. A PWA on iOS is not reloaded for days, so
+nothing ever asked again: run 24 found a real iPhone on `burnclub-v171`
+**thirty-six minutes** after v172 went live, with nothing telling the member or
+anyone else. One reload fixed it. For the beta group in week four of the
+go-live plan that is testers filing bugs that were fixed yesterday.
+
+`index.html` now asks again on every `visibilitychange` to visible, and reloads
+once a newer worker has actually taken control. Three guards, all load-bearing
+and all individually pinned by a test:
+
+- `hadController`, read **before** registering. `clients.claim()` fires
+  `controllerchange` on a member's first ever visit too, and reloading on that
+  would reload the app for everyone who has just arrived.
+- `inWorkout()` — `typeof Player !== "undefined" && !!Player.heartbeatId`, the
+  same flag the wake lock keys on. It gates the reload **and** the check: a
+  worker that installs and claims mid-session would answer the page's fetches
+  out of a newer shell than the code in memory, which is the exact mismatch the
+  version token exists to prevent. A reload mid-workout loses the timer, the set
+  rows and any weight typed but not saved — far worse than one more workout on
+  yesterday's build. The deploy is picked up the next time they come back.
+- a 60s throttle, so flicking between apps between sets is not a request each
+  time.
+
+`typeof Player`, not `window.Player`: `Player` is a top-level `const` in app.js,
+so it is a global **binding** and not a property of `window`. Verified in a real
+page — a bare reference from the inline script resolves, `window.Player` does
+not.
+
+**T-138 — a half-built shell replaced a whole one.** Suspected from the code in
+run 24, never reproduced on a device, and real. `install` swallowed every
+per-file failure (`cache.add(url).catch(() => {})`) on the reasoning written
+beside it: `addAll` fails the whole install if one file 404s, "which would leave
+no cache at all", so a missing file should cost only itself.
+
+That holds on a phone with nothing yet. On an **update** it is the opposite,
+because `activate` deletes every cache that is not the current one — so a shell
+that cached `index.html` and missed `app.js` does not cost "only app.js", it
+replaces a complete working cache with a broken one. Blank page in a gym with no
+signal, healing only on the next online load. And a mid-deploy 404 is the
+expected case: Pages serves from a CDN that does not update everywhere at once,
+which is the same fact the T-108 fix in the fetch handler exists to survive.
+
+An update that cannot cache the whole shell now **fails the install**, and
+deletes the half-built cache on the way out (`caches.match()` searches every
+cache in the origin, so one left behind would quietly start answering for the
+files it did manage to fetch). A worker that never activates leaves the old one
+in charge of a cache that is complete and a version token that matches it:
+stale, whole and honest. A **first** install still keeps whatever it got — there
+is no complete cache to protect there, so the old reasoning was right for that
+one case and it is kept.
+
+The two fixes lean on each other: a failed install is retried on the next
+`register()` / update check, and T-137 is what makes that minutes away instead
+of days.
+
+### The new failure mode this creates, named on purpose
+
+If a shell file is genuinely missing from the server — renaming
+`vendor/supabase-js-*.umd.js` without updating `SHELL`, say — **every** install
+now fails forever and every member is frozen on the old build, silently. That is
+safer than the blank page it replaces (the app keeps working), but it is silent,
+which is the quality this file keeps getting burned by. The guard is the
+existing pre-push step: the deploy check hashes all eight distinct shell files
+against local, so a renamed or missing one is caught before anyone's phone sees
+it. Do not let that step lapse.
+
+### Verified
+
+Both findings were written as tests that **fail on the old code first** —
+`tests/sync/a-half-built-shell-is-not-a-shell.test.js` (22 checks, **12 fail**
+on pre-fix) and `tests/sync/a-deploy-reaches-the-phone.test.js` (13 checks,
+**5 fail** on pre-fix). Both drive the **real** source: the install and activate
+listener bodies lifted out of `sw.js`, and the registration block lifted whole
+out of `index.html`, against a miniature of the cache API and of the page.
+
+Several checks pass on the old code vacuously — nothing happens at all there, so
+"does not reload mid-workout" is true for the wrong reason. Each was then proved
+by breaking the new guard it covers, one at a time: dropping `inWorkout()` from
+the reload fails 2, dropping `hadController` fails 1, dropping the `reloading`
+latch fails 1, dropping `inWorkout()` from the check fails 2, dropping the
+throttle fails 1, dropping the first-install exemption fails 2, and not deleting
+the half-built cache fails 1. A vacuous pass is not a check until something has
+made it fail.
+
+The browser pane refuses to register service workers, which is what produced run
+24's misleading `no-sw` reading in the first place, so the live pane could only
+confirm that the new block runs clean on a real page: no throw, `Player`
+reachable, no reload on `controllerchange` with no prior controller, app still
+rendering. The worker behaviour itself is covered by the tests, and T-137's own
+proof that the worker is alive came from real iOS Safari.
