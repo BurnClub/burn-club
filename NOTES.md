@@ -12036,3 +12036,87 @@ Confirmed in a real browser on the real `syncDiagnosticsText()`: record →
 `Error on messages: Failed to fetch`; clear → `Errors this session: none
 recorded yet`; with a set-aside row present the message is kept; with it gone
 the message clears.
+
+## T-139: the overview opened on work that was already done (v176, 2026-12-21)
+
+Tap "Block 3 of 5" mid-workout and the sheet opened at the top of the list,
+which is where the blocks you have **finished** are. The one you are on was
+below the fold. Measured on the live code at 320×568 on QUADS/GLUTES, a real
+five-block workout: block 3 clipped by **18px**, block 4 by **165px**, block 5
+by **375px**. Run 24 measured 65px at 320 and 17px at 375 on a different
+workout; the exact number depends on how the exercise names wrap, which is also
+why the clip shrinks faster than the card grows between the two sizes.
+
+Not a T-129 regression — the timer-screen pill opens the same sheet through the
+same function, and did before the transition pill was wired up.
+
+The sheet exists for **"the shape of what is left"** — its own comment says so,
+and opening it on what is already done is the opposite. So
+`scrollOverviewToCurrent()` brings the current block to the top of the list,
+with everything still to come below it and a 28px sliver of the block before it
+still showing, so the sheet reads as scrollable rather than as if it starts
+there. That sliver is the T-89 lesson: content clipped with nothing on screen
+saying it is there reads as a broken button.
+
+**It does nothing when the current block is already whole on screen.** Block 1
+always is, and at 375×812 so were blocks 1–4 of that workout — `scrollTop`
+stayed 0 and the sheet opened exactly as before. Scrolling then would push the
+workout's title off the top for no gain, which is a second bug rather than half
+a fix.
+
+**After `showOverlay()`, and that is not a detail.** A card that is
+`display:none` has no scroll box: the write is dropped and the browser puts its
+own remembered offset back when the card is shown. The same one-line fix
+written a line too early sat in `openNotebook()` for months doing nothing, and
+it is what made T-89 hard to see. `showOverlay()` also ends by resetting the
+scroll to 0, so this has to come after that too or it is undone.
+
+No special case for a block taller than the card: such a block is never
+"already whole on screen", so it top-aligns, which shows its first moves rather
+than scrolling past them to reach its end. The browser clamps the result, so
+the last block simply goes as far as the sheet goes — measured at 320: blocks 4
+and 5 both stop at `scrollTop` 395 and are fully visible there.
+
+### The player runner could not fail
+
+Found writing this test, and it is the bigger finding. `tests/player/run.sh`
+was `"$JSC" "$f" || fail=1` — jsc's exit code and nothing else. A test file
+prints its own PASS/FAIL lines and then exits 0 whatever they said. **Measured:
+the T-139 fix removed from app.js, nine checks failing on screen, and the suite
+printed "all passing" and exited 0.**
+
+That is the same hole the sync runner's comments describe being burned by twice,
+and worse here than a plain missing check: every player test written before
+today was only ever verified by a person reading the output. The sync runner's
+guards were paid for once already, so they are now in this one too — count the
+`^  FAIL  ` and `^  PASS  ` PREFIXES, refuse a file that threw part way, refuse
+a file that ran no checks at all. Proved both ways: with the fix removed it
+reports "9 failing" and exits 1; with it in place, "all passing", exit 0.
+
+### Verified
+
+`tests/player/the-overview-opens-where-you-are.test.js` — 13 checks, **8 fail
+on pre-fix**, lifting the real `openWorkoutOverview` and `scrollOverviewToCurrent`
+and running them against a small layout model. The model reproduces the two
+things that make this subtle: a hidden card ignores a `scrollTop` write and is
+reset to 0 when shown, and `getBoundingClientRect` answers relative to the card
+after scrolling. `OVERVIEW_PEEK` is lifted from app.js rather than copied, so a
+change to it shows up here instead of being absorbed by a stand-in — the
+mistake `transition-thumbnails.test.js` made in T-132.
+
+Two of my own fixtures were wrong first and had to be rebuilt: four 150px
+blocks fit inside a 466 card, so the very first check passed on the UNFIXED
+code. Heights are now chosen to reproduce the measured clips, with a comment
+saying they are constructed rather than live.
+
+Each guard then proved on its own: no peek fails 3, dropping the
+already-on-screen guard fails 1, scrolling the minimum to uncover the block
+instead of to the top fails 4, calling it a line too early (the T-89 trap)
+fails 10, removing the call fails 9.
+
+Then measured in a real browser on real content at both sizes, with
+`Player.index` walked through the app's own phase list rather than stubbed —
+the table above is from that run. One artifact worth knowing if the screenshot
+is ever revisited: setting `Player.index` directly does not re-render the block
+pill, so it read "Block 1 of 5" behind a sheet correctly showing block 3. That
+is the fixture, not the app.

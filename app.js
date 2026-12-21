@@ -6838,6 +6838,52 @@ function openWorkoutOverview() {
   }).join("");
 
   showOverlay("overview-overlay");
+  scrollOverviewToCurrent();
+}
+
+// THE SHEET OPENED ON WORK THAT WAS ALREADY DONE (tester T-139).
+//
+// The list opens at the top, which is where the FINISHED blocks are. The one
+// the member is on was below the fold: 65px past the card's bottom edge at
+// 320x568, and 17px at 375x812 — the worse of the two, because a sheet that
+// looks whole gives nobody a reason to scroll. Not a T-129 regression: the
+// timer-screen pill opens the same sheet through the same function and did
+// before the transition pill was wired up.
+//
+// The sheet is for "the shape of what is left" — the comment above says so —
+// so the block the member is on goes to the top of the list, with everything
+// still to come below it.
+//
+// AFTER showOverlay(), and that is not a detail. A card that is display:none
+// has no scroll box: the write is dropped and the browser puts its own
+// remembered offset back when the card is shown. The same one-line fix written
+// a line too early sat in openNotebook() for months doing nothing, and it is
+// what made T-89 hard to see. showOverlay() ends by resetting the scroll to 0,
+// so this has to come after that too, or it is undone.
+const OVERVIEW_PEEK = 28;
+
+function scrollOverviewToCurrent() {
+  const card = document.querySelector("#overview-overlay .overview-card");
+  const current = card && card.querySelector(".overview-block.is-current");
+  if (!current) return;
+  const cardBox = card.getBoundingClientRect();
+  const box = current.getBoundingClientRect();
+  // Already whole on screen — block 1 always is, and often block 2 on a big
+  // phone. Scrolling then would push the workout's title off the top for
+  // nothing, which is a second bug, not half a fix.
+  if (box.top >= cardBox.top && box.bottom <= cardBox.bottom) return;
+  // A relative move: getBoundingClientRect has already accounted for wherever
+  // the card is scrolled to. OVERVIEW_PEEK leaves a sliver of the block before
+  // showing, so the sheet still reads as scrollable rather than looking like
+  // it starts here — content clipped with nothing on screen saying it is there
+  // is exactly what read as a broken button in T-89.
+  //
+  // No special case for a block taller than the card: such a block is never
+  // "already whole on screen", so it top-aligns, which shows its first moves
+  // rather than scrolling past them to reach its end. The browser clamps the
+  // result to the scrollable range, so the last block simply goes as far as
+  // the sheet goes.
+  card.scrollTop += box.top - cardBox.top - OVERVIEW_PEEK;
 }
 
 function closeWorkoutOverview() {
