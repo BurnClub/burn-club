@@ -11940,3 +11940,99 @@ confirm that the new block runs clean on a real page: no throw, `Player`
 reachable, no reload on `controllerchange` with no prior controller, app still
 rendering. The worker behaviour itself is covered by the tests, and T-137's own
 proof that the worker is alive came from real iOS Safari.
+
+## T-136: a sync error outlived the failure that caused it (v175, 2026-12-20)
+
+Run 24 found **"Error on messages: Failed to fetch"** still sitting on Backup &
+Sync long after one dropped poll, with every poll since having worked. The
+screen a member opens to ask *is my data safe?* was answering with something
+that had stopped being true minutes earlier.
+
+**`recordSyncError()` had no other half.** Nothing was wrong with recording the
+failure — that store exists so a member can ask why, and `console.warn` is
+invisible on a phone. What was missing is that **a later success for the same
+table is proof the failure is over**, and the only code acting on that was the
+generic `pushRows`/`pushReplace`/`tidy` paths, each with its own inline
+`delete SYNC_STATE.errors[table]`. Every hand-written push and pull in the file
+recorded and never cleared.
+
+So messages was not a special case — it is just where a member notices, because
+a poll that fails once and then works is an ordinary day.
+
+### The fix: one function, because of the exception
+
+`clearSyncError(table)`, beside `recordSyncError`, and the five inline deletes
+now call it. One function rather than six more `delete`s because there is a rule
+to keep: **a table still holding a row the server set aside keeps its message.**
+That message is not about the last request — it is about a record still stuck on
+this phone, and it is the only place anyone can see that. The other rows in the
+same table go on pushing fine, so a success says nothing about it. That
+exemption used to live inline at the `pushRows` success and nowhere else.
+
+Called on the success path of: `fetchMessages`, `pushMessage`, `pushCoachNote`
+(including the `23505` duplicate, which means a previous attempt *did* land),
+`pushPreferences`, `pushHealthProfile`, `clearDeletedCompletions`,
+`pushSessionNotes`, and a `drainSyncQueue` pass that got all the way through.
+
+### Two more faces of the same cause, found while fixing it
+
+Chris asked for T-136, which is `messages`. Checking the other call sites turned
+up the identical lie in two further shapes, both fixed here, both now pinned:
+
+**`setItemOrRecord` never cleared `"device storage"`.** A phone that was full
+this morning and has had its camera roll cleared out since would still be
+reported as a phone with a storage problem, for ever. A write that works now
+disproves the last one that did not.
+
+**`pushStore` recorded under one key and cleared under another.** Its catch
+records under `name`, the STORE name — which is right, since the dirty list on
+Backup & Sync is written in store names. But the generic push paths clear under
+the TABLE name, and for **five of the seven stores those differ**:
+`dailyStats`/`daily_stats`, `myHabits`/`member_habits`,
+`savedWorkouts`/`saved_workouts`, `showcasedPRs`/`showcased_prs`,
+`benchmarkResults`/`benchmark_results`. An exception during one of those left a
+message no success could ever reach — T-136 again, wearing a different key
+rather than missing one. Split into a four-line `pushStore` wrapper over
+`pushStoreOnce`, so one place knows the rule; `PUSH_HELD` passes through
+untouched, because a push waiting to be allowed up has not succeeded.
+
+### The harness had a blind side
+
+`FAIL_TABLE` in `mock-supabase.js` only failed **reads** — the check sat after
+the insert/delete branches in `then` and nowhere near `upsert` or
+`maybeSingle`, so a test could make a poll fail but not a send. A table that is
+unreachable is unreachable in both directions, and the missing half is exactly
+the half T-136's push paths needed. It now fails writes too, and an insert
+against a failing table no longer lands its rows and errors only on the reply.
+The two existing `FAIL_TABLE` tests were re-run unchanged and still pass.
+
+### A correct pin that broke on the rename
+
+`a-deleted-workout-stays-deleted.test.js` slices source from
+`"async function pushStore("`, which after the split stops at the end of the
+four-line wrapper — a pin that would have gone on passing while looking at the
+wrong function. Repointed at `pushStoreOnce`, and proved still live: removing
+the `clearDeletedCompletions` call from the body fails it, along with six
+behavioural checks.
+
+### Verified
+
+`tests/sync/an-error-that-is-over-stops-being-shown.test.js` — 21 checks,
+**10 fail on pre-fix**, driving the real `sync.js` against the mock server.
+Each guard then proved on its own: dropping the set-aside exemption fails 1,
+making the clear global instead of per-table fails 1, `fetchMessages` not
+clearing fails 4, `pushMessage` not clearing fails 1, the `pushStore` wrapper
+not clearing fails 2, the wrapper clearing on `PUSH_HELD` fails 1,
+`setItemOrRecord` not clearing fails 1.
+
+One of its own checks failed first for a reason that was **the test's fault, not
+the code's**: the `dailyStats` fixture was `{}` where that store holds an array,
+so `toRows` threw and the push genuinely failed with a fresh exception. A real
+row now, deliberately not an empty list — an empty list short-circuits inside
+`pushRows` and never reaches the server, which would make the check pass with
+nothing having been pushed.
+
+Confirmed in a real browser on the real `syncDiagnosticsText()`: record →
+`Error on messages: Failed to fetch`; clear → `Errors this session: none
+recorded yet`; with a set-aside row present the message is kept; with it gone
+the message clears.

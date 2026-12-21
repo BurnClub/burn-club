@@ -140,7 +140,12 @@ function saveCompletionDeletes(settled) {
   check(/if \(!gone\.length\) return true;/.test(fn),
     "and none of them is issued with an empty id list");
 
-  var push = CODE.slice(CODE.indexOf("async function pushStore("));
+  // pushStoreOnce, not pushStore: T-136's fix split the entry point off as a
+  // four-line wrapper (it clears the store's sync error on a clean push, which
+  // has to happen under the STORE name, not the table name). This pin wants the
+  // BODY, and slicing from "async function pushStore(" now stops at the end of
+  // the wrapper — which is a pin that passes by looking at the wrong function.
+  var push = CODE.slice(CODE.indexOf("async function pushStoreOnce("));
   push = push.slice(0, push.indexOf("\n}"));
   check(/name === "completions" && !\(await clearDeletedCompletions\(\)\)/.test(push),
     "the deletions run BEFORE the upsert, and the generic path below still "

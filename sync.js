@@ -21,6 +21,31 @@ function recordSyncError(table, message) {
   SYNC_STATE.errors[table] = { message, at: new Date().toISOString() };
   console.warn(`[sync] ${table}:`, message);
 }
+// THE OTHER HALF, WHICH DID NOT EXIST (tester T-136).
+//
+// Run 24 found "Error on messages: Failed to fetch" still sitting on Backup &
+// Sync long after one dropped poll, with every poll since having worked. The
+// screen a member opens to ask "is my data safe?" was answering with something
+// that had stopped being true minutes earlier.
+//
+// Nothing was wrong with recording it. What was missing is that a later
+// success for the same table is PROOF the failure is over, and only the
+// generic pushRows/pushReplace/tidy paths acted on that — with an inline
+// `delete` each, so every hand-written push and pull in this file (messages
+// both ways, coach_notes, member_preferences, health_profile, the delete
+// paths) recorded and never cleared. messages is simply where a member
+// notices, because a poll that fails once and then works is an ordinary day.
+//
+// One function rather than six more `delete`s, because of the exception:
+function clearSyncError(table) {
+  // A table still holding a row the server set aside KEEPS its message. That
+  // message is not about the last request — it is about a record that is still
+  // stuck on this phone, and it is the only place the member or Chris can see
+  // that. The other rows in the same table go on pushing fine, so a success
+  // here says nothing about it.
+  if (typeof REFUSED_ROWS !== "undefined" && REFUSED_ROWS[table] && REFUSED_ROWS[table].size) return;
+  delete SYNC_STATE.errors[table];
+}
 function syncStatus() {
   return { queued: [...SYNC_STATE.queue], failures: SYNC_STATE.failures || 0,
            online: SYNC_STATE.online, errors: SYNC_STATE.errors };
@@ -834,7 +859,10 @@ function loadDirty() {
 // out, because a dirty set that failed to write means this page is now the only
 // thing that knows there is work waiting: after a reload, nothing re-queues it.
 function setItemOrRecord(key, value, what) {
-  try { localStorage.setItem(key, value); return true; }
+  // A write that works disproves the last one that did not, same rule as every
+  // other table (T-136). A phone that was full in the morning and has had its
+  // camera roll cleared out since is not a phone with a storage problem.
+  try { localStorage.setItem(key, value); clearSyncError(what); return true; }
   catch (e) {
     recordSyncError(what, "could not write to this device's storage: " + ((e && e.name) || e));
     return false;
@@ -1041,6 +1069,8 @@ async function drainSyncQueue() {
     } else {
       SYNC_STATE.online = true;
       SYNC_STATE.failures = 0;
+      // A pass that got all the way through disproves the last one that threw.
+      clearSyncError("sync");
       // Not while something is merely waiting to be allowed up: the work really
       // is still only on this phone, so the clock it starts stays honest. It is
       // cleared the moment the hold lifts and the push lands.
@@ -1077,7 +1107,28 @@ async function drainSyncQueue() {
   if (again) drainSyncQueue();
 }
 
+// RECORDED UNDER ONE KEY, CLEARED UNDER ANOTHER (found fixing T-136).
+//
+// The catch below records under `name`, the STORE name, which is right: the
+// store names are what the dirty list on Backup & Sync is written in. But the
+// generic push paths clear under the TABLE name, and for five of the seven
+// stores those differ — dailyStats/daily_stats, myHabits/member_habits,
+// savedWorkouts/saved_workouts, showcasedPRs/showcased_prs,
+// benchmarkResults/benchmark_results. So an exception during one of those left
+// a message no success could ever reach, which is T-136 again wearing a
+// different key rather than missing one.
+//
+// A wrapper rather than a clear before each of the seven returns inside: one
+// place that knows the rule cannot drift out of step with itself, and PUSH_HELD
+// has to pass through untouched — a push waiting to be allowed up has not
+// succeeded and must not clear anything.
 async function pushStore(name) {
+  const result = await pushStoreOnce(name);
+  if (result === true) clearSyncError(name);
+  return result;
+}
+
+async function pushStoreOnce(name) {
   if (!SB || !AUTH_MEMBER) return true;
   // Not from a device that has never pulled (tester T-50). Pushing a
   // replacing store DELETES everything the member has in that table first,
@@ -1474,7 +1525,7 @@ async function pushRowsSplitting(table, rows, onConflict, run) {
   if (!error) {
     // A table still holding a set-aside row keeps its message: it is the only
     // place the member or Chris can see that something did not make it.
-    if (!(REFUSED_ROWS[table] && REFUSED_ROWS[table].size)) delete SYNC_STATE.errors[table];
+    clearSyncError(table);
     return true;
   }
   if (!isRowRefusal(error)) { recordSyncError(table, error.message); return false; }
@@ -1550,7 +1601,7 @@ async function pushReplace(table, rows, key) {
   if (!rows.length) {
     const { error } = await SB.from(table).delete().eq("member_id", AUTH_MEMBER.id);
     if (error) { recordSyncError(table, "clear: " + error.message); return false; }
-    delete SYNC_STATE.errors[table];
+    clearSyncError(table);
     return true;
   }
 
@@ -1561,7 +1612,7 @@ async function pushReplace(table, rows, key) {
   if (!idCols.length) {
     const { error } = await SB.from(table).upsert(rows, { onConflict: key });
     if (error) { recordSyncError(table, error.message); return false; }
-    delete SYNC_STATE.errors[table];
+    clearSyncError(table);
     return true;
   }
 
@@ -1583,7 +1634,7 @@ async function pushReplace(table, rows, key) {
   const identity = (r) => idCols.map((c) => String(r[c])).join("\u0000");
   const keep = new Set(rows.map(identity));
   const stale = (existing || []).filter((r) => !keep.has(identity(r)));
-  if (!stale.length) { delete SYNC_STATE.errors[table]; return true; }
+  if (!stale.length) { clearSyncError(table); return true; }
 
   // 3. Remove exactly those, named one by one — never "everything for this
   //    member", which is the shape that caused this.
@@ -1604,7 +1655,7 @@ async function pushReplace(table, rows, key) {
       if (error) { recordSyncError(table, "tidy: " + error.message); return false; }
     }
   }
-  delete SYNC_STATE.errors[table];
+  clearSyncError(table);
   return true;
 }
 
@@ -1676,6 +1727,7 @@ async function clearDeletedCompletions() {
   if (notes.error) { recordSyncError("session_notes", "remove: " + notes.error.message); return false; }
   const done = await scoped("completions", "client_id");
   if (done.error) { recordSyncError("completions", "remove: " + done.error.message); return false; }
+  ["lifts", "session_notes", "completions"].forEach(clearSyncError);
   // Belt and braces, and PROVEN REDUNDANT: removing this line changes no test,
   // because naming `gone` below is what actually settles them. Kept only
   // because pushSessionNotes has the same pair and one of the two behaving
@@ -1696,6 +1748,7 @@ async function pushSessionNotes() {
       .eq("member_id", AUTH_MEMBER.id)
       .in("completion_client_id", gone);
     if (error) { recordSyncError("session_notes", "remove: " + error.message); return false; }
+    clearSyncError("session_notes");
     SESSION_NOTE_DELETES = SESSION_NOTE_DELETES.filter((id) => gone.indexOf(id) === -1);
     // `gone` has to be named: the save merges with what is on disk, and a
     // union on its own would read these settled ids straight back off it.
@@ -1718,6 +1771,7 @@ async function pushPreferences() {
   };
   const { error } = await SB.from("member_preferences").upsert(row, { onConflict: "member_id" });
   if (error) { recordSyncError("member_preferences", error.message); return false; }
+  clearSyncError("member_preferences");
   return true;
 }
 
@@ -1778,6 +1832,7 @@ async function pushHealthProfile() {
     .upsert({ member_id: AUTH_MEMBER.id, profile, updated_at: new Date().toISOString() },
             { onConflict: "member_id" });
   if (error) { recordSyncError("health_profile", error.message); return false; }
+  clearSyncError("health_profile");
   return true;
 }
 
@@ -1893,8 +1948,9 @@ async function pushCoachNote(clientId, body) {
   if (!SB || !AUTH_MEMBER) return false;
   const { error } = await SB.from("coach_notes")
     .insert({ member_id: AUTH_MEMBER.id, client_id: clientId, body });
-  if (!error) return true;
-  if (String(error.code) === "23505") return true; // unique violation — already there
+  if (!error) { clearSyncError("coach_notes"); return true; }
+  // A duplicate means a previous attempt DID land, so it clears too.
+  if (String(error.code) === "23505") { clearSyncError("coach_notes"); return true; }
   recordSyncError("coach_notes", error.message);
   return false;
 }
@@ -1944,6 +2000,7 @@ async function fetchMessages(conversationIds) {
   perThread.forEach((r) => r.rows.forEach((row) => {
     messages.push(messageFromRow(row, reads[row.conversation_id]));
   }));
+  clearSyncError("messages");
   return { ok: true, messages };
 }
 
@@ -1966,6 +2023,7 @@ async function pushMessage({ conversationId, kind, memberId, programId, groupId,
   };
   const { data, error } = await SB.from("messages").insert(row).select().maybeSingle();
   if (error) { recordSyncError("messages", error.message); return { ok: false, reason: error.message }; }
+  clearSyncError("messages");
   return { ok: true, message: messageFromRow(data, null) };
 }
 

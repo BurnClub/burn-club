@@ -3,9 +3,19 @@
 // caller did not ask for, applied silently, with no error and nothing in the
 // response to say it happened. null means no ceiling.
 var MOCK_MAX_ROWS = null;
-// Set by a test to make one table's reads fail, so code can be checked for
-// what it says when it does not know, rather than only when it does.
+// Set by a test to make one table fail, so code can be checked for what it
+// says when it does not know, rather than only when it does.
+//
+// READS AND WRITES BOTH, since 2026-12-20. It used to be reads only — the
+// check sat after the insert/delete branches in `then` and nowhere near
+// upsert or maybeSingle — so a test could not make a SEND fail, only a poll.
+// A table that is unreachable is unreachable in both directions, and the half
+// that was missing is exactly the half T-136's push paths needed.
 var FAIL_TABLE = null;
+function mockFailure(t) {
+  if (!FAIL_TABLE || t !== FAIL_TABLE) return null;
+  return { data: null, error: { message: "mock failure on " + t } };
+}
 // to drive the real sync.js. The "server" is shared; each "device" gets its
 // own localStorage, which is the thing that differed between phone and PC.
 var SERVER = {};
@@ -46,6 +56,8 @@ Q.prototype.eq = function (col, val) { (this.eqs = this.eqs || []).push([col, va
 Q.prototype.in = function (col, vals) { this.inf = [col, vals]; return this; };
 Q.prototype.limit = function (n) { this.lim = n; return this; };
 Q.prototype.maybeSingle = function () {
+  var bad = mockFailure(this.t);
+  if (bad) return Promise.resolve(bad);
   // After an insert, "the single row" is the one just written — that is what
   // .insert().select().maybeSingle() means, and what pushMessage reads back.
   var r = this.op === "insert" ? (this.inserted[this.inserted.length - 1] || null)
@@ -53,6 +65,8 @@ Q.prototype.maybeSingle = function () {
   return Promise.resolve({ data: r, error: null });
 };
 Q.prototype.upsert = function (rows, opt) {
+  var bad = mockFailure(this.t);
+  if (bad) return Promise.resolve({ error: bad.error });
   var keys = (opt && opt.onConflict || "").split(",");
   var arr = tbl(this.t);
   (Array.isArray(rows) ? rows : [rows]).forEach(function (row) {
@@ -68,6 +82,9 @@ Q.prototype.upsert = function (rows, opt) {
 Q.prototype.insert = function (rows) {
   var a = tbl(this.t);
   this.op = "insert";
+  // Nothing reaches a table that is failing. Without this the rows landed and
+  // only the REPLY errored, which is a different bug from the one being tested.
+  if (mockFailure(this.t)) { this.inserted = []; return this; }
   this.inserted = (Array.isArray(rows) ? rows : [rows]).map(function (r) {
     var row = Object.assign({ id: a.length + 1, created_at: new Date().toISOString() }, r);
     a.push(row);
@@ -78,6 +95,9 @@ Q.prototype.insert = function (rows) {
 Q.prototype.delete = function () { this.op = "delete"; return this; };
 Q.prototype.then = function (res) {
   var self = this;
+  var bad = mockFailure(this.t);
+  if (bad) return Promise.resolve(this.op === "insert" || this.op === "delete"
+    ? { error: bad.error } : bad).then(res);
   if (this.op === "insert") {
     return Promise.resolve({ data: this.inserted.slice(), error: null }).then(res);
   }
