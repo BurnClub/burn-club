@@ -374,3 +374,21 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       `sissy-squat` was added to the library 2026-12-18 and has never had
       one; `barbell-hip-thrusts` predates it. The filename IS the id, so
       they want to be `sissy-squat.mp4` and `barbell-hip-thrusts.mp4`.
+
+- [ ] **Link the privacy policy and terms from the app.** `privacy.html` and
+      `terms.html` now exist at the repo root and are served from Pages, but
+      nothing in the app points at them. They want a line on the login screen
+      and a row in Profile. Touches `index.html`, so it needs a `CACHE` bump.
+- [ ] **Replace the Payment section of `terms.html` when pricing is decided.**
+      It currently says, truthfully, that Burn Club is free to invited
+      members while in testing and that terms will be published here before
+      anyone is asked to pay. That is publishable as it stands, but it stops
+      being true the day a price exists.
+- [ ] **Referral links point at a domain that serves nothing.**
+      `app.js:4349` builds `https://burnclub.app/join?ref=<code>`.
+      `burnclub.app` is registered and sitting on AWS Route 53 nameservers,
+      but it has **no A record**, so every referral link a member shares is
+      dead today. Either point the domain at the app (it is also the
+      "point a real domain at the app" item on Chris's go-live list) or stop
+      generating the link until it resolves. Worth checking the domain is
+      actually his before building on it.

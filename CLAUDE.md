@@ -25,8 +25,11 @@ without it breaking. Not "no bugs" — no breakage in normal use.
 - **Verify the deploy, not just the push.** Hash the live files against local
   (~45s for the CDN to catch up). A successful push is not a successful
   deploy.
-- An open page never self-updates — nothing calls `registration.update()`.
-  The lag for an open tab is one navigation.
+- An open page checks for a new version when it comes back to the
+  foreground (throttled to once a minute), and reloads itself once the new
+  worker takes over — but **never during a workout**, and never on a first
+  visit. Changed in v174; before that nothing called `registration.update()`
+  and the lag for an open tab was one navigation.
 
 ## Git
 
