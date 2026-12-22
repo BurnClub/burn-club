@@ -901,6 +901,24 @@
         <button class="btn-primary" id="new-member-btn">+ Add Member</button>
       </header>
 
+      <!-- Trial requests from the join page. Hidden entirely when empty: an
+           empty panel at the top of Members would be noise on every visit for
+           something that arrives occasionally.
+
+           The two-stage buttons are deliberate. Admin cannot create an auth
+           user - the publishable key is not allowed to, and correctly so - so
+           "Copy email" does the mechanical half and "Mark invited" records
+           that it actually happened. One button doing both would write
+           "invited" for a request nobody finished, and a roster that lies
+           about who has an account is worse than one that says nothing. -->
+      <div class="trial-requests" id="trial-requests-panel" style="display:none;">
+        <div class="trial-requests-head">
+          <h2>Trial requests <span class="trial-requests-count" id="trial-requests-count">0</span></h2>
+          <p id="trial-requests-note">From the invite link. Creating the account is still a Supabase step.</p>
+        </div>
+        <div id="trial-requests-list"></div>
+      </div>
+
       <div class="filter-row">
         <button class="pill-filter active" data-action="member-status-filter" data-status="all">All</button>
         <button class="pill-filter" data-action="member-status-filter" data-status="active">Active</button>

@@ -5661,6 +5661,10 @@ function enterAdmin() {
     .then(loadServerMessages)
     .then(startAdminInboxPoll)
     .catch((e) => console.warn("[admin] inbox:", e));
+  // Deliberately not chained onto the above: a failure fetching requests must
+  // not stop messages loading, and a failure there must not hide the fact
+  // that somebody asked to join.
+  loadTrialRequests().catch((e) => console.warn("[admin] trial requests:", e));
 }
 
 async function adminSignOut() {
@@ -6109,6 +6113,10 @@ document.addEventListener("click", (e) => {
   if (!el) return;
   const action = el.dataset.action;
   const bi = Number(el.dataset.blockIndex);
+
+  if (action === "trial-copy") { copyTrialRequestEmail(el.dataset.id); return; }
+  if (action === "trial-invited") { setTrialRequestStatus(el.dataset.id, "invited"); return; }
+  if (action === "trial-dismiss") { setTrialRequestStatus(el.dataset.id, "declined"); return; }
 
   if (action === "add-cardio-block") {
     builderBlocks.push({ type: "cardio-choice", values: defaultBlockValues("cardio-choice") });
@@ -8130,6 +8138,124 @@ function lastSeenLabel(iso, agent) {
   return `<span class="last-active${stale}"${title}>${text}</span>`;
 }
 
+// ---------------------------------------------------------------------------
+// Trial requests (from join.html)
+//
+// Anyone holding an invite link can ask for a free week. Those land in
+// trial_requests, which anon may INSERT into and may NOT read back - the table
+// is a list of email addresses and a readable one is a leak. Staff read it
+// here, which is the point of putting it in admin at all: Kelly should not
+// have to go hunting in the Supabase dashboard to learn that someone asked.
+//
+// Bounded and newest-first for the same reason as the completions scan
+// (T-117): PostgREST applies its own max-rows cap and returns the truncated
+// page with NO error, so an unbounded query quietly stops showing the oldest
+// requests once the table grows - and the oldest request is exactly the person
+// who has been waiting longest. Newest-first means a cap can only ever hide
+// the longest-waiting, and we say so on screen when it bites rather than
+// presenting a partial list as though it were complete.
+const TRIAL_REQUEST_SCAN_ROWS = 200;
+const SUPABASE_USERS_URL =
+  "https://supabase.com/dashboard/project/nuszxjopsxwpywojbrdw/auth/users";
+let TRIAL_REQUESTS = [];
+let TRIAL_REQUESTS_TRUNCATED = false;
+
+async function loadTrialRequests() {
+  if (!adminMessagingLive()) return;
+  const { data, error } = await SB.from("trial_requests")
+    .select("id,email,first_name,referral_code,requested_at")
+    .eq("status", "pending")
+    .order("requested_at", { ascending: false })
+    .limit(TRIAL_REQUEST_SCAN_ROWS);
+  if (error) { console.warn("[admin] trial requests:", error.message); return; }
+  TRIAL_REQUESTS = data || [];
+  TRIAL_REQUESTS_TRUNCATED = TRIAL_REQUESTS.length >= TRIAL_REQUEST_SCAN_ROWS;
+  renderTrialRequests();
+}
+
+function trialRequestAge(iso) {
+  if (!iso) return "";
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return days + " days ago";
+}
+
+function renderTrialRequests() {
+  const panel = document.getElementById("trial-requests-panel");
+  const list = document.getElementById("trial-requests-list");
+  if (!panel || !list) return;
+
+  // Hidden rather than showing "no requests": this is a queue, and an empty
+  // queue is not news. The panel being there at all is the signal.
+  if (!TRIAL_REQUESTS.length) { panel.style.display = "none"; return; }
+  panel.style.display = "";
+
+  document.getElementById("trial-requests-count").textContent = TRIAL_REQUESTS.length;
+  document.getElementById("trial-requests-note").textContent = TRIAL_REQUESTS_TRUNCATED
+    ? "Showing the newest " + TRIAL_REQUEST_SCAN_ROWS + " - there are older requests not listed here."
+    : "From the invite link. Creating the account is still a step in Supabase.";
+
+  list.innerHTML = TRIAL_REQUESTS.map((r) => {
+    const who = r.first_name ? esc(r.first_name) : "(no name given)";
+    const ref = r.referral_code ? " &middot; via " + esc(r.referral_code) : "";
+    return '<div class="trial-request-row">' +
+      '<div class="trial-request-who"><strong>' + who + '</strong>' +
+        '<span>' + esc(r.email) + '</span></div>' +
+      '<div class="trial-request-meta">' + esc(trialRequestAge(r.requested_at)) + ref + '</div>' +
+      '<div class="trial-request-actions">' +
+        '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-invited" data-id="' + esc(r.id) + '">Mark invited</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>' +
+      '</div>' +
+      '<span class="trial-request-flash" data-flash="' + esc(r.id) + '"></span>' +
+    '</div>';
+  }).join("");
+}
+
+function flashTrialRequest(id, msg) {
+  const el = document.querySelector('[data-flash="' + id + '"]');
+  if (!el) return;
+  el.textContent = msg;
+  setTimeout(() => { if (el) el.textContent = ""; }, 4000);
+}
+
+// Copies the address and opens the Supabase users page. It deliberately does
+// NOT mark the request invited - see the comment on the panel in index.html.
+async function copyTrialRequestEmail(id) {
+  const req = TRIAL_REQUESTS.find((r) => r.id === id);
+  if (!req) return;
+  try {
+    await navigator.clipboard.writeText(req.email);
+    flashTrialRequest(id, "Copied");
+  } catch (e) {
+    // A blocked clipboard must not cost the address. Show it so it can be
+    // copied by hand rather than failing silently.
+    window.prompt("Copy this address:", req.email);
+  }
+  window.open(SUPABASE_USERS_URL, "_blank", "noopener");
+}
+
+async function setTrialRequestStatus(id, status) {
+  const req = TRIAL_REQUESTS.find((r) => r.id === id);
+  if (!req) return;
+  if (status === "declined" &&
+      !confirm("Dismiss the request from " + req.email + "?\n\nIt stays in the table but leaves this list.")) return;
+
+  const { data: u } = await SB.auth.getUser();
+  const { error } = await SB.from("trial_requests")
+    .update({ status: status, handled_at: new Date().toISOString(), handled_by: u && u.user ? u.user.id : null })
+    .eq("id", id);
+  if (error) {
+    console.warn("[admin] trial request update:", error.message);
+    alert("Could not update that request: " + error.message);
+    return;
+  }
+  // Re-read rather than splicing the row out locally: the list must reflect
+  // what the database actually holds, not what we hoped the write did.
+  await loadTrialRequests();
+}
+
 function renderMemberTable() {
   const programFilter = document.getElementById("member-program-filter").value;
   const filtered = MEMBERS.filter((m) => {
@@ -8451,6 +8577,8 @@ function openMemberModal() {
       "Supabase dashboard → Authentication → Users → Add user → " +
       "\"Send invite\". They appear in this list as soon as the account " +
       "exists, and you set their program by clicking their row.\n\n" +
+      "Requests from the invite link show up in the Trial requests panel at "
+      + "the top of this page, with the address ready to copy.\n\n" +
       "(A real invite button needs a server-side function — it is on the list " +
       "with the Shopify checkout flow.)"
     );
