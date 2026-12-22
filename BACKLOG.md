@@ -384,11 +384,18 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       members while in testing and that terms will be published here before
       anyone is asked to pay. That is publishable as it stands, but it stops
       being true the day a price exists.
-- [ ] **Referral links point at a domain that serves nothing.**
-      `app.js:4349` builds `https://burnclub.app/join?ref=<code>`.
-      `burnclub.app` is registered and sitting on AWS Route 53 nameservers,
-      but it has **no A record**, so every referral link a member shares is
-      dead today. Either point the domain at the app (it is also the
-      "point a real domain at the app" item on Chris's go-live list) or stop
-      generating the link until it resolves. Worth checking the domain is
-      actually his before building on it.
+- [ ] **Referral links point at a domain we do not own.** `app.js:4349`
+      builds `https://burnclub.app/join?ref=<code>`. Checked 21 December:
+      that domain was registered 1 July 2022 through Google Domains (now
+      Squarespace Domains II), expires 1 July 2027, and is set up for a
+      Firebase project called `burnclub` with Google Workspace MX — a stack
+      that matches nothing here. The Burn Club project itself only starts
+      around August 2026. Nothing for it appears in Kelly's mailbox, though
+      Chris's own worthitcandy.com mail was not searched; the definitive
+      check is whether the hosted zone is in his AWS Route 53 account.
+      It currently has no A record so the link is merely dead, but **if the
+      owner ever serves a site there, Burn Club referral links start
+      delivering members to a stranger**. Either repoint it at whatever
+      domain is actually acquired, or stop generating the link until there
+      is one. Available as of 21 December: `burn.club`, `burnclub.fit`,
+      `joinburnclub.com`, `burnclubapp.com`, `theburnclub.app`.
