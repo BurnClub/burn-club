@@ -384,18 +384,28 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       members while in testing and that terms will be published here before
       anyone is asked to pay. That is publishable as it stands, but it stops
       being true the day a price exists.
-- [ ] **Referral links point at a domain we do not own.** `app.js:4349`
-      builds `https://burnclub.app/join?ref=<code>`. Checked 21 December:
-      that domain was registered 1 July 2022 through Google Domains (now
-      Squarespace Domains II), expires 1 July 2027, and is set up for a
-      Firebase project called `burnclub` with Google Workspace MX — a stack
-      that matches nothing here. The Burn Club project itself only starts
-      around August 2026. Nothing for it appears in Kelly's mailbox, though
-      Chris's own worthitcandy.com mail was not searched; the definitive
-      check is whether the hosted zone is in his AWS Route 53 account.
-      It currently has no A record so the link is merely dead, but **if the
-      owner ever serves a site there, Burn Club referral links start
-      delivering members to a stranger**. Either repoint it at whatever
-      domain is actually acquired, or stop generating the link until there
-      is one. Available as of 21 December: `burn.club`, `burnclub.fit`,
-      `joinburnclub.com`, `burnclubapp.com`, `theburnclub.app`.
+- [ ] **The join page does not say who invited you.** `join.html` shows a
+      neutral "You've been invited" badge because the referral code is just
+      the member's name with the spaces stripped (`referralCodeFor` in
+      `app.js`), so `KELLYYAGER-BURN` cannot be turned back into "Kelly
+      Yager". Naming the referrer is the single biggest conversion lever on
+      a referral page. Fix by changing the code format to carry a display
+      name, or by adding a `security definer` function that maps a code to
+      one first name. The code is also guessable and not unique, so it is
+      an identifier for admin's benefit, not a token.
+- [ ] **A real invite button in admin needs a server-side function.** Chris
+      asked for member creation to live in admin rather than half there and
+      half in the Supabase dashboard. The blocker is already documented at
+      `admin/app.js:8441`: the publishable key cannot create auth users, so
+      this needs an Edge Function holding the service key — the same piece
+      the Shopify checkout flow will need. Worth building once, for both.
+      Until then admin can list `trial_requests` and hand off to the
+      dashboard.
+- [ ] **Trial mechanics are a project, blocked on the purchase destination.**
+      `join.html` captures a request and Kelly creates the account by hand.
+      Automating it means self-signup, trial state on the member record,
+      access gating and expiry behaviour — and all of those encode decisions
+      that depend on where someone buys. Do not build it before that is
+      settled. One decision to hold to regardless: **never hard-delete a
+      lapsed trial account**, because people convert on the sunk cost of
+      what they already logged.

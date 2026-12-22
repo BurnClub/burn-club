@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Your free week — Burn Club</title>
+<meta name="description" content="You've been invited to train with Burn Club free for a week." />
+<meta name="robots" content="noindex" />
+<link rel="stylesheet" href="palette.css" />
+<style>
+/* Inlined rather than a shared stylesheet: this is one standalone page with a
+   layout nothing else uses, and a referral link is the one request where an
+   extra round trip costs a conversion. */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 2rem 1.25rem 4rem;
+  background: var(--cream);
+  color: var(--night);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+}
+main { max-width: 26rem; margin: 0 auto; }
+.eyebrow {
+  margin: 0 0 1.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--persimmon-700);
+}
+.invited {
+  display: inline-block;
+  margin: 0 0 1rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--blue-50);
+  color: var(--blue-800);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+h1 {
+  font-family: Nunito, Inter, sans-serif;
+  font-size: 1.9rem;
+  line-height: 1.25;
+  color: var(--blue-800);
+  margin: 0 0 0.6rem;
+}
+.lede { margin: 0 0 1.5rem; font-size: 1.05rem; color: var(--slate); }
+.included {
+  background: var(--oat);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  margin: 0 0 1.5rem;
+}
+.included h2 { font-family: Inter, sans-serif; font-size: 0.9rem; margin: 0 0 0.7rem; color: var(--night); }
+.included ul { list-style: none; margin: 0; padding: 0; }
+.included li { position: relative; padding-left: 1.6rem; margin-bottom: 0.5rem; font-size: 0.95rem; color: var(--night); }
+.included li:last-child { margin-bottom: 0; }
+.included li::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0.42em;
+  width: 0.5rem; height: 0.85rem;
+  border: solid var(--jade-700);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+label { display: block; font-size: 0.9rem; font-weight: 600; margin: 0 0 0.3rem; }
+input[type="text"], input[type="email"] {
+  width: 100%;
+  padding: 0.75rem 0.85rem;
+  margin: 0 0 1rem;
+  font: inherit;
+  color: var(--night);
+  background: #fff;
+  border: 1px solid var(--jade-200);
+  border-radius: 10px;
+}
+input:focus { outline: 2px solid var(--blue-600); outline-offset: 1px; border-color: var(--blue-600); }
+button {
+  width: 100%;
+  padding: 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--blue-600);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+button:hover { background: var(--blue-800); }
+button[disabled] { opacity: 0.6; cursor: default; }
+.fineprint { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--slate); text-align: center; }
+.error { margin: 0 0 1rem; color: #8A2222; font-size: 0.9rem; font-weight: 600; }
+/* Honeypot. A real person never sees it, so anything typed here is a bot. */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.done { text-align: center; padding: 1.5rem 0; }
+.done h1 { margin-bottom: 0.75rem; }
+[hidden] { display: none !important; }
+footer { max-width: 26rem; margin: 3rem auto 0; font-size: 0.85rem; color: var(--slate); text-align: center; }
+footer a { color: var(--blue-600); margin: 0 0.5rem; }
+@media (prefers-color-scheme: dark) {
+  body { background: var(--night); color: var(--warm-white); }
+  h1 { color: var(--blue-100); }
+  .lede, .fineprint, footer { color: var(--night-muted); }
+  .included { background: var(--night-surface); }
+  .included h2, .included li { color: var(--warm-white); }
+  .included li::before { border-color: var(--jade-400); }
+  .invited { background: var(--night-surface); color: var(--blue-100); }
+  input[type="text"], input[type="email"] { background: var(--night-surface); color: var(--warm-white); border-color: var(--night-surface); }
+  .error { color: var(--persimmon-400); }
+}
+</style>
+</head>
+<body>
+
+<main>
+
+  <div id="form-view">
+    <p class="eyebrow">Burn Club</p>
+    <p class="invited" id="invited-by" hidden></p>
+
+    <h1>Train with us free for a week</h1>
+    <p class="lede">Coached strength programmes you follow on your phone, at home or in the gym.</p>
+
+    <div class="included">
+      <h2>Your free week includes</h2>
+      <ul>
+        <li>Seven days of a full programme</li>
+        <li>Demo videos for every exercise</li>
+        <li>Your weights and progress saved</li>
+      </ul>
+    </div>
+
+    <form id="join-form" novalidate>
+      <p class="error" id="error" hidden></p>
+
+      <label for="first-name">First name</label>
+      <input type="text" id="first-name" name="first-name" autocomplete="given-name" required />
+
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" autocomplete="email" inputmode="email" required />
+
+      <div class="hp" aria-hidden="true">
+        <label for="company">Company</label>
+        <input type="text" id="company" name="company" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <button type="submit" id="submit-btn">Request my free week</button>
+      <p class="fineprint">No card needed. We'll email you a link to get started.</p>
+    </form>
+  </div>
+
+  <div id="done-view" class="done" hidden>
+    <p class="eyebrow">Burn Club</p>
+    <h1>You're on the list</h1>
+    <p class="lede" id="done-note">We'll email you shortly with a link to set up your account and start your free week.</p>
+  </div>
+
+</main>
+
+<footer>
+  <a href="privacy.html">Privacy</a>
+  <a href="terms.html">Terms</a>
+</footer>
+
+<script src="vendor/supabase-js-2.116.0.umd.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var URL_ = "https://nuszxjopsxwpywojbrdw.supabase.co";
+  var KEY = "sb_publishable_hCeLK3T8z-vl_PYMYlPj7Q_EkzjMoLI";
+
+  var params = new URLSearchParams(location.search);
+  var ref = (params.get("ref") || "").slice(0, 60);
+
+  // The code is the referrer's name with the spaces stripped, so it cannot be
+  // turned back into "Kelly Yager". Saying someone invited you is still worth
+  // more than saying nothing, so show that much and keep the code for admin.
+  if (ref) {
+    var badge = document.getElementById("invited-by");
+    badge.textContent = "You've been invited";
+    badge.hidden = false;
+  }
+
+  var form = document.getElementById("join-form");
+  var btn = document.getElementById("submit-btn");
+  var errorEl = document.getElementById("error");
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+  }
+
+  function looksLikeEmail(v) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    errorEl.hidden = true;
+
+    // Anything in the honeypot is a bot. Show the success screen rather than an
+    // error, so a scraper learns nothing about why it failed.
+    if (document.getElementById("company").value) {
+      document.getElementById("form-view").hidden = true;
+      document.getElementById("done-view").hidden = false;
+      return;
+    }
+
+    var firstName = document.getElementById("first-name").value.trim();
+    var email = document.getElementById("email").value.trim();
+
+    if (!firstName) return showError("Enter your first name.");
+    if (!looksLikeEmail(email)) return showError("Enter a valid email address.");
+
+    btn.disabled = true;
+    btn.textContent = "Sending…";
+
+    var sb = supabase.createClient(URL_, KEY, { auth: { persistSession: false } });
+
+    // No .select() on purpose: reading back would need a select policy, and
+    // this table deliberately has none for anonymous visitors.
+    sb.from("trial_requests")
+      .insert({
+        email: email,
+        first_name: firstName,
+        referral_code: ref || null,
+        status: "pending"
+      })
+      .then(function (res) {
+        // 23505 is the one-pending-per-email index. Asking twice is not an
+        // error from the visitor's point of view — they are already on the list.
+        if (res.error && res.error.code !== "23505") {
+          btn.disabled = false;
+          btn.textContent = "Request my free week";
+          showError("Something went wrong. Try again, or email kelly@kellyyager.com.");
+          return;
+        }
+        document.getElementById("form-view").hidden = true;
+        document.getElementById("done-view").hidden = false;
+      });
+  });
+})();
+</script>
+</body>
+</html>

@@ -4346,7 +4346,10 @@ function closeInviteScreen() {
 
 function copyInviteLink() {
   const code = document.getElementById("invite-code").textContent;
-  const link = `https://burnclub.app/join?ref=${code}`;
+  // burnclub.app was never ours — someone else registered it in 2022. The
+  // real domain is burnclub.fit, and join.html is a page that exists, which
+  // /join never was.
+  const link = `https://burnclub.fit/join.html?ref=${encodeURIComponent(code)}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(link).catch(() => {});
   }
