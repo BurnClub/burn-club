@@ -1,0 +1,141 @@
+// Burn Club — invite-member
+//
+// The project's first server-side code. It exists because the admin site is
+// static and the repo is public, so it cannot hold a key that is allowed to
+// create accounts. This function can: Supabase injects the service role key
+// as an environment variable, and it never leaves this file's process.
+//
+// SECURITY, in order of what actually protects anything:
+//
+//   1. The staff check below. This is the real gate. The function asks the
+//      database "is the caller staff?" using the CALLER'S OWN token, so the
+//      answer comes from is_staff() - the same definition every RLS policy in
+//      this project uses. One source of truth for "staff", not two.
+//
+//   2. verify_jwt, which Supabase applies by default. It proves the caller
+//      holds a valid token for this project. It does NOT prove they are staff:
+//      every signed-in member has one. Necessary, nowhere near sufficient.
+//
+//   3. CORS. This protects NOTHING. It is a browser courtesy; curl ignores it
+//      entirely. It is here so the admin page can call the function, not as a
+//      security boundary, and it must never be mistaken for one.
+//
+// redirectTo is deliberately NOT read from the request. If a caller could
+// choose where an invite link lands, this would be an open redirect that hands
+// a single-use auth token to whatever host was named. It is hardcoded.
+
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+
+const SITE = "https://burnclub.fit";
+
+// burnclub.github.io is still served (GitHub 301s it to the custom domain) and
+// localhost is for checking a change before it ships.
+function corsOrigin(origin: string | null): string | null {
+  if (!origin) return null;
+  if (origin === SITE) return origin;
+  if (origin === "https://burnclub.github.io") return origin;
+  if (/^http:\/\/localhost(:\d+)?$/.test(origin)) return origin;
+  if (/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) return origin;
+  return null;
+}
+
+function headersFor(origin: string | null): Record<string, string> {
+  const h: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Vary": "Origin",
+  };
+  const allowed = corsOrigin(origin);
+  if (allowed) {
+    h["Access-Control-Allow-Origin"] = allowed;
+    h["Access-Control-Allow-Headers"] = "authorization, content-type";
+    h["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+  }
+  return h;
+}
+
+function json(body: unknown, status: number, origin: string | null): Response {
+  return new Response(JSON.stringify(body), { status, headers: headersFor(origin) });
+}
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  const origin = req.headers.get("Origin");
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: headersFor(origin) });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Use POST." }, 405, origin);
+  }
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) {
+    // Says what is wrong without naming which secret is missing.
+    console.error("invite-member: environment incomplete");
+    return json({ error: "Function is not configured." }, 500, origin);
+  }
+
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!auth.toLowerCase().startsWith("bearer ")) {
+    return json({ error: "Sign in first." }, 401, origin);
+  }
+
+  // The caller's own token, so is_staff() answers for THEM, not for us.
+  const caller = createClient(url, anonKey, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: who, error: whoErr } = await caller.auth.getUser();
+  if (whoErr || !who?.user) {
+    return json({ error: "Sign in first." }, 401, origin);
+  }
+
+  const { data: staff, error: staffErr } = await caller.rpc("is_staff");
+  if (staffErr) {
+    console.error("invite-member: is_staff failed:", staffErr.message);
+    return json({ error: "Could not check permissions." }, 500, origin);
+  }
+  if (staff !== true) {
+    // Logged with the user id, so an attempt by a signed-in member is visible
+    // rather than silent.
+    console.warn("invite-member: refused non-staff caller", who.user.id);
+    return json({ error: "Staff only." }, 403, origin);
+  }
+
+  let body: { email?: unknown };
+  try {
+    body = await req.json();
+  } catch (_e) {
+    return json({ error: "Expected JSON." }, 400, origin);
+  }
+
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  if (!email || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json({ error: "That does not look like an email address." }, 400, origin);
+  }
+
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: SITE + "/",
+  });
+
+  if (inviteErr) {
+    // An address that already has an account is the commonest case and is not
+    // a failure worth an alarming message - admin says so plainly instead.
+    const msg = String(inviteErr.message || "");
+    const exists = /already been registered|already registered|already exists/i.test(msg);
+    if (exists) {
+      return json({ error: "That address already has an account.", code: "already_exists" }, 409, origin);
+    }
+    console.error("invite-member: invite failed:", msg);
+    return json({ error: msg || "Could not send the invite." }, 400, origin);
+  }
+
+  console.log("invite-member: invited", email, "by", who.user.id);
+  return json({ ok: true, userId: invited?.user?.id ?? null }, 200, origin);
+});

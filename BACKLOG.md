@@ -398,7 +398,13 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       half in the Supabase dashboard. The blocker is already documented at
       `admin/app.js:8441`: the publishable key cannot create auth users, so
       this needs an Edge Function holding the service key — the same piece
-      the Shopify checkout flow will need. Worth building once, for both.
+      the Shopify checkout flow will need. Worth building once, for all
+      three: Garmin needs it too. Starter access to the Garmin Connect
+      Developer Program is **push only** (confirmed on their form and tier
+      table, 2026-12-22) — Garmin POSTs to a webhook URL we own, and a
+      static site has nothing to receive it. Garmin also sends no historical
+      data on Starter, so a member who connects gives us data from that
+      moment forward only.
       Until then admin can list `trial_requests` and hand off to the
       dashboard.
 - [ ] **Trial mechanics are a project, blocked on the purchase destination.**

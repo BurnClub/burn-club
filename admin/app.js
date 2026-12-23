@@ -6114,6 +6114,7 @@ document.addEventListener("click", (e) => {
   const action = el.dataset.action;
   const bi = Number(el.dataset.blockIndex);
 
+  if (action === "trial-invite") { inviteFromTrialRequest(el.dataset.id); return; }
   if (action === "trial-copy") { copyTrialRequestEmail(el.dataset.id); return; }
   if (action === "trial-invited") { setTrialRequestStatus(el.dataset.id, "invited"); return; }
   if (action === "trial-dismiss") { setTrialRequestStatus(el.dataset.id, "declined"); return; }
@@ -8141,6 +8142,41 @@ function lastSeenLabel(iso, agent) {
 }
 
 // ---------------------------------------------------------------------------
+// Inviting a member
+//
+// The admin page cannot create an auth user: the key it holds is not allowed
+// to, and the repo is public so it never can be. The invite-member Edge
+// Function can, and checks is_staff() on the CALLER before it does anything -
+// so this call carries the signed-in staff member's own access token, not an
+// anonymous request. See supabase/functions/invite-member/index.ts.
+const INVITE_FN_URL =
+  "https://nuszxjopsxwpywojbrdw.supabase.co/functions/v1/invite-member";
+
+async function inviteMemberByEmail(email) {
+  const { data: s } = await SB.auth.getSession();
+  const token = s && s.session ? s.session.access_token : null;
+  if (!token) return { ok: false, error: "You are signed out. Sign in again." };
+
+  let res;
+  try {
+    res = await fetch(INVITE_FN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ email: email }),
+    });
+  } catch (e) {
+    // A network failure must not read as "invited" - this is the one outcome
+    // where we genuinely do not know whether the mail went out.
+    return { ok: false, error: "Could not reach the server. Check the connection and try again." };
+  }
+
+  let payload = {};
+  try { payload = await res.json(); } catch (e) { /* non-JSON body handled below */ }
+  if (res.ok) return { ok: true, userId: payload.userId || null };
+  return { ok: false, error: payload.error || ("Invite failed (" + res.status + ")."), code: payload.code };
+}
+
+// ---------------------------------------------------------------------------
 // Trial requests (from join.html)
 //
 // Anyone holding an invite link can ask for a free week. Those land in
@@ -8231,8 +8267,12 @@ function renderTrialRequests() {
       : "asked " + esc(trialRequestAge(r.requested_at)) + ref;
     // Handled rows keep Copy email: the commonest reason to open Invited is to
     // find the address again for someone whose account did not get made.
+    // "Invite" now sends the invite for real, so the old two-stage dance (copy
+    // the address, go to the dashboard, come back and mark it) is gone. Mark
+    // invited stays available for a request handled some other way.
     const actions = pending
-      ? '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
+      ? '<button class="btn-ghost-lg small" data-action="trial-invite" data-id="' + esc(r.id) + '">Invite</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
         '<button class="btn-ghost-lg small" data-action="trial-invited" data-id="' + esc(r.id) + '">Mark invited</button>' +
         '<button class="btn-ghost-lg small" data-action="trial-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>'
       : '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
@@ -8279,6 +8319,32 @@ async function copyTrialRequestEmail(id) {
     window.prompt("Copy this address:", req.email);
   }
   window.open(SUPABASE_USERS_URL, "_blank", "noopener");
+}
+
+// Sends the invite, then marks the request. If the invite goes out and the
+// status write fails, the row stays pending - which is the safe way round: a
+// second Invite on an address that now has an account comes back as
+// "already has an account" rather than mailing them twice.
+async function inviteFromTrialRequest(id) {
+  const req = TRIAL_REQUESTS.find((r) => r.id === id);
+  if (!req) return;
+  if (!confirm("Send a Burn Club invite to " + req.email + "?")) return;
+
+  flashTrialRequest(id, "Sending\u2026");
+  const result = await inviteMemberByEmail(req.email);
+  if (!result.ok) {
+    if (result.code === "already_exists") {
+      flashTrialRequest(id, "");
+      if (confirm(req.email + " already has an account.\n\nMark this request invited?")) {
+        await setTrialRequestStatus(id, "invited");
+      }
+      return;
+    }
+    flashTrialRequest(id, "");
+    alert("Could not invite " + req.email + ":\n\n" + result.error);
+    return;
+  }
+  await setTrialRequestStatus(id, "invited");
 }
 
 async function setTrialRequestStatus(id, status) {
@@ -8613,25 +8679,32 @@ function populateMemberModalPrograms(currentProgramId) {
 }
 
 function openMemberModal() {
-  // Admin cannot create an account, and the honest place to say so is before
-  // a form is filled in rather than after Save. The key this page holds is not
-  // allowed to invite users and open signup is off — both correct. What does
-  // work is already wired: handle_new_user() creates the member row the moment
-  // an auth user exists, so an invite from the dashboard arrives here on its
-  // own. Building a real invite button needs a server-side function with the
-  // service key, which is the same piece the Shopify flow will need — worth
-  // building once, there.
+  // This used to explain that admin could not create an account. It can now:
+  // invite-member runs server-side with the service key and checks is_staff()
+  // on the caller first. The local modal below is still the demo-data path and
+  // is left exactly as it was.
   if (adminMessagingLive()) {
-    alert(
-      "Members are created by inviting them, not here.\n\n" +
-      "Supabase dashboard → Authentication → Users → Add user → " +
-      "\"Send invite\". They appear in this list as soon as the account " +
-      "exists, and you set their program by clicking their row.\n\n" +
-      "Requests from the invite link are in the Requests section, with the "
-      + "address ready to copy.\n\n" +
-      "(A real invite button needs a server-side function — it is on the list " +
-      "with the Shopify checkout flow.)"
-    );
+    const email = (window.prompt(
+      "Invite a new member.\n\nThey get an email with a link to set their own password, " +
+      "and appear in this list as soon as the account exists."
+    ) || "").trim();
+    if (!email) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      alert("That does not look like an email address.");
+      return;
+    }
+    inviteMemberByEmail(email).then((result) => {
+      if (result.ok) {
+        alert("Invite sent to " + email + ".");
+        // handle_new_user() has already made the member row, so a reload shows
+        // them without anything else being written here.
+        loadRealMembers();
+        return;
+      }
+      alert(result.code === "already_exists"
+        ? email + " already has an account."
+        : "Could not invite " + email + ":\n\n" + result.error);
+    });
     return;
   }
   editingMemberId = null;
