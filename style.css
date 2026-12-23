@@ -7670,3 +7670,23 @@ select {
    that most wants to be read calmly. Scoped to this overlay so the Skip
    dialog's even split is untouched. */
 #logout-confirm-overlay .skip-confirm-actions > button { flex: 1 1 auto; white-space: nowrap; }
+
+/* Push enable block (Notifications screen). Sits above the per-type toggles
+   and reuses .notif-row for the toggle itself, so turning the device on looks
+   like the rows below it rather than a separate dialect. */
+.push-note {
+  margin: 0 0 0.6rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  opacity: 0.8;
+}
+.push-install {
+  padding: 0.85rem 1rem;
+  margin: 0 0 0.9rem;
+  border-radius: 10px;
+  background: var(--oat);
+}
+.push-install .push-note:last-child { margin-bottom: 0; }
+@media (prefers-color-scheme: dark) {
+  .push-install { background: var(--night-surface); }
+}

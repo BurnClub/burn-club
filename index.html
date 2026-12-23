@@ -4,6 +4,27 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+
+<!-- Installable (2026-12-22). Needed before push can work at all on iPhone:
+     Safari only allows Web Push for a site added to the Home Screen, never in
+     an ordinary tab. Useful on its own too - until now the app could not be
+     installed with a real icon or without browser chrome.
+
+     Deliberately NOT added to the service worker SHELL. That list is installed
+     with addAll and fails the whole install if any one file 404s (T-138), and
+     none of these are needed to open the app offline: the OS keeps the home
+     screen icon itself, and the manifest is read at install time, not during a
+     workout. Every file added to SHELL is one more way a future update can
+     fail. -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#FAF7F2" />
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-title" content="Burn Club" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<!-- The apple- prefixed one is deprecated but still what older iOS reads, and
+     plenty of members will be on older iOS. Both, until that stops being true. -->
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
 <title>Burn Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1428,6 +1449,7 @@
         <div class="cardio-log-card">
           <button class="player-exit" id="notifications-close-btn">✕</button>
           <h2 class="cardio-log-title">Notifications</h2>
+          <div id="push-enable-block"></div>
           <div id="notif-prefs-list"></div>
         </div>
       </div>

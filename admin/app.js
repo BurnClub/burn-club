@@ -7034,6 +7034,22 @@ async function sendAdminReply(text) {
     senderId: data.sender_id, senderName: data.sender_name, isStaff: true,
     text: data.body, time: "Just now", read: true,
   });
+
+  // Not awaited: the message is already saved and on screen, and a slow or
+  // failing push must not make sending look like it hung. DMs only - a group
+  // message would buzz every phone in the group for one coach remark, which
+  // is how people learn to turn notifications off.
+  if (target.kind === "dm" && target.memberId) {
+    pushToMember(
+      target.memberId,
+      ADMIN_STAFF ? ADMIN_STAFF.name : "Burn Club",
+      String(body || "").slice(0, 140),
+      "/",
+      // One tag for all coach messages, so three unread replies collapse to
+      // a single line on the lock screen instead of stacking.
+      "coach-message"
+    );
+  }
   renderAdminThreadMessages();
   renderAdminConversationList();
 }
@@ -8139,6 +8155,33 @@ function lastSeenLabel(iso, agent) {
   }
   const stale = mins >= 60 * 24 * 3 ? " stale" : "";
   return `<span class="last-active${stale}"${title}>${text}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Push
+//
+// Best-effort by design: a notification that fails must never cost the thing
+// it was announcing. Callers fire this without awaiting, and nothing here
+// throws - a message that reached the member's inbox has been delivered
+// whether or not their phone buzzed about it.
+const PUSH_FN_URL =
+  "https://nuszxjopsxwpywojbrdw.supabase.co/functions/v1/send-push";
+
+async function pushToMember(memberId, title, body, path, tag) {
+  try {
+    if (!memberId || !title) return;
+    const { data: sess } = await SB.auth.getSession();
+    const token = sess && sess.session ? sess.session.access_token : null;
+    if (!token) return;
+    const res = await fetch(PUSH_FN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ memberId, title, body, path: path || "/", tag }),
+    });
+    if (!res.ok) console.warn("[push] send-push returned", res.status);
+  } catch (e) {
+    console.warn("[push] send failed:", e && e.message);
+  }
 }
 
 // ---------------------------------------------------------------------------

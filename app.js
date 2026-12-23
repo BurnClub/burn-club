@@ -4317,9 +4317,179 @@ function closeCheckinSettings() {
   document.getElementById("checkin-settings-overlay").classList.remove("visible");
 }
 
+// ---------------------------------------------------------------------------
+// Push notifications (2026-12-22)
+//
+// The per-type toggles above this have existed for months and have never sent
+// anything - they record a preference with no delivery behind it. This is the
+// delivery.
+//
+// iPhone is the whole shape of this code. Safari allows Web Push only for a
+// web app added to the HOME SCREEN; in an ordinary tab subscribing throws and
+// the permission prompt never appears. So a member on an uninstalled iPhone is
+// shown how to install rather than given a button that cannot work - a dead
+// toggle teaches them the feature is broken, and they will not come back to it.
+const VAPID_PUBLIC_KEY =
+  "BJ-h2bkedW5XSUK8BHYgolHmzzYOXgOryNUH9IfKf3sKPBGrgToFaKKGfv_zc3O3bNESjIPqDEPnPsbcSBdttK8";
+
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function isIOSDevice() {
+  const ua = navigator.userAgent || "";
+  // iPadOS reports itself as a Mac, and the touch points are what give it away.
+  return /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isInstalledApp() {
+  return window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+}
+
+function urlBase64ToUint8Array(base64) {
+  const padded = (base64 + "=".repeat((4 - (base64.length % 4)) % 4))
+    .replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(padded);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function currentPushSubscription() {
+  if (!pushSupported()) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return await reg.pushManager.getSubscription();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function renderPushBlock() {
+  const el = document.getElementById("push-enable-block");
+  if (!el) return;
+
+  // A demo profile has no account to attach a device to, and saying so is
+  // better than a button that fails at the last step.
+  if (isDemoSession()) {
+    el.innerHTML = '<p class="push-note">Sign in with your own account to turn on notifications.</p>';
+    return;
+  }
+  if (!pushSupported()) {
+    el.innerHTML = '<p class="push-note">This browser cannot show notifications.</p>';
+    return;
+  }
+  if (isIOSDevice() && !isInstalledApp()) {
+    el.innerHTML =
+      '<div class="push-install">' +
+        '<p class="push-note"><strong>Add Burn Club to your Home Screen first.</strong></p>' +
+        '<p class="push-note">On iPhone, notifications only work from the installed app. Tap the Share button, then <strong>Add to Home Screen</strong>, and open Burn Club from your Home Screen.</p>' +
+      '</div>';
+    return;
+  }
+  if (Notification.permission === "denied") {
+    el.innerHTML = '<p class="push-note">Notifications are blocked for Burn Club. ' +
+      'Allow them in your browser or phone settings, then come back to this screen.</p>';
+    return;
+  }
+
+  const sub = await currentPushSubscription();
+  if (sub) {
+    el.innerHTML =
+      '<button class="notif-row checked" id="push-off-btn" type="button">' +
+        '<span class="notif-checkbox">&#10003;</span>' +
+        '<span class="notif-label">Notifications are on for this device</span>' +
+      '</button>';
+    const off = document.getElementById("push-off-btn");
+    if (off) off.addEventListener("click", disablePush);
+    return;
+  }
+
+  el.innerHTML =
+    '<button class="notif-row" id="push-on-btn" type="button">' +
+      '<span class="notif-checkbox"></span>' +
+      '<span class="notif-label">Turn on notifications for this device</span>' +
+    '</button>';
+  const on = document.getElementById("push-on-btn");
+  if (on) on.addEventListener("click", enablePush);
+}
+
+async function enablePush() {
+  // iOS requires the permission request to come from a real tap. It does here:
+  // this only ever runs from the button's click handler.
+  let permission;
+  try {
+    permission = await Notification.requestPermission();
+  } catch (e) {
+    permission = "denied";
+  }
+  if (permission !== "granted") { renderPushBlock(); return; }
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    });
+    const saved = await savePushSubscription(sub);
+    if (!saved) {
+      // Registered with the push service but not stored, which means we could
+      // never send to it. Undo rather than leave a subscription nothing knows
+      // about - otherwise the member sees "on" and never hears anything.
+      try { await sub.unsubscribe(); } catch (e) {}
+      alert("Could not save this device. Try again in a moment.");
+    }
+  } catch (e) {
+    console.warn("[push] subscribe failed:", e && e.message);
+    alert("Could not turn on notifications on this device.");
+  }
+  renderPushBlock();
+}
+
+async function disablePush() {
+  const sub = await currentPushSubscription();
+  if (!sub) { renderPushBlock(); return; }
+  const endpoint = sub.endpoint;
+  try { await sub.unsubscribe(); } catch (e) {}
+  try {
+    await SB.from("push_subscriptions").delete().eq("endpoint", endpoint);
+  } catch (e) {
+    // The browser subscription is gone either way, so nothing will arrive. A
+    // stale row costs one failed send, which send-push prunes.
+    console.warn("[push] could not remove the stored device:", e && e.message);
+  }
+  renderPushBlock();
+}
+
+async function savePushSubscription(sub) {
+  try {
+    const { data: u } = await SB.auth.getUser();
+    if (!u || !u.user) return false;
+    const raw = sub.toJSON();
+    const { error } = await SB.from("push_subscriptions").upsert({
+      member_id: u.user.id,
+      endpoint: sub.endpoint,
+      p256dh: raw.keys && raw.keys.p256dh,
+      auth: raw.keys && raw.keys.auth,
+      user_agent: String(navigator.userAgent || "").slice(0, 300),
+      last_error: null,
+    }, { onConflict: "endpoint" });
+    if (error) { console.warn("[push] save failed:", error.message); return false; }
+    return true;
+  } catch (e) {
+    console.warn("[push] save threw:", e && e.message);
+    return false;
+  }
+}
+
 function openNotificationsScreen() {
   NOTIF_PREFS = loadNotifPrefs();
   renderNotifPrefs();
+  // Async on purpose and not awaited: reading the existing subscription asks
+  // the service worker, and the screen must open now rather than after it.
+  renderPushBlock();
   showOverlay("notifications-overlay");
 }
 

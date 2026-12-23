@@ -17,7 +17,7 @@
 // it is how a deploy actually reaches a member. Bump it on any deploy that
 // changes app.js, sync.js, data.js, style.css or index.html — not just on
 // changes to this file.
-const CACHE = "burnclub-v177";
+const CACHE = "burnclub-v178";
 
 // The shell: enough to open the app and run a workout from local data.
 // Deliberately not the demo videos — they are ~1MB each and the browser's own
@@ -108,6 +108,58 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (!event.data || event.data.type !== "version") return;
   if (event.ports && event.ports[0]) event.ports[0].postMessage({ version: CACHE });
+});
+
+// ---------------------------------------------------------------------------
+// Push (2026-12-22)
+//
+// On iPhone none of this runs unless the member added Burn Club to their Home
+// Screen: Safari allows Web Push only for an installed web app, never in a
+// tab. Android has no such rule. That asymmetry is the reason the app asks
+// rather than assumes, and the reason a member who never installed it must not
+// be nagged about notifications that cannot arrive.
+//
+// The payload is written by send-push and is small on purpose. Anything the
+// notification needs is IN the message - this worker does not fetch, because
+// a push can wake it when the member has no usable connection and a fetch that
+// hangs would show nothing at all.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    // A push that is not our JSON is still a push. Showing something generic
+    // beats showing nothing: on some platforms a push event that ends without
+    // a notification is reported to the member as a missed one.
+    data = {};
+  }
+  const title = data.title || "Burn Club";
+  const options = {
+    body: data.body || "",
+    icon: "./assets/icon-192.png",
+    badge: "./assets/icon-192.png",
+    tag: data.tag || "burn-club",
+    // Replace rather than stack: three unread coach messages should be one
+    // line on the lock screen, not three.
+    renotify: !!data.tag,
+    data: { url: data.url || "./" },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      // Focus the app if it is already open rather than opening a second copy,
+      // which on Android leaves the member with two Burn Clubs in the switcher.
+      for (const w of wins) {
+        if ("focus" in w) return w.focus();
+      }
+      return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
+    })
+  );
 });
 
 self.addEventListener("fetch", (event) => {
