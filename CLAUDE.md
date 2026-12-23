@@ -1,7 +1,12 @@
 # Burn Club
 
 Static fitness PWA. Member app at the repo root, plus `admin/` and `staff/`.
-Deployed to GitHub Pages at https://burnclub.github.io/burn-club/, backed by
+Deployed to GitHub Pages, served at **https://burnclub.fit** (the `CNAME`
+file). The old `https://burnclub.github.io/burn-club/` 301s there, path
+preserved — but a device that still has the service worker registered on the
+github.io origin stays on that origin, because the worker answers the
+navigation before the redirect is ever seen. Origins are separate storage:
+own cache, own session, own push subscription. Test on burnclub.fit. Backed by
 Supabase. Owner: Chris. Partner: Kelly Yager. Target: ship before the
 **March 2027 challenge**.
 

@@ -51,12 +51,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headersFor(origin) });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405, origin);
 
+  // The URL and the two Supabase keys are needed to check who is calling, so
+  // they are read first. VAPID is NOT: it is only needed once we are sending,
+  // and checking it up here told any anonymous caller whether this function
+  // was configured - a small leak, and it also hid the staff gate behind an
+  // unrelated 500 so the gate could not be probed at all.
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const vapidPrivate = Deno.env.get("VAPID_PRIVATE_KEY");
-  if (!url || !anonKey || !serviceKey || !vapidPrivate) {
-    console.error("send-push: environment incomplete");
+  if (!url || !anonKey || !serviceKey) {
+    console.error("send-push: Supabase environment incomplete");
     return json({ error: "Function is not configured." }, 500, origin);
   }
 
@@ -79,6 +83,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (staff !== true) {
     console.warn("send-push: refused non-staff caller", who.user.id);
     return json({ error: "Staff only." }, 403, origin);
+  }
+
+  // Checked here, past the gate: a caller who got this far is staff, so naming
+  // the missing secret is useful rather than a leak.
+  const vapidPrivate = Deno.env.get("VAPID_PRIVATE_KEY");
+  if (!vapidPrivate) {
+    console.error("send-push: VAPID_PRIVATE_KEY is not set");
+    return json({ error: "VAPID_PRIVATE_KEY is not set on this project." }, 500, origin);
   }
 
   let body: Record<string, unknown>;

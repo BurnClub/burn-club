@@ -393,20 +393,17 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       name, or by adding a `security definer` function that maps a code to
       one first name. The code is also guessable and not unique, so it is
       an identifier for admin's benefit, not a token.
-- [ ] **A real invite button in admin needs a server-side function.** Chris
-      asked for member creation to live in admin rather than half there and
-      half in the Supabase dashboard. The blocker is already documented at
-      `admin/app.js:8441`: the publishable key cannot create auth users, so
-      this needs an Edge Function holding the service key — the same piece
-      the Shopify checkout flow will need. Worth building once, for all
-      three: Garmin needs it too. Starter access to the Garmin Connect
-      Developer Program is **push only** (confirmed on their form and tier
-      table, 2026-12-22) — Garmin POSTs to a webhook URL we own, and a
-      static site has nothing to receive it. Garmin also sends no historical
-      data on Starter, so a member who connects gives us data from that
-      moment forward only.
-      Until then admin can list `trial_requests` and hand off to the
-      dashboard.
+- [ ] **Two Edge Functions now share a copy-pasted staff gate.** `invite-member`
+      and `send-push` each carry their own copy of the CORS + `is_staff()`
+      check, because a function deployed through the dashboard is standalone
+      and there is no shared module to import. A hole fixed in one would
+      remain in the other. Both files say so in a comment. **Before a third
+      function is written, extract the gate to a shared import rather than
+      copying it a third time.**
+      Still waiting on this pattern: the **Garmin webhook** (Starter access is
+      push-only — Garmin POSTs to a URL we own) and the **Shopify checkout**.
+      Done so far: admin invites (2026-12-22) and push notifications
+      (2026-12-22).
 - [ ] **Trial mechanics are a project, blocked on the purchase destination.**
       `join.html` captures a request and Kelly creates the account by hand.
       Automating it means self-signup, trial state on the member record,
@@ -415,3 +412,23 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       settled. One decision to hold to regardless: **never hard-delete a
       lapsed trial account**, because people convert on the sunk cost of
       what they already logged.
+- [ ] **Push notifications are deployed but never actually delivered one.**
+      Everything is live as of 2026-12-22 (`burnclub-v178`) and both Edge
+      Function gates are verified by probe, but no notification has reached a
+      phone. Two things sit behind the staff gate and only Chris or Kelly can
+      trigger them: whether `VAPID_PRIVATE_KEY` is really set, and whether
+      `npm:web-push` imports in Supabase's runtime — untestable here, there is
+      no Deno on the machine.
+      **The test:** on **burnclub.fit** — not the github.io address, and not an
+      existing Home Screen icon, which may be installed from the old origin and
+      would register the subscription there instead (see `CLAUDE.md`) — add Burn
+      Club to the iPhone Home Screen, open it from the icon (Safari refuses push
+      in a tab), Profile → Notifications → turn on, then have Kelly DM that
+      account from admin. It must be the *other* person sending; push goes to
+      the member on the far end of the DM.
+      Reading the failure, from the admin console: "VAPID_PRIVATE_KEY is not
+      set" means the secret name does not match; any other 500 means the
+      web-push import failed and the VAPID JWT should be signed with WebCrypto
+      directly; `{"ok":true,"sent":0}` means the send worked but no device was
+      registered, so the subscribe step did not save.
+      Blocked 2026-12-22: Chris could not get into Kelly's admin account.
