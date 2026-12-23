@@ -6117,6 +6117,8 @@ document.addEventListener("click", (e) => {
   if (action === "trial-copy") { copyTrialRequestEmail(el.dataset.id); return; }
   if (action === "trial-invited") { setTrialRequestStatus(el.dataset.id, "invited"); return; }
   if (action === "trial-dismiss") { setTrialRequestStatus(el.dataset.id, "declined"); return; }
+  if (action === "trial-reopen") { setTrialRequestStatus(el.dataset.id, "pending"); return; }
+  if (action === "trial-filter") { setTrialFilter(el.dataset.status); return; }
 
   if (action === "add-cardio-block") {
     builderBlocks.push({ type: "cardio-choice", values: defaultBlockValues("cardio-choice") });
@@ -8143,34 +8145,56 @@ function lastSeenLabel(iso, agent) {
 //
 // Anyone holding an invite link can ask for a free week. Those land in
 // trial_requests, which anon may INSERT into and may NOT read back - the table
-// is a list of email addresses and a readable one is a leak. Staff read it
-// here, which is the point of putting it in admin at all: Kelly should not
-// have to go hunting in the Supabase dashboard to learn that someone asked.
+// is a list of email addresses and a readable one is a leak. Staff read it in
+// the Requests section.
 //
-// Bounded and newest-first for the same reason as the completions scan
-// (T-117): PostgREST applies its own max-rows cap and returns the truncated
-// page with NO error, so an unbounded query quietly stops showing the oldest
-// requests once the table grows - and the oldest request is exactly the person
-// who has been waiting longest. Newest-first means a cap can only ever hide
-// the longest-waiting, and we say so on screen when it bites rather than
-// presenting a partial list as though it were complete.
+// One query per filter rather than one query for everything. Fetching all
+// statuses together and filtering client-side would put pending rows in the
+// same capped page as handled ones, so a few hundred dismissed requests could
+// push a brand new request off the end - the T-117 failure again, where
+// PostgREST truncates with no error and the list quietly stops being true.
+// Asking for one status at a time means handled rows can never crowd out
+// someone who is waiting.
 const TRIAL_REQUEST_SCAN_ROWS = 200;
 const SUPABASE_USERS_URL =
   "https://supabase.com/dashboard/project/nuszxjopsxwpywojbrdw/auth/users";
+const TRIAL_EMPTY_COPY = {
+  pending: "Nobody is waiting. New requests from the invite link show up here.",
+  invited: "Nothing marked invited yet.",
+  declined: "Nothing dismissed yet.",
+};
 let TRIAL_REQUESTS = [];
 let TRIAL_REQUESTS_TRUNCATED = false;
+let TRIAL_PENDING_COUNT = 0;
+let TRIAL_FILTER = "pending";
 
 async function loadTrialRequests() {
   if (!adminMessagingLive()) return;
-  const { data, error } = await SB.from("trial_requests")
-    .select("id,email,first_name,referral_code,requested_at")
-    .eq("status", "pending")
-    .order("requested_at", { ascending: false })
-    .limit(TRIAL_REQUEST_SCAN_ROWS);
-  if (error) { console.warn("[admin] trial requests:", error.message); return; }
-  TRIAL_REQUESTS = data || [];
+  const [rows, waiting] = await Promise.all([
+    SB.from("trial_requests")
+      .select("id,email,first_name,referral_code,requested_at,status,handled_at")
+      .eq("status", TRIAL_FILTER)
+      .order("requested_at", { ascending: false })
+      .limit(TRIAL_REQUEST_SCAN_ROWS),
+    // head:true asks for the count without the rows, so the sidebar badge stays
+    // right while looking at Invited or Dismissed.
+    SB.from("trial_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending"),
+  ]);
+  if (rows.error) { console.warn("[admin] trial requests:", rows.error.message); return; }
+  TRIAL_REQUESTS = rows.data || [];
   TRIAL_REQUESTS_TRUNCATED = TRIAL_REQUESTS.length >= TRIAL_REQUEST_SCAN_ROWS;
+  if (!waiting.error) TRIAL_PENDING_COUNT = waiting.count || 0;
   renderTrialRequests();
+  updateTrialRequestBadge();
+}
+
+function updateTrialRequestBadge() {
+  const badge = document.getElementById("side-requests-badge");
+  if (!badge) return;
+  badge.textContent = TRIAL_PENDING_COUNT;
+  badge.style.display = TRIAL_PENDING_COUNT > 0 ? "inline-flex" : "none";
 }
 
 function trialRequestAge(iso) {
@@ -8182,35 +8206,54 @@ function trialRequestAge(iso) {
 }
 
 function renderTrialRequests() {
-  const panel = document.getElementById("trial-requests-panel");
   const list = document.getElementById("trial-requests-list");
-  if (!panel || !list) return;
+  const note = document.getElementById("trial-requests-note");
+  if (!list || !note) return;
 
-  // Hidden rather than showing "no requests": this is a queue, and an empty
-  // queue is not news. The panel being there at all is the signal.
-  if (!TRIAL_REQUESTS.length) { panel.style.display = "none"; return; }
-  panel.style.display = "";
+  // A section cannot hide itself the way the old panel did, so an empty list
+  // has to say something rather than leave a blank page.
+  if (!TRIAL_REQUESTS.length) {
+    note.textContent = TRIAL_EMPTY_COPY[TRIAL_FILTER] || "Nothing here.";
+    list.innerHTML = "";
+    return;
+  }
 
-  document.getElementById("trial-requests-count").textContent = TRIAL_REQUESTS.length;
-  document.getElementById("trial-requests-note").textContent = TRIAL_REQUESTS_TRUNCATED
-    ? "Showing the newest " + TRIAL_REQUEST_SCAN_ROWS + " - there are older requests not listed here."
-    : "From the invite link. Creating the account is still a step in Supabase.";
+  note.textContent = TRIAL_REQUESTS_TRUNCATED
+    ? "Showing the newest " + TRIAL_REQUEST_SCAN_ROWS + " - there are older ones not listed here."
+    : TRIAL_REQUESTS.length + (TRIAL_REQUESTS.length === 1 ? " request" : " requests");
 
+  const pending = TRIAL_FILTER === "pending";
   list.innerHTML = TRIAL_REQUESTS.map((r) => {
     const who = r.first_name ? esc(r.first_name) : "(no name given)";
     const ref = r.referral_code ? " &middot; via " + esc(r.referral_code) : "";
+    const when = pending
+      ? esc(trialRequestAge(r.requested_at)) + ref
+      : "asked " + esc(trialRequestAge(r.requested_at)) + ref;
+    // Handled rows keep Copy email: the commonest reason to open Invited is to
+    // find the address again for someone whose account did not get made.
+    const actions = pending
+      ? '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-invited" data-id="' + esc(r.id) + '">Mark invited</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>'
+      : '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
+        '<button class="btn-ghost-lg small" data-action="trial-reopen" data-id="' + esc(r.id) + '">Move back to waiting</button>';
     return '<div class="trial-request-row">' +
       '<div class="trial-request-who"><strong>' + who + '</strong>' +
         '<span>' + esc(r.email) + '</span></div>' +
-      '<div class="trial-request-meta">' + esc(trialRequestAge(r.requested_at)) + ref + '</div>' +
-      '<div class="trial-request-actions">' +
-        '<button class="btn-ghost-lg small" data-action="trial-copy" data-id="' + esc(r.id) + '">Copy email</button>' +
-        '<button class="btn-ghost-lg small" data-action="trial-invited" data-id="' + esc(r.id) + '">Mark invited</button>' +
-        '<button class="btn-ghost-lg small" data-action="trial-dismiss" data-id="' + esc(r.id) + '">Dismiss</button>' +
-      '</div>' +
+      '<div class="trial-request-meta">' + when + '</div>' +
+      '<div class="trial-request-actions">' + actions + '</div>' +
       '<span class="trial-request-flash" data-flash="' + esc(r.id) + '"></span>' +
     '</div>';
   }).join("");
+}
+
+function setTrialFilter(status) {
+  if (!TRIAL_EMPTY_COPY[status]) return;
+  TRIAL_FILTER = status;
+  document.querySelectorAll('[data-action="trial-filter"]').forEach((b) => {
+    b.classList.toggle("active", b.dataset.status === status);
+  });
+  loadTrialRequests();
 }
 
 function flashTrialRequest(id, msg) {
@@ -8221,7 +8264,9 @@ function flashTrialRequest(id, msg) {
 }
 
 // Copies the address and opens the Supabase users page. It deliberately does
-// NOT mark the request invited - see the comment on the panel in index.html.
+// NOT mark the request invited: "Mark invited" is a separate button because a
+// roster that says invited for a request nobody finished is worse than one
+// that says nothing.
 async function copyTrialRequestEmail(id) {
   const req = TRIAL_REQUESTS.find((r) => r.id === id);
   if (!req) return;
@@ -8240,11 +8285,16 @@ async function setTrialRequestStatus(id, status) {
   const req = TRIAL_REQUESTS.find((r) => r.id === id);
   if (!req) return;
   if (status === "declined" &&
-      !confirm("Dismiss the request from " + req.email + "?\n\nIt stays in the table but leaves this list.")) return;
+      !confirm("Dismiss the request from " + req.email + "?\n\nIt moves to Dismissed and can be moved back.")) return;
 
+  const handled = status === "pending" ? null : new Date().toISOString();
   const { data: u } = await SB.auth.getUser();
   const { error } = await SB.from("trial_requests")
-    .update({ status: status, handled_at: new Date().toISOString(), handled_by: u && u.user ? u.user.id : null })
+    .update({
+      status: status,
+      handled_at: handled,
+      handled_by: handled && u && u.user ? u.user.id : null,
+    })
     .eq("id", id);
   if (error) {
     console.warn("[admin] trial request update:", error.message);
@@ -8577,8 +8627,8 @@ function openMemberModal() {
       "Supabase dashboard → Authentication → Users → Add user → " +
       "\"Send invite\". They appear in this list as soon as the account " +
       "exists, and you set their program by clicking their row.\n\n" +
-      "Requests from the invite link show up in the Trial requests panel at "
-      + "the top of this page, with the address ready to copy.\n\n" +
+      "Requests from the invite link are in the Requests section, with the "
+      + "address ready to copy.\n\n" +
       "(A real invite button needs a server-side function — it is on the list " +
       "with the Shopify checkout flow.)"
     );

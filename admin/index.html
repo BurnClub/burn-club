@@ -62,6 +62,7 @@
       <button class="side-link" data-view="view-exercises"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h2M20 12h2M6 8v8M18 8v8M9 6v12M15 6v12M9 12h6"/></svg><span>Exercises</span></button>
       <button class="side-link" data-view="view-library"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M8 3v18"/></svg><span>Library</span></button>
       <button class="side-link" data-view="view-members"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Members</span></button>
+        <button class="side-link" data-view="view-requests"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/></svg><span>Requests</span><span class="side-unread-badge" id="side-requests-badge" style="display:none;"></span></button>
       <button class="side-link" data-view="view-groups"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="7" r="2.4"/><path d="M17 14c2.8.3 4.5 2.4 4.5 6"/></svg><span>Groups</span><span class="side-unread-badge" id="side-groups-unread-badge" style="display:none;"></span></button>
       <button class="side-link" data-view="view-challenges"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1a4 4 0 0 0 3 3.9M17 6h3v1a4 4 0 0 1-3 3.9"/><path d="M12 14v4M8 20h8"/></svg><span>Challenges</span></button>
       <button class="side-link" data-view="view-community"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="9" r="2.6"/><path d="M2 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 14c3 0 5 1.9 5 5"/></svg><span>Community</span></button>
@@ -901,23 +902,6 @@
         <button class="btn-primary" id="new-member-btn">+ Add Member</button>
       </header>
 
-      <!-- Trial requests from the join page. Hidden entirely when empty: an
-           empty panel at the top of Members would be noise on every visit for
-           something that arrives occasionally.
-
-           The two-stage buttons are deliberate. Admin cannot create an auth
-           user - the publishable key is not allowed to, and correctly so - so
-           "Copy email" does the mechanical half and "Mark invited" records
-           that it actually happened. One button doing both would write
-           "invited" for a request nobody finished, and a roster that lies
-           about who has an account is worse than one that says nothing. -->
-      <div class="trial-requests" id="trial-requests-panel" style="display:none;">
-        <div class="trial-requests-head">
-          <h2>Trial requests <span class="trial-requests-count" id="trial-requests-count">0</span></h2>
-          <p id="trial-requests-note">From the invite link. Creating the account is still a Supabase step.</p>
-        </div>
-        <div id="trial-requests-list"></div>
-      </div>
 
       <div class="filter-row">
         <button class="pill-filter active" data-action="member-status-filter" data-status="all">All</button>
@@ -1163,6 +1147,30 @@
     <!-- Same workspace shape as Programs and Library (2026-08-19). A group's
          three parts — chat, activity, roster — used to stack on one page and
          scroll; they're panes now, reached from the tree. -->
+    <!-- Its own section rather than a panel on Members (Chris, 2026-12-22).
+         A section can show handled requests too, which a queue could not: the
+         invited and declined rows were already being written and nothing read
+         them back. -->
+    <section class="view" id="view-requests" data-view-section>
+      <header class="view-header">
+        <div>
+          <p class="eyebrow">Clients</p>
+          <h1>Trial requests</h1>
+        </div>
+      </header>
+
+      <div class="filter-row">
+        <button class="pill-filter active" data-action="trial-filter" data-status="pending">Waiting</button>
+        <button class="pill-filter" data-action="trial-filter" data-status="invited">Invited</button>
+        <button class="pill-filter" data-action="trial-filter" data-status="declined">Dismissed</button>
+      </div>
+
+      <div class="trial-requests">
+        <p class="trial-requests-note" id="trial-requests-note"></p>
+        <div id="trial-requests-list"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-groups" data-view-section>
       <div class="workspace">
         <aside class="workspace-tree">

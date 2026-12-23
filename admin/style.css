@@ -2549,46 +2549,30 @@ h1, h2, h3 { font-family: 'Baloo 2', sans-serif; margin: 0; }
 .coach-note-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .coach-note-date { font-size: 11px; font-weight: 700; color: var(--deepblue); }
 
-/* Trial requests panel (Members view). Borrows the weight and spacing of the
-   surrounding admin cards so it reads as part of the page, with one accent
-   edge so it is clearly a queue of things waiting rather than a static card. */
+/* Trial requests (Requests section). A plain card now that it has a page of
+   its own - the accent edge it carried as a panel on Members was there to mark
+   it as an interruption, and a section is not interrupting anything. */
 .trial-requests {
   background: #fff;
   border: 1px solid #E6E1D8;
-  border-left: 3px solid #4F6BD0;
   border-radius: 10px;
-  padding: 1rem 1.15rem;
-  margin: 0 0 1.25rem;
+  padding: 0.25rem 1.15rem 0.6rem;
 }
-.trial-requests-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 1rem;
-  margin: 0 0 0.2rem;
+.trial-requests-note {
+  margin: 0.9rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.7;
 }
-.trial-requests-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  padding: 0 0.4rem;
-  border-radius: 999px;
-  background: #4F6BD0;
-  color: #fff;
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-.trial-requests-head p { margin: 0 0 0.9rem; font-size: 0.85rem; opacity: 0.7; }
 .trial-request-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 0.9rem;
-  padding: 0.65rem 0;
+  padding: 0.8rem 0;
   border-top: 1px solid #E6E1D8;
 }
+.trial-request-row:first-child { border-top: 0; }
+.trial-requests-note + #trial-requests-list .trial-request-row:first-child { border-top: 1px solid #E6E1D8; }
 .trial-request-who { flex: 1 1 14rem; min-width: 0; }
 .trial-request-who strong { display: block; font-size: 0.95rem; }
 .trial-request-who span { font-size: 0.82rem; opacity: 0.7; word-break: break-all; }
