@@ -412,23 +412,24 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       settled. One decision to hold to regardless: **never hard-delete a
       lapsed trial account**, because people convert on the sunk cost of
       what they already logged.
-- [ ] **Push notifications are deployed but never actually delivered one.**
-      Everything is live as of 2026-12-22 (`burnclub-v178`) and both Edge
-      Function gates are verified by probe, but no notification has reached a
-      phone. Two things sit behind the staff gate and only Chris or Kelly can
-      trigger them: whether `VAPID_PRIVATE_KEY` is really set, and whether
-      `npm:web-push` imports in Supabase's runtime — untestable here, there is
-      no Deno on the machine.
-      **The test:** on **burnclub.fit** — not the github.io address, and not an
-      existing Home Screen icon, which may be installed from the old origin and
-      would register the subscription there instead (see `CLAUDE.md`) — add Burn
-      Club to the iPhone Home Screen, open it from the icon (Safari refuses push
-      in a tab), Profile → Notifications → turn on, then have Kelly DM that
-      account from admin. It must be the *other* person sending; push goes to
-      the member on the far end of the DM.
-      Reading the failure, from the admin console: "VAPID_PRIVATE_KEY is not
-      set" means the secret name does not match; any other 500 means the
-      web-push import failed and the VAPID JWT should be signed with WebCrypto
-      directly; `{"ok":true,"sent":0}` means the send worked but no device was
-      registered, so the subscribe step did not save.
-      Blocked 2026-12-22: Chris could not get into Kelly's admin account.
+- [ ] **A real invite has still never been sent.** `invite-member` carried the
+      same `getUser()` bug as `send-push` (fixed and redeployed 2026-12-23), so
+      admin invites could never have worked - every probe against that gate was
+      a negative one, which is exactly how the bug survived. The fix is live but
+      unproven: nothing has gone through it. Send one real invite and watch it
+      land. It also exercises the `is_staff()` read path on `trial_requests`,
+      unverified since the day it was built.
+- [ ] **`push_subscriptions` has no migration file.** Every other table in this
+      project has a numbered file in `supabase/`. This one was handed to Chris
+      inline in chat on 2026-12-22 and run, so the live schema exists only in a
+      conversation transcript — nothing in the repo records what the table is.
+      Write `supabase/36-push-subscriptions.sql` from the live schema, to match
+      what is actually there rather than what was intended.
+- [ ] **`pushToMember` swallows the one failure worth seeing.** It warns only on
+      a non-OK status (`admin/app.js:8181`), so `{"ok":true,"sent":0}` — a 200
+      meaning "sent to nobody, no device registered" — logs absolutely nothing.
+      That is the single most likely push failure and it is invisible in the
+      admin console. Log the response body, not just the status.
+      Proven on 2026-12-23: getting push working meant reading the body on every
+      attempt, and the only way to see it was a hand-pasted console snippet.
+      Five distinct failures hid behind an identical silent 500.

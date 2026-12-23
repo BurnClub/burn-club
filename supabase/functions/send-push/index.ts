@@ -45,8 +45,21 @@ function json(body: unknown, status: number, origin: string | null): Response {
   return new Response(JSON.stringify(body), { status, headers: headersFor(origin) });
 }
 
+// Everything runs inside handle(). This wrapper exists because an uncaught
+// throw anywhere inside becomes the PLATFORM's 500, which carries no CORS
+// headers - and a browser shown a header-less error reports "blocked by CORS
+// policy" and hides the real one. A 500 of ours always says what happened.
 Deno.serve(async (req: Request): Promise<Response> => {
   const origin = req.headers.get("Origin");
+  try {
+    return await handle(req, origin);
+  } catch (e) {
+    console.error("send-push: unhandled:", String((e as Error).stack || e));
+    return json({ error: "Unhandled: " + String((e as Error).message || e).slice(0, 200) }, 500, origin);
+  }
+});
+
+async function handle(req: Request, origin: string | null): Promise<Response> {
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: headersFor(origin) });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405, origin);
@@ -67,13 +80,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.toLowerCase().startsWith("bearer ")) return json({ error: "Sign in first." }, 401, origin);
 
+  // The token, pulled out and passed to getUser() EXPLICITLY.
+  //
+  // This was getUser() with no argument, trusting the global Authorization
+  // header set below. It cost us the first live push: a real staff token came
+  // back 401. With no argument gotrue-js takes the _useSession path - it looks
+  // for a STORED session, and persistSession is false here, so there is none,
+  // and the user request goes out with no jwt. Passing the token is the
+  // documented Edge Function pattern and depends on none of that.
+  //
+  // The deeper mistake was in how this was tested. Every probe we ran expected
+  // a 401, so a gate that refuses EVERYONE looked exactly like a gate that
+  // works. Negative tests alone cannot tell those apart. A gate needs one
+  // test that gets in.
+  const token = auth.slice(7).trim();
+
   const caller = createClient(url, anonKey, {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: who, error: whoErr } = await caller.auth.getUser();
-  if (whoErr || !who?.user) return json({ error: "Sign in first." }, 401, origin);
+  const { data: who, error: whoErr } = await caller.auth.getUser(token);
+  if (whoErr || !who?.user) {
+    // Logged because the 401 itself says nothing about WHY, and diagnosing the
+    // last one meant reading library source to make a guess.
+    console.error("send-push: getUser failed:", whoErr ? whoErr.message : "token carried no user");
+    return json({ error: "Sign in first." }, 401, origin);
+  }
 
   const { data: staff, error: staffErr } = await caller.rpc("is_staff");
   if (staffErr) {
@@ -87,7 +120,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // Checked here, past the gate: a caller who got this far is staff, so naming
   // the missing secret is useful rather than a leak.
-  const vapidPrivate = Deno.env.get("VAPID_PRIVATE_KEY");
+  // .trim() because this is pasted into a dashboard field by hand, and a
+  // trailing newline rides along invisibly. The key is base64url; one stray
+  // byte decodes to 33 rather than 32 and web-push rejects the whole thing.
+  const vapidPrivate = (Deno.env.get("VAPID_PRIVATE_KEY") ?? "").trim();
   if (!vapidPrivate) {
     console.error("send-push: VAPID_PRIVATE_KEY is not set");
     return json({ error: "VAPID_PRIVATE_KEY is not set on this project." }, 500, origin);
@@ -122,7 +158,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ ok: true, sent: 0, removed: 0, note: "That member has no device registered." }, 200, origin);
   }
 
-  webpush.setVapidDetails("mailto:kelly@kellyyager.com", VAPID_PUBLIC_KEY, vapidPrivate);
+  // setVapidDetails VALIDATES and throws on a bad key. It threw here once, and
+  // because it sat outside any catch the platform returned its own 500 with no
+  // CORS headers - so the browser reported a CORS error and said nothing about
+  // the actual problem. Caught, named, and returned properly now.
+  // Named explicitly because it is the easy mistake: the two keys are a pair,
+  // they look alike, and only one of them is secret. The public key is 87
+  // characters and lives in app.js; the private key is 43 and lives only in
+  // the dashboard. Pasting the public one gives "should be 32 bytes long when
+  // decoded", which does not point at what actually went wrong.
+  if (vapidPrivate === VAPID_PUBLIC_KEY) {
+    console.error("send-push: VAPID_PRIVATE_KEY holds the PUBLIC key");
+    return json({ error: "VAPID_PRIVATE_KEY is set to the PUBLIC key. It needs the 43-character private one." }, 500, origin);
+  }
+
+  try {
+    webpush.setVapidDetails("mailto:kelly@kellyyager.com", VAPID_PUBLIC_KEY, vapidPrivate);
+  } catch (e) {
+    const msg = String((e as Error).message || e);
+    // The LENGTH of what we were given, never the value. A length says which
+    // string was pasted; the value would put a secret in a log.
+    console.error("send-push: VAPID keys rejected:", msg, "- key length", vapidPrivate.length);
+    return json({
+      error: "VAPID keys rejected: " + msg.slice(0, 200),
+      privateKeyLength: vapidPrivate.length,
+      expectedLength: 43,
+    }, 500, origin);
+  }
 
   const payload = JSON.stringify({ title, body: text, tag: tag || undefined, url: "." + path });
 
@@ -157,4 +219,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   console.log("send-push:", sent, "sent,", dead.length, "pruned, by", who.user.id);
   return json({ ok: true, sent, removed: dead.length }, 200, origin);
-});
+}

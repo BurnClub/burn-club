@@ -4653,14 +4653,44 @@ h1, h2, h3 {
    the base .phone-frame rule — the fixed 402x860 — which is the broken thing
    both of these exist to replace. */
 @media (max-width: 440px), (max-height: 499px) {
+  /* THE DOCUMENT MUST NOT SCROLL AT PHONE SIZE, and until 2026-12-23 it could.
+     body kept min-height: 100vh from the base rule while the frame here was
+     100dvh. On a real iPhone with viewport-fit=cover those two do not agree
+     once safe-area insets exist, so body came out TALLER than the frame,
+     align-items: center split the difference into a gap above and below, and
+     the leftover made the page scrollable. iOS then RESTORES that scroll
+     position on relaunch - so the app reopened with a band of body background
+     at the top and the nav pushed off the bottom, and dragging it back never
+     stuck. Reported by Chris with a screenshot showing exactly that.
+
+     Fixed by making the two heights the same thing rather than two units that
+     are usually equal: html/body are 100dvh and the frame is 100% OF THAT, so
+     there is no difference left to centre. Nothing is lost by locking it -
+     .screen is the scroller on every screen, login included, so the document
+     has never needed to move. */
+  html, body {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    /* Kills the rubber-band as well: without it a drag past the end of .screen
+       chains out to the document and drags the whole frame with it. */
+    overscroll-behavior: none;
+  }
   body { padding: 0; }
   .phone-frame {
     width: 100dvw;
-    height: 100dvh;
+    height: 100%;
     border-radius: 0;
     padding: 0;
   }
   .app { border-radius: 0; }
+  /* The inner scroller must not hand its overscroll outward either. */
+  .screen { overscroll-behavior-y: contain; }
+  /* viewport-fit=cover extends the frame under the home indicator, which sat
+     over the bottom row of icons. Added to the existing 18px rather than
+     replacing it; env() is 0 wherever there is no inset, so desktop and older
+     devices are unchanged. */
+  .bottom-nav { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Resume prompt (2026-08-21). Reuses .cardio-log-overlay/.cardio-log-card for

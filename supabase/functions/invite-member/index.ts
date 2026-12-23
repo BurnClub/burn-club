@@ -82,13 +82,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   // The caller's own token, so is_staff() answers for THEM, not for us.
+  // The token, pulled out and passed to getUser() EXPLICITLY.
+  //
+  // This was getUser() with no argument, trusting the global Authorization
+  // header set below. It cost us the first live push: a real staff token came
+  // back 401. With no argument gotrue-js takes the _useSession path - it looks
+  // for a STORED session, and persistSession is false here, so there is none,
+  // and the user request goes out with no jwt. Passing the token is the
+  // documented Edge Function pattern and depends on none of that.
+  //
+  // The deeper mistake was in how this was tested. Every probe we ran expected
+  // a 401, so a gate that refuses EVERYONE looked exactly like a gate that
+  // works. Negative tests alone cannot tell those apart. A gate needs one
+  // test that gets in.
+  const token = auth.slice(7).trim();
+
   const caller = createClient(url, anonKey, {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: who, error: whoErr } = await caller.auth.getUser();
+  const { data: who, error: whoErr } = await caller.auth.getUser(token);
   if (whoErr || !who?.user) {
+    // Logged because the 401 itself says nothing about WHY, and diagnosing the
+    // last one meant reading library source to make a guess.
+    console.error("invite-member: getUser failed:", whoErr ? whoErr.message : "token carried no user");
     return json({ error: "Sign in first." }, 401, origin);
   }
 
