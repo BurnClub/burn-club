@@ -2258,3 +2258,151 @@ function deriveWorkoutFocus(blocks) {
   // one line for it.
   return ranked.slice(0, 2).map(([part]) => part).join(" & ");
 }
+
+// ---------------- Authored workout subtitles ------------------------------
+// The subtitle under a workout title. Derived from the blocks when there is
+// nothing here, authored when there is - and authored WINS, because deriving
+// throws away things the blocks cannot tell you. Measured 2026-12-23 across
+// the 19 workouts that can actually publish, every one of which changed:
+//
+//   the-gauntlet            "12 min \u00b7 Full Body \u00b7 Benchmark"
+//                           deriving drops the Benchmark label entirely.
+//   block-superset          "Block demo \u00b7 Upper Body"
+//                           these exist to show a member what a block format
+//                           IS; deriving relabels them as ordinary workouts.
+//   block-interval-circuit  "Block demo \u00b7 Full Body" derives as "Lower
+//                           Body", which is simply wrong - deriveWorkoutFocus
+//                           counts body-part tags and cannot read intent.
+//
+// Carried over from the member app's data.js, where they were authored by
+// hand. Keyed by id rather than added as a field on each circuit because the
+// 196 circuit literals are formatted too many different ways to edit safely,
+// and one table is easier to review than 115 scattered insertions. When admin
+// grows a real subtitle field, this becomes its seed data.
+const AUTHORED_META = {
+  "ab-burn-10": "10 min \u00b7 Core & Abs \u00b7 All Levels",
+  "block-amrap": "Block demo \u00b7 Conditioning",
+  "block-cardio-choice": "Block demo \u00b7 Cardio",
+  "block-emom": "Block demo \u00b7 Conditioning",
+  "block-interval-circuit": "Block demo \u00b7 Full Body",
+  "block-ladder": "Block demo \u00b7 Strength",
+  "block-static-hold": "Block demo \u00b7 Strength",
+  "block-straight-sets": "Block demo \u00b7 Strength",
+  "block-superset": "Block demo \u00b7 Upper Body",
+  "cardio-kickstart": "20 min \u00b7 Cardio \u00b7 All Levels",
+  "chris-test-2026-12-18": "Upper body \u00b7 4 blocks",
+  "chris-test-2026-12-19": "Lower body \u00b7 4 blocks",
+  "core-crusher": "20 min \u00b7 Core & Abs \u00b7 All Levels",
+  "ff-w1-back-biceps-gym": "26 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w1-back-biceps-home": "26 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w1-chest-tris-gym": "26 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w1-chest-tris-home": "26 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w1-circuit-gym": "26 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w1-circuit-home": "26 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w1-hamstrings-glutes-gym": "26 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w1-hamstrings-glutes-home": "26 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w1-quads-glutes-gym": "26 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w1-quads-glutes-home": "26 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w1-shoulders-abs-gym": "26 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w1-shoulders-abs-home": "26 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w2-back-biceps-gym": "26 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w2-back-biceps-home": "26 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w2-chest-tris-gym": "26 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w2-chest-tris-home": "26 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w2-circuit-gym": "26 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w2-circuit-home": "26 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w2-hamstrings-glutes-gym": "26 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w2-hamstrings-glutes-home": "26 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w2-quads-glutes-gym": "26 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w2-quads-glutes-home": "26 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w2-shoulders-abs-gym": "26 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w2-shoulders-abs-home": "26 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w3-back-biceps-gym": "28 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w3-back-biceps-home": "28 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w3-chest-tris-gym": "28 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w3-chest-tris-home": "28 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w3-circuit-gym": "28 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w3-circuit-home": "28 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w3-hamstrings-glutes-gym": "28 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w3-hamstrings-glutes-home": "28 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w3-quads-glutes-gym": "28 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w3-quads-glutes-home": "28 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w3-shoulders-abs-gym": "28 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w3-shoulders-abs-home": "28 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w4-back-biceps-gym": "28 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w4-back-biceps-home": "28 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w4-chest-tris-gym": "28 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w4-chest-tris-home": "28 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w4-circuit-gym": "28 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w4-circuit-home": "28 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w4-hamstrings-glutes-gym": "28 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w4-hamstrings-glutes-home": "28 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w4-quads-glutes-gym": "28 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w4-quads-glutes-home": "28 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w4-shoulders-abs-gym": "28 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w4-shoulders-abs-home": "28 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w5-back-biceps-gym": "30 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w5-back-biceps-home": "30 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w5-chest-tris-gym": "30 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w5-chest-tris-home": "30 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w5-circuit-gym": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w5-circuit-home": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w5-hamstrings-glutes-gym": "30 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w5-hamstrings-glutes-home": "30 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w5-quads-glutes-gym": "30 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w5-quads-glutes-home": "30 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w5-shoulders-abs-gym": "30 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w5-shoulders-abs-home": "30 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w6-back-biceps-gym": "30 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w6-back-biceps-home": "30 min \u00b7 Back and Biceps \u00b7 Intermediate",
+  "ff-w6-chest-tris-gym": "30 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w6-chest-tris-home": "30 min \u00b7 Chest and Tris \u00b7 Intermediate",
+  "ff-w6-circuit-gym": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w6-circuit-home": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "ff-w6-hamstrings-glutes-gym": "30 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w6-hamstrings-glutes-home": "30 min \u00b7 Hamstring and Glutes \u00b7 Intermediate",
+  "ff-w6-quads-glutes-gym": "30 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w6-quads-glutes-home": "30 min \u00b7 Quads and Glutes \u00b7 Intermediate",
+  "ff-w6-shoulders-abs-gym": "30 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w6-shoulders-abs-home": "30 min \u00b7 Shoulders and Abs \u00b7 Intermediate",
+  "ff-w7-back-biceps-gym": "32 min \u00b7 Back and Biceps \u00b7 Advanced",
+  "ff-w7-back-biceps-home": "32 min \u00b7 Back and Biceps \u00b7 Advanced",
+  "ff-w7-chest-tris-gym": "32 min \u00b7 Chest and Tris \u00b7 Advanced",
+  "ff-w7-chest-tris-home": "32 min \u00b7 Chest and Tris \u00b7 Advanced",
+  "ff-w7-circuit-gym": "32 min \u00b7 Full Body \u00b7 Advanced",
+  "ff-w7-circuit-home": "32 min \u00b7 Full Body \u00b7 Advanced",
+  "ff-w7-hamstrings-glutes-gym": "32 min \u00b7 Hamstring and Glutes \u00b7 Advanced",
+  "ff-w7-hamstrings-glutes-home": "32 min \u00b7 Hamstring and Glutes \u00b7 Advanced",
+  "ff-w7-quads-glutes-gym": "32 min \u00b7 Quads and Glutes \u00b7 Advanced",
+  "ff-w7-quads-glutes-home": "32 min \u00b7 Quads and Glutes \u00b7 Advanced",
+  "ff-w7-shoulders-abs-gym": "32 min \u00b7 Shoulders and Abs \u00b7 Advanced",
+  "ff-w7-shoulders-abs-home": "32 min \u00b7 Shoulders and Abs \u00b7 Advanced",
+  "ff-w8-back-biceps-gym": "32 min \u00b7 Back and Biceps \u00b7 Advanced",
+  "ff-w8-back-biceps-home": "32 min \u00b7 Back and Biceps \u00b7 Advanced",
+  "ff-w8-chest-tris-gym": "32 min \u00b7 Chest and Tris \u00b7 Advanced",
+  "ff-w8-chest-tris-home": "32 min \u00b7 Chest and Tris \u00b7 Advanced",
+  "ff-w8-circuit-gym": "32 min \u00b7 Full Body \u00b7 Advanced",
+  "ff-w8-circuit-home": "32 min \u00b7 Full Body \u00b7 Advanced",
+  "ff-w8-hamstrings-glutes-gym": "32 min \u00b7 Hamstring and Glutes \u00b7 Advanced",
+  "ff-w8-hamstrings-glutes-home": "32 min \u00b7 Hamstring and Glutes \u00b7 Advanced",
+  "ff-w8-quads-glutes-gym": "32 min \u00b7 Quads and Glutes \u00b7 Advanced",
+  "ff-w8-quads-glutes-home": "32 min \u00b7 Quads and Glutes \u00b7 Advanced",
+  "ff-w8-shoulders-abs-gym": "32 min \u00b7 Shoulders and Abs \u00b7 Advanced",
+  "ff-w8-shoulders-abs-home": "32 min \u00b7 Shoulders and Abs \u00b7 Advanced",
+  "full-body-burn": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "lower-body-blast": "25 min \u00b7 Lower Body \u00b7 Intermediate",
+  "power-hour": "30 min \u00b7 Full Body \u00b7 Intermediate",
+  "stretch-mobility": "15 min \u00b7 Full Body \u00b7 All Levels",
+  "sweat-sculpt": "35 min \u00b7 Cardio + Strength \u00b7 Advanced",
+  "the-gauntlet": "12 min \u00b7 Full Body \u00b7 Benchmark",
+};
+
+// The one place either app decides what a workout's subtitle says. admin/app.js
+// publishes it and supabase/dump-content.js seeds it, so the live bridge and
+// the database cannot disagree about the same workout.
+function circuitMeta(circuit) {
+  const authored = AUTHORED_META[circuit.id];
+  if (authored) return authored;
+  // Two segments only: circuitIconKey splits on the separator to find the focus.
+  return estimateCircuitMinutes(circuit.blocks || []) + " min \u00b7 " + deriveWorkoutFocus(circuit.blocks || []);
+}

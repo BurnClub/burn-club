@@ -145,13 +145,14 @@ def main():
 
     L += insert("workouts", d["workouts"],
         ["id","program_id","folder_id","slot_id","variant","available_from","is_always",
-         "category","tag","title","focus","difficulty","description","is_benchmark","benchmark_id"],
+         "category","tag","title","focus","difficulty","description","is_benchmark","benchmark_id",
+         "meta"],
         "on conflict (id) do update set program_id = excluded.program_id, folder_id = excluded.folder_id,"
         " slot_id = excluded.slot_id, variant = excluded.variant, available_from = excluded.available_from,"
         " is_always = excluded.is_always, category = excluded.category, tag = excluded.tag,"
         " title = excluded.title, focus = excluded.focus, difficulty = excluded.difficulty,"
         " description = excluded.description, is_benchmark = excluded.is_benchmark,"
-        " benchmark_id = excluded.benchmark_id")
+        " benchmark_id = excluded.benchmark_id, meta = excluded.meta")
 
     L += insert("benchmarks", d["benchmarks"], ["id","program_id","name","subtitle","score_type"],
         "on conflict (id) do update set name = excluded.name, subtitle = excluded.subtitle,"

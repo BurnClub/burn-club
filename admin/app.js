@@ -4066,9 +4066,12 @@ function syncCircuitToMemberApp(circuit) {
     availableFrom: circuit.availableFrom || undefined,
     tag: circuit.tag,
     title: circuit.title,
-    // Kept to two segments so circuitIconKey still finds the focus in the
-    // middle — it splits this string on the separator.
-    meta: `${estimateCircuitMinutes(circuit.blocks)} min · ${deriveWorkoutFocus(circuit.blocks)}`,
+    // circuitMeta (admin/data.js) prefers an authored subtitle and derives one
+    // otherwise, so the live bridge and the seeded database say the same thing
+    // about the same workout. Derived subtitles are kept to two segments
+    // because circuitIconKey splits this string on the separator to find the
+    // focus.
+    meta: circuitMeta(circuit),
     color: LIVE_CARD_COLORS[CIRCUITS.length % LIVE_CARD_COLORS.length],
     desc: circuit.desc,
     isBenchmark: circuit.isBenchmark,

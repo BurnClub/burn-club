@@ -69,6 +69,11 @@ create table workouts (
   description   text,
   is_benchmark  boolean not null default false,
   benchmark_id  text,
+  -- The derived subtitle a member reads under the title ("25 min - Glutes &
+  -- Quads"). Derived by admin/data.js, stored here because the member app has
+  -- no copy of that logic and should not grow one. 37-workout-meta.sql adds
+  -- this to an existing database.
+  meta          text,
   -- One Home and one Gym per session, enforced here rather than hoped for.
   unique (slot_id, variant)
 );

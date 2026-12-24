@@ -38,7 +38,10 @@ CIRCUITS.forEach(function (c) {
     category: c.category, tag: c.tag || null, title: c.title,
     focus: c.focus || null, difficulty: c.difficulty || null,
     description: c.desc || null, is_benchmark: !!c.isBenchmark,
-    benchmark_id: c.benchmarkId || null
+    benchmark_id: c.benchmarkId || null,
+    // The same function admin/app.js publishes through, out of admin/data.js -
+    // that is why it lives there. Authored subtitles win; the rest derive.
+    meta: circuitMeta(c)
   });
   (c.blocks || []).forEach(function (b, bi) {
     var key = c.id + "#" + (bi + 1);
