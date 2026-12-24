@@ -2028,3 +2028,77 @@ async function pushMessage({ conversationId, kind, memberId, programId, groupId,
 }
 
 window.addEventListener("online", () => { SYNC_STATE.online = true; drainSyncQueue(); });
+
+// ---------------- Published content (2026-12-23) ---------------------------
+// Rebuilding a member-shaped circuit out of the content tables. This is the
+// exact inverse of supabase/dump-content.js, and it has to agree with
+// admin/app.js's syncCircuitToMemberApp down to the key: the same workout must
+// look identical whether it arrived through the localStorage bridge on Kelly's
+// own machine or through the database on a member's phone. A round-trip test
+// checks that against every circuit rather than a sample.
+//
+// Pure on purpose - no network, no storage - so it can be tested without
+// either.
+//
+// `exercises` always comes back as a list, even for a block the author wrote
+// with a single `exercise`. The dumper collapses that distinction on the way
+// out and it cannot be recovered on the way back, so the member shape is
+// normalised to a list at both ends instead of pretending otherwise.
+function circuitFromRows(w, blockRows, exerciseRows, exerciseNameById) {
+  const byBlock = new Map();
+  (exerciseRows || []).forEach((r) => {
+    if (!byBlock.has(r.block_id)) byBlock.set(r.block_id, []);
+    byBlock.get(r.block_id).push(r);
+  });
+
+  const blocks = (blockRows || [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((b) => {
+      const mine = (byBlock.get(b.id) || []).slice().sort((x, y) => x.position - y.position);
+      const block = { type: b.type };
+      if (b.label != null) block.label = b.label;
+      if (b.rounds != null) block.rounds = b.rounds;
+      if (b.work_sec != null) block.work = b.work_sec;
+      if (b.rest_sec != null) block.rest = b.rest_sec;
+      if (b.duration_sec != null) block.duration = b.duration_sec;
+      if (b.interval_sec != null) block.interval = b.interval_sec;
+      if (b.scheme != null) block.scheme = b.scheme;
+      if (b.hold != null) block.hold = b.hold;
+      // != null, not truthiness: timed:false is rep-based and runs differently
+      // (app.js:6098). Dropping a false here is the bug the column exists for.
+      if (b.timed != null) block.timed = b.timed;
+      // sets lives on the block in the app and on every exercise row in the
+      // database, because that is how the dumper flattened it. Any row will do;
+      // they were all written from the same block.
+      if (mine.length && mine[0].sets != null) block.sets = mine[0].sets;
+      if (mine.length) {
+        block.exercises = mine.map((r) => {
+          const e = { name: exerciseNameById[r.exercise_id] };
+          if (r.reps != null) e.reps = r.reps;
+          if (r.cue != null) e.cue = r.cue;
+          if (r.hold != null) e.hold = r.hold;
+          if (r.drop_set != null) e.drop = r.drop_set;
+          if (r.scheme != null) e.scheme = r.scheme;
+          return e;
+        });
+      }
+      return block;
+    });
+
+  const circuit = {
+    id: w.id,
+    programId: w.program_id || undefined,
+    category: w.category,
+    title: w.title,
+    blocks,
+  };
+  if (w.is_always) circuit.always = true;
+  if (w.available_from) circuit.availableFrom = w.available_from;
+  if (w.tag != null) circuit.tag = w.tag;
+  if (w.description != null) circuit.desc = w.description;
+  if (w.meta != null) circuit.meta = w.meta;
+  if (w.is_benchmark) circuit.isBenchmark = true;
+  if (w.benchmark_id != null) circuit.benchmarkId = w.benchmark_id;
+  return circuit;
+}

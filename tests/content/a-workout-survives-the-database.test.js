@@ -1,0 +1,130 @@
+// A workout that goes into the content tables and comes back out must be the
+// SAME workout. Every circuit, every block - not a sample.
+//
+// The member app is moving to reading workouts from the database. Anything the
+// schema cannot store is silently gone the moment it does, and "silently" is
+// the problem: a dropped column does not error, it just changes what the
+// member's workout does.
+//
+// This caught six such fields on 2026-12-23, when 364 of 366 blocks came back
+// identical and the two that did not were losing things the player runs on: a
+// static hold, an interval block's timed/rep-based flag, and per-exercise
+// cues, holds, drop sets and rep schemes. block-static-hold - a workout whose
+// entire purpose is to demonstrate a hold - was seeding as an ordinary
+// straight set. See 38-block-detail.sql.
+//
+// Runs the REAL dumper and the REAL circuitFromRows, so neither can drift
+// away from the other without this going red.
+
+var REPO = "/Users/vogel/Desktop/Claude Projects/Burn Club App";
+
+// jsc has no DOM and admin/data.js is loaded by the browser; the member merge
+// reads localStorage. Minimal stubs, nothing clever.
+var localStorage = { getItem: function () { return null; }, setItem: function () {} };
+var window = {}, document = { addEventListener: function () {} }, navigator = { userAgent: "jsc" };
+
+load(REPO + "/admin/data.js");
+
+// Capture the dumper instead of letting it print.
+var captured = null, realPrint = print;
+print = function (s) { captured = s; };
+load(REPO + "/supabase/dump-content.js");
+print = realPrint;
+var d = JSON.parse(captured);
+
+// Pull circuitFromRows out of sync.js by name rather than copying it.
+var SRC = read(REPO + "/sync.js");
+var start = SRC.indexOf("function circuitFromRows(");
+if (start < 0) { print("  FAIL  could not find circuitFromRows in sync.js"); quit(1); }
+var i = SRC.indexOf("{", start), depth = 0, end = -1;
+for (var j = i; j < SRC.length; j++) {
+  if (SRC[j] === "{") depth++;
+  else if (SRC[j] === "}") { depth--; if (depth === 0) { end = j + 1; break; } }
+}
+eval(SRC.slice(start, end));
+
+var nameById = {};
+d.exercises.forEach(function (e) { nameById[e.id] = e.name; });
+var blocksByWorkout = {}, exByBlock = {};
+d.blocks.forEach(function (b) {
+  b.id = b.key;                       // the real query returns a generated id
+  (blocksByWorkout[b.workout_id] = blocksByWorkout[b.workout_id] || []).push(b);
+});
+d.block_exercises.forEach(function (r) {
+  r.block_id = r.block_key;
+  (exByBlock[r.block_key] = exByBlock[r.block_key] || []).push(r);
+});
+
+function norm(o) {
+  var out = {};
+  Object.keys(o).sort().forEach(function (k) {
+    if (o[k] === undefined || o[k] === null) return;
+    out[k] = o[k];
+  });
+  return out;
+}
+
+var total = 0, same = 0, lost = {}, firstFew = [];
+CIRCUITS.forEach(function (c) {
+  var rows = blocksByWorkout[c.id] || [];
+  var exRows = [];
+  rows.forEach(function (b) { exRows = exRows.concat(exByBlock[b.key] || []); });
+  var w = d.workouts.filter(function (x) { return x.id === c.id; })[0];
+  if (!w) return;
+  var back = circuitFromRows(w, rows, exRows, nameById);
+  (c.blocks || []).forEach(function (ob, bi) {
+    total++;
+    var nb = back.blocks[bi] || {};
+    var o = norm(ob);
+    // The dumper collapses a singular `exercise` into a one-item list and
+    // pushes a block-level `reps` down onto each exercise. Both are deliberate
+    // and one-way, so the expected shape is normalised the same way.
+    if (o.exercise) { o.exercises = [o.exercise]; delete o.exercise; }
+    if (o.reps != null && o.exercises) {
+      o.exercises = o.exercises.map(function (e) {
+        var cp = {}; Object.keys(e).forEach(function (k) { cp[k] = e[k]; });
+        if (cp.reps == null) cp.reps = o.reps;
+        return cp;
+      });
+      delete o.reps;
+    }
+    // norm() again, not norm() once: the two fix-ups above append and delete
+    // keys, which puts them out of the sorted order norm() established, and
+    // JSON.stringify compares key order. Without this the test reports every
+    // reordered block as changed with an empty list of changed fields.
+    var want = JSON.stringify(norm(o)), got = JSON.stringify(norm(nb));
+    if (want === got) { same++; return; }
+    var keys = {};
+    Object.keys(o).concat(Object.keys(norm(nb))).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      if (JSON.stringify(o[k]) !== JSON.stringify(nb[k])) lost[k] = (lost[k] || 0) + 1;
+    });
+    if (firstFew.length < 3) firstFew.push(c.id + " block " + (bi + 1));
+  });
+});
+
+if (total === 0) { print("  FAIL  compared no blocks at all"); quit(1); }
+if (same === total) {
+  print("  PASS  all " + total + " blocks survive the database unchanged");
+} else {
+  print("  FAIL  " + (total - same) + " of " + total + " blocks changed on a round trip");
+  print("          fields lost: " + JSON.stringify(lost));
+  print("          first few:   " + firstFew.join(", "));
+}
+
+// Named explicitly: these are the two the gap was found on, and a count alone
+// would not notice one of them silently going back to being dropped.
+function blockOf(id) {
+  var rows = blocksByWorkout[id] || [];
+  var exRows = [];
+  rows.forEach(function (b) { exRows = exRows.concat(exByBlock[b.key] || []); });
+  var w = d.workouts.filter(function (x) { return x.id === id; })[0];
+  return w ? circuitFromRows(w, rows, exRows, nameById).blocks[0] : null;
+}
+var held = blockOf("block-static-hold");
+if (held && held.hold === 20) print("  PASS  block-static-hold keeps its 20-second hold");
+else print("  FAIL  block-static-hold lost its hold (got " + (held && held.hold) + ")");
+
+var stretch = blockOf("stretch-mobility");
+if (stretch && stretch.timed === true) print("  PASS  stretch-mobility keeps timed:true");
+else print("  FAIL  stretch-mobility lost its timed flag (got " + (stretch && stretch.timed) + ")");

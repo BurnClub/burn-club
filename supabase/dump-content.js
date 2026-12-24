@@ -48,13 +48,21 @@ CIRCUITS.forEach(function (c) {
     out.blocks.push({ key: key, workout_id: c.id, position: bi + 1, type: b.type,
       label: b.label || null, rounds: b.rounds || null, work_sec: b.work || null,
       rest_sec: b.rest || null, duration_sec: b.duration || null,
-      interval_sec: b.interval || null, scheme: b.scheme || null });
+      interval_sec: b.interval || null, scheme: b.scheme || null,
+      hold: b.hold != null ? b.hold : null,
+      // == null, not ||: timed:false is the whole point of the column, and
+      // falsy-coercing it back to null is exactly the bug it exists to stop.
+      timed: b.timed == null ? null : !!b.timed });
     var list = b.exercises || (b.exercise ? [b.exercise] : []);
     list.forEach(function (e, ei) {
       var id = byName[e.name];
       if (!id) { unresolved[e.name] = (unresolved[e.name] || 0) + 1; return; }
       out.block_exercises.push({ block_key: key, position: ei + 1, exercise_id: id,
-        sets: b.sets || null, reps: (e.reps != null ? e.reps : (b.reps != null ? b.reps : null)) });
+        sets: b.sets || null, reps: (e.reps != null ? e.reps : (b.reps != null ? b.reps : null)),
+        cue: e.cue != null ? e.cue : null,
+        hold: e.hold != null ? e.hold : null,
+        drop_set: e.drop == null ? null : !!e.drop,
+        scheme: e.scheme || null });
     });
   });
 });

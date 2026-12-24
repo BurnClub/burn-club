@@ -175,7 +175,7 @@ def main():
 
     L += insert("workout_blocks", d["blocks"],
         ["workout_id","position","type","label","rounds","work_sec","rest_sec",
-         "duration_sec","interval_sec","scheme"],
+         "duration_sec","interval_sec","scheme","hold","timed"],
         "on conflict (workout_id, position) do nothing")
 
     # block_exercises needs each block's generated id, so the rows arrive as a
@@ -186,20 +186,22 @@ def main():
     rows = []
     for e in d["block_exercises"]:
         wid, bpos = bykey[e["block_key"]]
-        rows.append((wid, bpos, e["position"], e["exercise_id"], e.get("sets"), e.get("reps")))
+        rows.append((wid, bpos, e["position"], e["exercise_id"], e.get("sets"), e.get("reps"),
+                       e.get("cue"), e.get("hold"), e.get("drop_set"), e.get("scheme")))
     if rows:
         L += ["", "-- block_exercises (%d)" % len(rows)]
         CHUNK = 250
         for i in range(0, len(rows), CHUNK):
             part = rows[i:i+CHUNK]
-            L.append("insert into block_exercises (block_id, position, exercise_id, sets, reps)")
-            L.append("select b.id, v.position, v.exercise_id, v.sets, v.reps from (values")
+            L.append("insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)")
+            L.append("select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values")
             # Postgres types a VALUES subquery's columns from its FIRST row, and
             # there is no target table to infer from the way a plain INSERT has.
             # sets and reps are null on most rows, so an untyped null in row one
             # makes the whole column text and the insert fails on a type it was
             # never given. Casting row one types the entire list.
-            CAST = ["::text", "::int", "::int", "::text", "::int", "::int"]
+            CAST = ["::text", "::int", "::int", "::text", "::int", "::int",
+                    "::text", "::int", "::boolean", "::int[]"]
             body = []
             for n, r in enumerate(part):
                 vals = [lit(x) for x in r]
@@ -207,7 +209,7 @@ def main():
                     vals = [v + c for v, c in zip(vals, CAST)]
                 body.append("  (" + ", ".join(vals) + ")")
             L.append(",\n".join(body))
-            L.append(") as v(workout_id, block_position, position, exercise_id, sets, reps)")
+            L.append(") as v(workout_id, block_position, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)")
             L.append("join workout_blocks b on b.workout_id = v.workout_id and b.position = v.block_position;")
 
     L += ["", "commit;", ""]

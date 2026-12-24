@@ -97,6 +97,11 @@ create table workout_blocks (
   duration_sec int,
   interval_sec int,
   scheme       int[],
+  -- A static hold in seconds after the reps, and whether an interval block is
+  -- timed or rep-based. The player runs on both (app.js:6203, :6098).
+  -- 38-block-detail.sql adds these to an existing database.
+  hold         int,
+  timed        boolean,
   -- Also the key block_exercises is seeded through: a block is identified by
   -- its workout and its position, which lets the seed batch-insert instead of
   -- issuing one statement per row to discover each generated id.
@@ -113,6 +118,14 @@ create table block_exercises (
   exercise_id text not null references exercises(id),
   sets        int,
   reps        int,
+  -- Per-exercise detail the app authors: a coaching cue, a hold (which also
+  -- excludes the exercise from weight tracking, app.js:7946), a drop set, and
+  -- a rep scheme distinct from the block's ladder scheme. drop_set because
+  -- DROP is reserved. 38-block-detail.sql adds these to an existing database.
+  cue         text,
+  hold        int,
+  drop_set    boolean,
+  scheme      int[],
   unique (block_id, position)
 );
 
