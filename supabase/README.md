@@ -6,7 +6,8 @@ Run these in order, in the Supabase SQL editor.
 |---|---|---|
 | `01-schema.sql` | 25 tables | No — run once on an empty database |
 | `02-policies.sql` | RLS on every table, the `is_staff()` helper, new-user trigger | No |
-| `03-seed-content.sql` | 663 exercises, 185 workouts, 3 programs | **Yes** — every insert upserts |
+| `36-block-types.sql` | Widens the `workout_blocks` type constraint | **Yes** — run BEFORE the seed |
+| `03-seed-content.sql` | 689 exercises, 196 workouts, 3 programs | **Yes** — every insert upserts |
 
 `03-seed-content.sql` is **generated**. Don't hand-edit it — change `admin/data.js`
 and re-run:
@@ -23,10 +24,14 @@ names an exercise the library doesn't have.
 
 ```
 programs          3      folders           17
-exercises       663      workouts         185
-blocks          348      block_exercises  655
+exercises       689      workouts         196
+blocks          366      block_exercises  692
 schedule_slots  112      benchmarks         3
 ```
+
+These are regenerated numbers, not remembered ones — re-run the generator and
+update them together. They were wrong for long enough that nobody could tell
+what the database was supposed to hold (2026-12-23).
 
 ## Before you run it
 

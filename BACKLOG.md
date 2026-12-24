@@ -433,3 +433,19 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       Proven on 2026-12-23: getting push working meant reading the body on every
       attempt, and the only way to see it was a hand-pasted console snippet.
       Five distinct failures hid behind an identical silent 500.
+- [ ] **The committed `03-seed-content.sql` is stale, and the README describes a
+      different seed again.** Regenerating from today's `admin/data.js` changes
+      923 lines: the README says 663 exercises / 185 workouts, the committed
+      file is something else, and the generator now emits 689 / 193. So the
+      repo has three different ideas of what the content seed is, and nobody
+      knows which of them the live database holds. Regenerate and record the
+      counts whenever `admin/data.js` changes - the generator is cheap and
+      deterministic, so a stale output is pure risk.
+- [ ] **The seed upserts but never deletes.** `03-seed-content.sql` is
+      idempotent by upsert, which keeps re-running safe, but a row that stops
+      being generated is never removed - comparing the old and new seeds shows
+      ~19 ids (folders like `ff-home-week-1`..`8`, `tmb-week-1`) that the
+      generator no longer emits and which would survive in the database
+      forever. Harmless while nothing reads those tables; a source of ghost
+      content the moment the member app does. Needs either a delete pass scoped
+      to generated ids, or an explicit decision to leave orphans.

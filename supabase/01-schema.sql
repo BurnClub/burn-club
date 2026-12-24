@@ -79,7 +79,12 @@ create table workout_blocks (
   id           bigint generated always as identity primary key,
   workout_id   text not null references workouts(id) on delete cascade,
   position     int not null,
-  type         text not null check (type in ('straight','superset','interval','amrap','emom','ladder')),
+  -- cardio-choice and rest were added to the apps later and the constraint was
+  -- not, which made 03-seed-content.sql un-runnable without anyone noticing -
+  -- nothing reads these tables yet. Widened here so a NEW database is correct
+  -- from the start; 36-block-types.sql does the same to an existing one.
+  type         text not null check (type in ('straight','superset','interval','amrap','emom','ladder',
+                                             'cardio-choice','rest')),
   label        text,
   rounds       int,
   work_sec     int,

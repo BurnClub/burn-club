@@ -1368,6 +1368,28 @@ let APP_SETTINGS = loadAppSettings();
 // Circuits use the same block schema as the member app:
 //   interval, superset, straight, ladder, amrap, emom
 const CIRCUITS = [
+  // ---- Carried over from the member app's data.js, 2026-12-23 ----
+  // These six existed ONLY in the root data.js: authored before admin and the
+  // member app were kept in step, or created by a path that never wrote back.
+  // Six of the sixty member-only circuits could actually publish (they carry a
+  // date or an always flag); the other fifty-four are generated -copy-
+  // duplicates and drafts that syncCircuitToMemberApp already refuses.
+  //
+  // THREE of those six are here. The other three - test-week-circuit-1/2/3 -
+  // sit on program burn-club-test-1791470187441, which this seed does not
+  // create: it exists only in the live database, made through admin. Carrying
+  // them would either break the workouts foreign key on a fresh database or
+  // force a timestamped test program into the permanent seed. They stay in the
+  // member app's own data.js, where they already were.
+  // Brought here so generate-seed.py stays the single source for the database
+  // and so admin can edit them like anything else.
+  //
+  // `focus` is read back out of the member record's derived `meta` string,
+  // because admin authors focus and derives meta from it, not the reverse.
+  {"id": "chris-test-2026-12-18", "programId": "burn-club", "availableFrom": "2026-12-21", "category": "circuit", "tag": "Test", "title": "Test Workout", "focus": "Upper body", "desc": "Pull ups, a cable superset, a nine minute EMOM and a dumbbell interval circuit. One of each block type, start to finish.", "blocks": [{"type": "straight", "label": "Pull Ups", "sets": 4, "reps": 6, "rest": 90, "exercise": {"name": "Pull Ups"}}, {"type": "superset", "label": "Cable Superset", "rounds": 3, "rest": 75, "exercises": [{"name": "Incline Cable Chest Fly", "reps": 12}, {"name": "Cable Curl w/ Rope", "reps": 12}]}, {"type": "emom", "label": "EMOM", "duration": 540, "interval": 60, "exercises": [{"name": "Seated DB Shoulder Press", "reps": 10}, {"name": "Push-Ups", "reps": 10}, {"name": "Neutral DB Skull Crusher", "reps": 12}]}, {"type": "interval", "label": "Interval Circuit", "rounds": 3, "work": 40, "rest": 20, "exercises": [{"name": "Lateral Raise"}, {"name": "Supinated DB Curl"}, {"name": "Neutral Tricep Kickback"}]}]},
+  {"id": "chris-test-2026-12-19", "programId": "burn-club", "availableFrom": "2026-12-21", "category": "circuit", "tag": "Test", "title": "Leg Day", "focus": "Lower body", "desc": "Back squats, a three-move superset, a six minute EMOM and a lateral timed circuit. 90 seconds rest between sets.", "blocks": [{"type": "straight", "label": "Barbell Back Squat", "sets": 3, "reps": 6, "rest": 90, "exercise": {"name": "Barbell Back Squat"}}, {"type": "superset", "label": "Sissy Squat + Step Ups", "rounds": 3, "rest": 90, "exercises": [{"name": "Sissy Squat", "reps": 8}, {"name": "Box/Bench Step Ups", "reps": 6, "cue": "Right"}, {"name": "Box/Bench Step Ups", "reps": 6, "cue": "Left"}]}, {"type": "emom", "label": "EMOM", "duration": 360, "interval": 60, "exercises": [{"name": "Alternating Reverse DB Lunge", "reps": 8, "cue": "Each Leg"}, {"name": "Barbell Hip Thrusts", "reps": 10}]}, {"type": "interval", "label": "Timed Circuit", "rounds": 3, "work": 20, "rest": 30, "exercises": [{"name": "Lateral DB Squat", "cue": "Right"}, {"name": "Lateral DB Squat", "cue": "Left"}, {"name": "Lateral Step Ups", "cue": "Right"}, {"name": "Lateral Step Ups", "cue": "Left"}]}]},
+  {"id": "the-gauntlet", "programId": "burn-club", "availableFrom": "2026-12-21", "category": "circuit", "tag": "Benchmark", "title": "The Gauntlet", "focus": "Full Body", "desc": "See how many rounds you can complete in 12 minutes. This one gets retested every few months so you can watch your score climb.", "isBenchmark": true, "benchmarkId": "benchmark-a", "blocks": [{"type": "amrap", "label": "12-Minute AMRAP", "duration": 720, "exercises": [{"name": "Kettlebell Swings", "reps": 15}, {"name": "Box Jumps", "reps": 10}, {"name": "Push-Ups", "reps": 12}]}]},
+
   // ---------------- One workout per block type (2026-10-02, Chris) ----------------
   // Built for reviewing each player screen quickly, and for showing Kelly, not
   // for training: each holds exactly one block, named after the block type.
