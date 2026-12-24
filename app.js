@@ -12568,6 +12568,20 @@ async function hydrateForEntry() {
   const wait = (typeof deviceHasHydrated === "function" && deviceHasHydrated())
     ? ENTRY_WAIT_MS : FIRST_LOAD_WAIT_MS;
   const h = await within(hydrateMemberData(), wait, null);
+
+  // Published workouts. FIRED, NOT AWAITED, and deliberately outside the
+  // `within` timeout above: content is not the member's data, so a slow or
+  // dead content read must never hold up letting them in. If it fails they
+  // keep the workouts they already had - the bundled data.js is still the
+  // floor underneath all of this.
+  //
+  // Its result is written to the cache and applied by data.js on the NEXT
+  // open, which is also what guarantees nothing swaps under a member who is
+  // part way through a workout.
+  if (typeof pullPublishedWorkouts === "function") {
+    pullPublishedWorkouts().catch((e) => console.warn("[content] pull threw:", e));
+  }
+
   if (h) return h;
   abandonHydrate();
   if (typeof resumeDirtySync === "function") resumeDirtySync();

@@ -7097,6 +7097,66 @@ const CIRCUITS = [
 
 // Workouts the admin app publishes get bridged in here via localStorage —
 // same-origin browser storage is the only thing these otherwise-independent
+// The card accent. The server does not store it - it is presentation, four
+// values, and storing it would have changed roughly three quarters of the cards
+// for no reason - so a workout the bundle already knows keeps the colour it
+// has, and anything genuinely new gets one derived from its id. Derived rather
+// than counted, so it is the same colour on every device and every load.
+const PUBLISHED_CARD_COLORS = ["blue", "periwinkle", "deepblue", "yellow"];
+function colorForCircuitId(id) {
+  let h = 0;
+  const s = String(id);
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return PUBLISHED_CARD_COLORS[h % PUBLISHED_CARD_COLORS.length];
+}
+
+// Fold the server's published workouts into `list`, in place.
+//
+// Returns a report rather than nothing, so a caller - and a test - can tell
+// "the server had nothing to say" apart from "the server replaced everything".
+// Deliberately total: given a bad or empty payload it does NOTHING and says so,
+// because the bundled list it was handed is a working app and anything else
+// here would be worse.
+function applyPublishedCircuits(list, pub) {
+  const none = { applied: false, updated: 0, added: 0, removed: 0 };
+  if (!pub || !Array.isArray(pub.circuits) || !pub.circuits.length) return none;
+  if (!pub.programId) return none;
+
+  let updated = 0, added = 0, removed = 0;
+  const serverIds = new Set();
+  pub.circuits.forEach((pc) => {
+    if (!pc || !pc.id) return;
+    serverIds.add(pc.id);
+    const idx = list.findIndex((c) => c.id === pc.id);
+    const bundled = idx === -1 ? null : list[idx];
+    const merged = Object.assign({}, pc);
+    // Colour and subtitle fall back to the bundled copy, so a workout a member
+    // already has does not change appearance the day this switches on.
+    merged.color = (bundled && bundled.color) || colorForCircuitId(pc.id);
+    if (!merged.meta && bundled && bundled.meta) merged.meta = bundled.meta;
+    if (idx === -1) { list.unshift(merged); added++; }
+    else { list[idx] = merged; updated++; }
+  });
+
+  // DELETES PROPAGATE - the one place this can take a workout away from a
+  // member, so it is scoped as tightly as it can be:
+  //   - only this program, never another program's workouts;
+  //   - only workouts that could have been published at all, so a draft or an
+  //     undated circuit in the bundle is not the server's business;
+  //   - and only because pullPublishedWorkouts REFUSES to cache an empty or
+  //     failed answer, so reaching this line means the server really did send
+  //     a list of workouts rather than a shrug.
+  for (let i = list.length - 1; i >= 0; i--) {
+    const c = list[i];
+    if (c.programId !== pub.programId) continue;
+    if (!c.always && !c.availableFrom) continue;
+    if (serverIds.has(c.id)) continue;
+    list.splice(i, 1);
+    removed++;
+  }
+  return { applied: true, updated, added, removed };
+}
+
 // static apps actually share (see admin/app.js's syncCircuitToMemberApp).
 //
 // Replace-by-id, not a plain unshift. The bridge used to only carry copies
@@ -7105,6 +7165,24 @@ const CIRCUITS = [
 // rolling workout under its real id, so an unshift would render each synced
 // workout twice — once bridged, once seeded. This matches what app.js's
 // "storage" listener already did for live updates.
+// ---- Published workouts, from the database (2026-12-23) ------------------
+// Applied BEFORE the localStorage bridge below, so a local edit on Kelly's own
+// machine still wins over what the server last published.
+//
+// This runs once, here, as the page loads - which is also why nothing can swap
+// under a member mid-workout: by the time a Player exists, this has long
+// finished. A pull that lands during a session writes the cache and is picked
+// up the NEXT time the app opens. That costs one extra open before a newly
+// published workout appears, and it is the right trade - the alternative is
+// rebuilding screens a member is currently looking at.
+const PUBLISHED_CIRCUITS_KEY = "burnClubPublishedCircuits";
+try {
+  const rawPublished = localStorage.getItem(PUBLISHED_CIRCUITS_KEY);
+  applyPublishedCircuits(CIRCUITS, rawPublished ? JSON.parse(rawPublished) : null);
+} catch (e) {
+  // A corrupt cache is not a reason to start the app with no workouts.
+}
+
 const LIVE_CIRCUITS_KEY = "burnClubLiveCircuits";
 try {
   JSON.parse(localStorage.getItem(LIVE_CIRCUITS_KEY) || "[]").forEach((lc) => {
