@@ -2102,3 +2102,143 @@ function circuitFromRows(w, blockRows, exerciseRows, exerciseNameById) {
   if (w.benchmark_id != null) circuit.benchmarkId = w.benchmark_id;
   return circuit;
 }
+
+// ---------------- Published content: the read path -------------------------
+// Workouts come from the database instead of the bundled data.js. The bundle
+// stays exactly where it is and stays in the service worker shell: it is the
+// floor that makes the app work offline and on a first run, and this only ever
+// layers on top of it.
+//
+// THE RULE THIS IS BUILT AROUND: an empty or failed answer is NOT authoritative.
+// A member whose signal drops, whose token expires, or whose program row was
+// mistyped must end up with the workouts they already had - never an empty app.
+// Every early return below leaves the previous state untouched, and the only
+// thing that writes the cache is a reply that actually carried workouts.
+//
+// Content failures deliberately do NOT go through recordSyncError. That feeds
+// the member's Backup & Sync screen, which answers "is MY data safe?" - and it
+// is, completely, because none of this is theirs. Telling a member their backup
+// is broken because a workout list was slow would be a lie in the direction
+// that frightens people.
+const PUBLISHED_KEY = "burnClubPublishedCircuits";
+
+// Bounded, always (tester T-117: PostgREST truncates silently, with no error).
+// These are far above anything real - 196 workouts and 692 block exercises in
+// the whole library today - so hitting one means something is wrong, and the
+// code says so rather than quietly serving a half-built program.
+const PUBLISHED_LIMITS = { workouts: 500, blocks: 4000, blockExercises: 8000, exercises: 2000 };
+const IN_CHUNK = 100;
+
+// .in() with a few hundred ids builds a URL long enough to be refused by
+// something in the middle that will not say why, so it goes up in chunks.
+async function selectInChunks(table, column, values, cols, cap) {
+  const out = [];
+  for (let i = 0; i < values.length; i += IN_CHUNK) {
+    const { data, error } = await SB.from(table).select(cols)
+      .in(column, values.slice(i, i + IN_CHUNK))
+      .order("id", { ascending: true })
+      .limit(cap);
+    if (error) return { error };
+    if (data && data.length >= cap) return { error: `${table}: hit the ${cap}-row cap` };
+    out.push(...(data || []));
+  }
+  return { data: out };
+}
+
+async function pullPublishedWorkouts() {
+  if (!SB || !AUTH_MEMBER) return { ok: false, reason: "not signed in" };
+  const programId = AUTH_MEMBER.program_id;
+  if (!programId) return { ok: false, reason: "no program" };
+  // Rolling only, for now. A structured program publishes through
+  // SCHEDULE_TEMPLATES, which is a different shape and deliberately out of
+  // scope - the same line syncCircuitToMemberApp draws.
+  if (AUTH_PROGRAM && AUTH_PROGRAM.schedule_type === "structured") {
+    return { ok: false, reason: "structured program - not published this way" };
+  }
+
+  const fail = (reason) => {
+    console.warn("[content]", reason, "- keeping the workouts this device already had");
+    return { ok: false, reason };
+  };
+
+  const { data: workouts, error: wErr } = await SB.from("workouts")
+    .select("*").eq("program_id", programId)
+    .order("id", { ascending: true }).limit(PUBLISHED_LIMITS.workouts);
+  if (wErr) return fail("workouts: " + wErr.message);
+  if (!workouts || !workouts.length) return fail("server returned no workouts for this program");
+
+  // What admin would actually publish: a workout with neither a date nor the
+  // always flag is a draft, and a draft is not something a member should see
+  // appear on their phone.
+  const publishable = workouts.filter((w) => w.is_always || w.available_from);
+  if (!publishable.length) return fail("no publishable workouts for this program");
+
+  const blocksR = await selectInChunks("workout_blocks", "workout_id",
+    publishable.map((w) => w.id), "*", PUBLISHED_LIMITS.blocks);
+  if (blocksR.error) return fail("blocks: " + blocksR.error);
+
+  const exR = await selectInChunks("block_exercises", "block_id",
+    blocksR.data.map((b) => b.id), "*", PUBLISHED_LIMITS.blockExercises);
+  if (exR.error) return fail("block exercises: " + exR.error);
+
+  // id and name only. The whole library rather than the ids in use: it is two
+  // small columns, and it costs one bounded request instead of chunking several
+  // hundred ids back up the wire.
+  const { data: exercises, error: xErr } = await SB.from("exercises")
+    .select("id,name").order("id", { ascending: true }).limit(PUBLISHED_LIMITS.exercises);
+  if (xErr) return fail("exercises: " + xErr.message);
+  if (!exercises || !exercises.length) return fail("server returned no exercise library");
+  const nameById = {};
+  exercises.forEach((e) => { nameById[e.id] = e.name; });
+
+  const blocksByWorkout = new Map();
+  blocksR.data.forEach((b) => {
+    if (!blocksByWorkout.has(b.workout_id)) blocksByWorkout.set(b.workout_id, []);
+    blocksByWorkout.get(b.workout_id).push(b);
+  });
+
+  const circuits = [];
+  const skipped = [];
+  publishable.forEach((w) => {
+    const mine = blocksByWorkout.get(w.id) || [];
+    // A workout with no blocks is not a workout. Shipping one would replace a
+    // perfectly good bundled copy with an empty screen, which is worse than not
+    // publishing it at all.
+    if (!mine.length) { skipped.push(w.id + " (no blocks)"); return; }
+    const c = circuitFromRows(w, mine, exR.data, nameById);
+    // An exercise id the library did not return leaves a nameless exercise, and
+    // a nameless exercise renders as a blank row the member cannot do. Refuse
+    // the whole workout rather than serve a broken one.
+    const nameless = c.blocks.some((b) => (b.exercises || []).some((e) => !e.name));
+    if (nameless) { skipped.push(w.id + " (unknown exercise)"); return; }
+    circuits.push(c);
+  });
+
+  if (!circuits.length) return fail("every published workout was unusable: " + skipped.join(", "));
+
+  const payload = { fetchedAt: new Date().toISOString(), programId, circuits };
+  try {
+    localStorage.setItem(PUBLISHED_KEY, JSON.stringify(payload));
+  } catch (e) {
+    // Out of quota, or private mode. The workouts are still good for this
+    // session; they just will not survive a reload.
+    return { ok: true, circuits, cached: false, skipped, reason: "could not cache: " + e.message };
+  }
+  if (skipped.length) console.warn("[content] skipped:", skipped.join(", "));
+  return { ok: true, circuits, cached: true, skipped };
+}
+
+// What data.js reads at load. Never throws and never returns a half-parsed
+// payload: a corrupt cache behaves exactly like no cache, which falls through
+// to the bundle.
+function loadPublishedCircuits() {
+  try {
+    const raw = localStorage.getItem(PUBLISHED_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p || !Array.isArray(p.circuits) || !p.circuits.length) return null;
+    return p;
+  } catch (e) {
+    return null;
+  }
+}

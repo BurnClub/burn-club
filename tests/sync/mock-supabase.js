@@ -171,6 +171,10 @@ var navigator = { onLine: true };
 function setTimeout() {}  function clearTimeout() {}
 var console = { warn: function () {}, log: print };
 var AUTH_MEMBER = { id: "chris" };
+// supabase-client.js:379 declares this and index.html loads that file before
+// sync.js, so it is a real global there. The content read path reads it to tell
+// a rolling program from a structured one.
+var AUTH_PROGRAM = null;
 var CURRENT_MEMBER = { id: "chris" };
 function memberKey(b) { return b + "-" + CURRENT_MEMBER.id; }
 var COMPLETIONS_STORAGE_KEY="c", CHECKIN_STORAGE_KEY="ck", DAILY_STATS_STORAGE_KEY="ds",
