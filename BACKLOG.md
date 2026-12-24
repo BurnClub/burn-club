@@ -449,3 +449,18 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       forever. Harmless while nothing reads those tables; a source of ghost
       content the moment the member app does. Needs either a delete pass scoped
       to generated ids, or an explicit decision to leave orphans.
+- [ ] **Derived `meta` will relabel some workouts when the database drives it.**
+      `estimateCircuitMinutes` rounds to the nearest 5 minutes, which is right
+      for a workout built from sets but wrong for a block that IS a duration.
+      The Gauntlet is a 12-minute AMRAP (720s, exact) and derives as **"10 min
+      - Glutes & Hamstrings"** against its authored **"12 min - Full Body -
+      Benchmark"**. Both halves move: the rounding loses the exact 12, and
+      deriveWorkoutFocus reads the body-part tags rather than the authored
+      "Full Body".
+      This inconsistency already exists - anything Kelly publishes through
+      admin gets the derived string today, and only hand-authored entries in
+      data.js carry an authored one. Moving to the database makes everything
+      consistent, but it does change what a member reads on that card.
+      Options: round up when every block carries its own clock; or store the
+      authored meta and derive only when absent. Decide before Phase 1 ships,
+      not after a member notices a 12-minute workout calling itself 10.

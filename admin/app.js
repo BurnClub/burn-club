@@ -234,46 +234,17 @@ function weekGroupsForProgram(programId) {
   return groups;
 }
 
-// Rough estimated duration for a block, in seconds — used for the auto-calculated
-// circuit length shown to admins while building (not a precise simulation).
-// How long one un-timed set of one exercise takes, in seconds. 45 since
-// 2026-10-26, from Chris: "we have found that is closer to what the average
-// person takes, especially with all of the natural breaks we take." It was 30,
-// which assumed the set and nothing around it — picking the weight up, finding
-// position, the pause before starting.
+// estimateBlockSeconds, estimateCircuitMinutes and deriveWorkoutFocus moved to
+// admin/data.js on 2026-12-23. They are unchanged and still in scope here -
+// data.js loads before this file - but they now also run under jsc inside
+// supabase/dump-content.js, which loads admin/data.js and nothing else.
 //
-// Only blocks with no clock of their own use it. An interval reads its real
-// work and rest, and an AMRAP, EMOM, cardio choice or rest block IS a
-// duration, so none of them are affected.
-const SECONDS_PER_SET = 45;
-
-function estimateBlockSeconds(block) {
-  switch (block.type) {
-    case "interval":
-      return block.rounds * block.exercises.length * (block.work + block.rest);
-    case "superset":
-      return block.rounds * (block.exercises.length * SECONDS_PER_SET + block.rest);
-    case "straight":
-      return block.sets * SECONDS_PER_SET + (block.sets - 1) * block.rest;
-    case "ladder":
-      // Still 20: a ladder's steps get shorter as it climbs, so its per-step
-      // figure was never the same number as a straight set's and is not what
-      // Chris changed. Flagged rather than moved in sympathy.
-      return block.scheme.length * 20 + (block.scheme.length - 1) * block.rest;
-    case "cardio-choice":
-    case "amrap":
-    case "emom":
-    case "rest":
-      return block.duration;
-    default:
-      return 0;
-  }
-}
-
-function estimateCircuitMinutes(blocks) {
-  const total = blocks.reduce((sum, b) => sum + estimateBlockSeconds(b), 0);
-  return Math.max(5, Math.round(total / 60 / 5) * 5);
-}
+// That is the whole point: the member app is moving to reading workouts from
+// the database, and a workout's `meta` line ("25 min - Glutes & Quads") is
+// DERIVED by these two. The seed has to write the same string admin would, so
+// the derivation has to live somewhere both can see. The alternative was a
+// second copy in the member app, which is precisely the drift that put three
+// workouts in data.js that admin had never heard of.
 
 // ---------------- Nav / view switching ----------------
 
@@ -4079,53 +4050,6 @@ function renderHealthProfileReadout(memberId) {
   return lines.join("<br>");
 }
 
-// Push a workout across the localStorage bridge to the member app.
-//
-// This used to only send workouts sitting in a `live: true` folder — and,
-// because it was called from saveCircuit() alone and never from the bulk
-// Copy/Move that staff actually publish with, the real publish action never
-// reached members at all. Dated availability removes the question: a rolling
-// workout is sent with its date attached and the member app decides for
-// itself, each time it loads, whether that date makes it this week's, last
-// week's, or neither. Nothing needs to be re-pushed when the week turns.
-// What a workout actually trains, worked out from the exercises in it
-// (2026-10-08, Chris). Focus and Difficulty are hidden fields in the builder —
-// hidden in August on the reasoning that "focus is carried by the workout's
-// name" — but they were still being SAVED, as defaults nobody chose: focus
-// fell back to "Full Body" and difficulty was hardcoded "Intermediate" in the
-// HTML. So "W1 Shoulders and Abs" reached members labelled Full Body,
-// Intermediate, and drew the full-body icon, since circuitIconKey reads the
-// middle of that same string.
-//
-// Derived beats typed here: it cannot go stale against the exercises, it costs
-// Chris nothing per workout, and it makes the body-part tags on the library
-// earn their keep. Difficulty is dropped from display rather than derived —
-// there is nothing in a workout to derive it from, and "Intermediate" on
-// everything told a member nothing. Both values are still stored, so this is
-// reversible and nothing authored is lost.
-function deriveWorkoutFocus(blocks) {
-  const counts = new Map();
-  (blocks || []).forEach((b) => {
-    const names = [b.exercise && b.exercise.name, ...(b.exercises || []).map((e) => e.name)];
-    names.filter(Boolean).forEach((name) => {
-      const ex = EXERCISE_LIBRARY.find((x) => x.name === name);
-      if (!ex) return;
-      (ex.bodyParts || []).forEach((part) => {
-        // "New" is the worklist tag for exercises whose tags I guessed, not a
-        // body part — a workout should never report its focus as "New".
-        if (part === "New") return;
-        counts.set(part, (counts.get(part) || 0) + 1);
-      });
-    });
-  });
-  if (!counts.size) return "Full Body";
-  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  // An umbrella tag that leads outright says more than two specifics under it.
-  if (["Full Body", "Upper Body", "Lower Body"].includes(ranked[0][0])) return ranked[0][0];
-  // Two at most: three reads as a list rather than a focus, and the card has
-  // one line for it.
-  return ranked.slice(0, 2).map(([part]) => part).join(" & ");
-}
 
 function syncCircuitToMemberApp(circuit) {
   const programId = circuitProgramId(circuit);
