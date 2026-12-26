@@ -56,7 +56,18 @@ function seed() {
   check(!!w1 && w1.blocks[0].exercises[0].name === "Sit-Ups", "exercise ids resolve to names");
   var w2 = r.circuits.filter(function (c) { return c.id === "w2"; })[0];
   check(!!w2 && w2.blocks[0].hold === 20, "a block hold survives the pull");
-  check(!!w2 && w2.blocks[0].exercises[0].cue === "Left", "an exercise cue survives the pull");
+  // w2's block is a STRAIGHT set, so it must come back with a singular
+  // `exercise`, the way it was authored. app.js:6080 reads block.exercise.name
+  // with no guard: a one-item `exercises` list here threw, and the member
+  // pressed Start and nothing happened. Checked on the PULL, not just on the
+  // round trip, because this is the path the player actually feeds from.
+  check(!!w2 && typeof w2.blocks[0].exercise === "object" && w2.blocks[0].exercise !== null,
+        "a straight block arrives with a SINGULAR exercise, as the player reads it");
+  check(!!w2 && w2.blocks[0].exercises === undefined,
+        "and not as a one-item list, which is what stopped the player starting");
+  check(!!w2 && w2.blocks[0].exercise.cue === "Left", "an exercise cue survives the pull");
+  // w1 is an amrap, which IS authored plural - the shape is per block type.
+  check(!!w1 && Array.isArray(w1.blocks[0].exercises), "a plural block is still plural");
   check(!!localStorage.getItem("burnClubPublishedCircuits"), "a good pull writes the cache");
 
   var good = localStorage.getItem("burnClubPublishedCircuits");

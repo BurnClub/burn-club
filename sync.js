@@ -2073,7 +2073,7 @@ function circuitFromRows(w, blockRows, exerciseRows, exerciseNameById) {
       // they were all written from the same block.
       if (mine.length && mine[0].sets != null) block.sets = mine[0].sets;
       if (mine.length) {
-        block.exercises = mine.map((r) => {
+        const list = mine.map((r) => {
           const e = { name: exerciseNameById[r.exercise_id] };
           if (r.reps != null) e.reps = r.reps;
           if (r.cue != null) e.cue = r.cue;
@@ -2082,6 +2082,33 @@ function circuitFromRows(w, blockRows, exerciseRows, exerciseNameById) {
           if (r.scheme != null) e.scheme = r.scheme;
           return e;
         });
+        // PUT THE AUTHORED SHAPE BACK. The dumper flattens two things on the
+        // way in, and both have to be undone here or the player breaks:
+        //
+        //   1. `exercise` (singular) becomes `exercises: [one]`. 246 of 357
+        //      blocks are authored singular, and app.js:6080 reads
+        //      block.exercise.name with NO guard - so a round-tripped straight
+        //      set threw, and the Start button did nothing at all.
+        //   2. A block-level `reps` is pushed down onto every exercise row.
+        //      app.js:6203 builds each set from block.reps, so losing it gave
+        //      every set `reps: undefined`.
+        //
+        // The rule is by type, and it is exact rather than a guess: straight
+        // and ladder are singular in all 246 cases, amrap/emom/interval/
+        // superset are plural in all 111 and never hold exactly one. No
+        // straight block's exercise carries reps of its own (0 of 245), so
+        // moving reps back up to the block cannot overwrite anything.
+        //
+        // The round-trip test NORMALISED both of these away and called them
+        // "deliberate and one-way". They are one-way in the dumper; the
+        // inverse has to undo them. That normalisation is gone.
+        if (b.type === "straight" || b.type === "ladder") {
+          const only = list[0];
+          if (only.reps != null) { block.reps = only.reps; delete only.reps; }
+          block.exercise = only;
+        } else {
+          block.exercises = list;
+        }
       }
       return block;
     });
@@ -2209,7 +2236,15 @@ async function pullPublishedWorkouts() {
     // An exercise id the library did not return leaves a nameless exercise, and
     // a nameless exercise renders as a blank row the member cannot do. Refuse
     // the whole workout rather than serve a broken one.
-    const nameless = c.blocks.some((b) => (b.exercises || []).some((e) => !e.name));
+    // BOTH SHAPES. circuitFromRows restores the authored form, so a straight or
+    // ladder block carries a singular `exercise` and only the other types carry
+    // `exercises`. Checking the plural alone let an unknown exercise through on
+    // the commonest block type in the app - the exact blank row this guard
+    // exists to stop.
+    const nameless = c.blocks.some((b) => {
+      const list = b.exercises || (b.exercise ? [b.exercise] : []);
+      return list.some((e) => !e.name);
+    });
     if (nameless) { skipped.push(w.id + " (unknown exercise)"); return; }
     circuits.push(c);
   });

@@ -76,22 +76,22 @@ CIRCUITS.forEach(function (c) {
     total++;
     var nb = back.blocks[bi] || {};
     var o = norm(ob);
-    // The dumper collapses a singular `exercise` into a one-item list and
-    // pushes a block-level `reps` down onto each exercise. Both are deliberate
-    // and one-way, so the expected shape is normalised the same way.
-    if (o.exercise) { o.exercises = [o.exercise]; delete o.exercise; }
-    if (o.reps != null && o.exercises) {
-      o.exercises = o.exercises.map(function (e) {
-        var cp = {}; Object.keys(e).forEach(function (k) { cp[k] = e[k]; });
-        if (cp.reps == null) cp.reps = o.reps;
-        return cp;
-      });
-      delete o.reps;
-    }
-    // norm() again, not norm() once: the two fix-ups above append and delete
-    // keys, which puts them out of the sorted order norm() established, and
-    // JSON.stringify compares key order. Without this the test reports every
-    // reordered block as changed with an empty list of changed fields.
+      // NOTHING IS NORMALISED AWAY ANY MORE, and that is the whole point.
+      //
+      // This used to collapse a singular `exercise` into a one-item list and
+      // push a block-level `reps` down onto each exercise before comparing,
+      // with a comment calling both "deliberate and one-way". They ARE one-way
+      // in the dumper - and the inverse has to undo them, which it did not.
+      //
+      // So this reported "all 357 blocks survive the database unchanged" while
+      // the two commonest fields on the commonest block type were being lost.
+      // app.js:6080 reads block.exercise.name unguarded, so a round-tripped
+      // straight set threw and the Start button did nothing. The test did not
+      // MISS the bug - it was written to ignore it. A round-trip test that
+      // normalises the two sides until they agree is not testing a round trip.
+      //
+      // Compared exactly now: if the dumper and the restore ever disagree by
+      // any field, this says which.
     var want = JSON.stringify(norm(o)), got = JSON.stringify(norm(nb));
     if (want === got) { same++; return; }
     var keys = {};
@@ -158,9 +158,20 @@ function want(name, got, expected) {
   var ok = JSON.stringify(got) === JSON.stringify(expected);
   print((ok ? "  PASS  " : "  FAIL  ") + name + (ok ? "" : " (got " + JSON.stringify(got) + ")"));
 }
+// The shape itself, because losing it is what stopped the player starting.
+want("a straight block comes back with a SINGULAR exercise, as authored",
+     typeof sb[0].exercise === "object" && sb[0].exercise !== null, true);
+want("and NOT as a one-item exercises list, which app.js:6080 cannot read",
+     sb[0].exercises === undefined, true);
+want("a straight block keeps its block-level reps, which every set is built from",
+     sb[0].reps, 10);
+want("and the reps are not left duplicated on the exercise",
+     sb[0].exercise.reps === undefined, true);
+want("a plural block is still plural", Array.isArray(sb[1].exercises), true);
+
 want("a block hold survives the database", sb[0].hold, 20);
-want("an exercise cue survives", sb[0].exercises[0].cue, "Squeeze at the top");
-want("a drop set survives", sb[0].exercises[0].drop, true);
+want("an exercise cue survives", sb[0].exercise.cue, "Squeeze at the top");
+want("a drop set survives", sb[0].exercise.drop, true);
 want("timed:false survives and is not coerced back to null", sb[1].timed, false);
 want("an exercise scheme survives", sb[1].exercises[0].scheme, [12, 10, 8]);
 want("a per-exercise hold survives", sb[2].exercises[1].hold, 30);
