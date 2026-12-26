@@ -122,7 +122,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "Staff only." }, 403, origin);
   }
 
-  let body: { email?: unknown };
+  let body: {
+    email?: unknown;
+    first_name?: unknown;
+    last_name?: unknown;
+    program_id?: unknown;
+  };
   try {
     body = await req.json();
   } catch (_e) {
@@ -134,12 +139,46 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: "That does not look like an email address." }, 400, origin);
   }
 
+  // Capped rather than rejected: a long name is not an attack, and refusing an
+  // invite over it would be a worse answer than storing the first 80 characters.
+  const firstName = typeof body.first_name === "string" ? body.first_name.trim().slice(0, 80) : "";
+  const lastName = typeof body.last_name === "string" ? body.last_name.trim().slice(0, 80) : "";
+  const programId = typeof body.program_id === "string" ? body.program_id.trim().slice(0, 120) : "";
+
   const admin = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  // The programme goes in as user metadata and handle_new_user reads it, so the
+  // member row is created ON a programme instead of being patched onto one
+  // afterwards. A member with no programme dead-ends - the home feed is empty
+  // and the cached-profile path will not open on such a copy (tester T-37) - so
+  // the gap between "account exists" and "account is usable" has to be zero.
+  //
+  // Validated HERE and not left to the trigger. An unknown id would break the
+  // members FK inside the trigger, which aborts the auth.users insert, and
+  // inviteUserByEmail then fails with something nobody can act on. Checked
+  // first, the answer is a plain sentence naming the real problem.
+  if (programId) {
+    const { data: prog, error: progErr } = await admin
+      .from("programs").select("id").eq("id", programId).maybeSingle();
+    if (progErr) {
+      console.error("invite-member: programme lookup failed:", progErr.message);
+      return json({ error: "Could not check the programme." }, 500, origin);
+    }
+    if (!prog) {
+      return json({ error: "That programme does not exist.", code: "unknown_program" }, 400, origin);
+    }
+  }
+
+  const meta: Record<string, string> = {};
+  if (firstName) meta.first_name = firstName;
+  if (lastName) meta.last_name = lastName;
+  if (programId) meta.program_id = programId;
+
   const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: SITE + "/",
+    data: meta,
   });
 
   if (inviteErr) {
@@ -154,6 +193,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ error: msg || "Could not send the invite." }, 400, origin);
   }
 
-  console.log("invite-member: invited", email, "by", who.user.id);
+  // The programme is logged because an invite that lands with none is the
+  // failure that strands a real person, and it is invisible from the response.
+  console.log("invite-member: invited", email, "by", who.user.id,
+              "programme:", programId || "(none)");
   return json({ ok: true, userId: invited?.user?.id ?? null }, 200, origin);
 });

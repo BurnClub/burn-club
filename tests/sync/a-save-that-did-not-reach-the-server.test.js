@@ -32,12 +32,24 @@ eval(grabFn("async function publishCircuitToServer("));
 eval(grabFn("async function deleteCircuitFromServer("));
 eval(grabFn("function reportPublish("));
 
-// A real circuit out of admin/data.js, so this tests the shape that actually ships.
-var CIRCUIT = CIRCUITS.filter(function (c) { return c.id === "block-static-hold"; })[0];
+// SYNTHETIC, and deliberately not borrowed from admin/data.js. This used to use
+// block-static-hold, which was deleted as demo content on 2026-12-25 and took
+// the test with it. Nothing in the real content uses holds any more, so a
+// publish test that borrows a workout to prove holds reach the server is a test
+// that dies the next time someone tidies up. Real exercise names, so the name
+// resolution in circuitToRows is still exercised for real.
+var CIRCUIT = {
+  id: "publish-round-trip", programId: "burn-club", always: true,
+  category: "circuit", title: "Holds", blocks: [
+    { type: "straight", label: "Reps, Then a Hold", hold: 20, sets: 3, reps: 10,
+      exercises: [{ name: EXERCISE_LIBRARY[0].name, reps: 10 }] },
+    { type: "superset", label: "Hold as a Station",
+      exercises: [{ name: EXERCISE_LIBRARY[0].name, reps: 10 },
+                  { name: EXERCISE_LIBRARY[1].name, hold: 30 }] },
+  ],
+};
 
 (async function () {
-  if (!CIRCUIT) { check(false, "could not find block-static-hold in admin/data.js"); return; }
-
   SERVER.workouts = []; SERVER.workout_blocks = []; SERVER.block_exercises = [];
   FAIL_TABLE = null; ALERTS = [];
 

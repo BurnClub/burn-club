@@ -731,19 +731,11 @@ insert into exercises (id, name, body_parts, equipment, modality, technique, tra
   ($s$standing-hamstring-stretch$s$, $s$Standing Hamstring Stretch$s$, array[$s$Hamstrings$s$]::text[], array[$s$Bodyweight$s$]::text[], $s$Stretch$s$, $s$Hinge forward from the hips with a flat back and a soft knee, holding where you feel it without bouncing.$s$, false)
 on conflict (id) do update set name = excluded.name, body_parts = excluded.body_parts, equipment = excluded.equipment, modality = excluded.modality, technique = excluded.technique, track_weight = excluded.track_weight;
 
--- workouts (196)
+-- workouts (188)
 insert into workouts (id, program_id, folder_id, slot_id, variant, available_from, is_always, category, tag, title, focus, difficulty, description, is_benchmark, benchmark_id, meta) values
   ($s$chris-test-2026-12-18$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Test$s$, $s$Test Workout$s$, $s$Upper body$s$, null, $s$Pull ups, a cable superset, a nine minute EMOM and a dumbbell interval circuit. One of each block type, start to finish.$s$, false, null, $s$Upper body · 4 blocks$s$),
   ($s$chris-test-2026-12-19$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Test$s$, $s$Leg Day$s$, $s$Lower body$s$, null, $s$Back squats, a three-move superset, a six minute EMOM and a lateral timed circuit. 90 seconds rest between sets.$s$, false, null, $s$Lower body · 4 blocks$s$),
   ($s$the-gauntlet$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Benchmark$s$, $s$The Gauntlet$s$, $s$Full Body$s$, null, $s$See how many rounds you can complete in 12 minutes. This one gets retested every few months so you can watch your score climb.$s$, true, $s$benchmark-a$s$, $s$12 min · Full Body · Benchmark$s$),
-  ($s$block-static-hold$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Static Hold$s$, $s$Strength$s$, $s$All Levels$s$, $s$The two shapes a static hold takes: held on the last rep of a lift, and a hold as its own station in a superset.$s$, false, null, $s$Block demo · Strength$s$),
-  ($s$block-straight-sets$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Straight Sets$s$, $s$Strength$s$, $s$All Levels$s$, $s$One straight sets block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Strength$s$),
-  ($s$block-superset$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Superset$s$, $s$Upper Body$s$, $s$All Levels$s$, $s$One superset block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Upper Body$s$),
-  ($s$block-interval-circuit$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Interval Circuit$s$, $s$Full Body$s$, $s$All Levels$s$, $s$One interval circuit block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Full Body$s$),
-  ($s$block-amrap$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$AMRAP$s$, $s$Conditioning$s$, $s$All Levels$s$, $s$One amrap block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Conditioning$s$),
-  ($s$block-emom$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$EMOM$s$, $s$Conditioning$s$, $s$All Levels$s$, $s$One emom block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Conditioning$s$),
-  ($s$block-ladder$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Ladder$s$, $s$Strength$s$, $s$All Levels$s$, $s$One ladder block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Strength$s$),
-  ($s$block-cardio-choice$s$, $s$burn-club$s$, $s$working-folder$s$, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Demo$s$, $s$Cardio Choice$s$, $s$Cardio$s$, $s$All Levels$s$, $s$One cardio choice block, for reviewing how this block type looks in the player.$s$, false, null, $s$Block demo · Cardio$s$),
   ($s$full-body-burn$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$New$s$, $s$Full Body Burn$s$, $s$Full Body$s$, $s$Intermediate$s$, $s$A high-energy circuit hitting every major muscle group — timed stations into a superset finisher.$s$, false, null, $s$30 min · Full Body · Intermediate$s$),
   ($s$core-crusher$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Core$s$, $s$Core Crusher$s$, $s$Core & Abs$s$, $s$All Levels$s$, $s$Short, sharp, and focused entirely on your core — straight sets into a rep ladder.$s$, false, null, $s$20 min · Core & Abs · All Levels$s$),
   ($s$sweat-sculpt$s$, $s$burn-club$s$, null, null, null, $s$2026-12-21$s$, false, $s$circuit$s$, $s$Cardio$s$, $s$Sweat & Sculpt$s$, $s$Cardio + Strength$s$, $s$Advanced$s$, $s$The week's toughest session — a 12-minute AMRAP into a 10-minute EMOM to finish you off.$s$, false, null, $s$35 min · Cardio + Strength · Advanced$s$),
@@ -1083,7 +1075,7 @@ on conflict (block_type) do update set body = excluded.body;
 -- to have fewer blocks must not keep the ones it no longer has.
 delete from workout_blocks;
 
--- workout_blocks (366)
+-- workout_blocks (357)
 insert into workout_blocks (workout_id, position, type, label, rounds, work_sec, rest_sec, duration_sec, interval_sec, scheme, hold, timed) values
   ($s$chris-test-2026-12-18$s$, 1, $s$straight$s$, $s$Pull Ups$s$, null, null, 90, null, null, null, null, null),
   ($s$chris-test-2026-12-18$s$, 2, $s$superset$s$, $s$Cable Superset$s$, 3, null, 75, null, null, null, null, null),
@@ -1094,15 +1086,6 @@ insert into workout_blocks (workout_id, position, type, label, rounds, work_sec,
   ($s$chris-test-2026-12-19$s$, 3, $s$emom$s$, $s$EMOM$s$, null, null, null, 360, 60, null, null, null),
   ($s$chris-test-2026-12-19$s$, 4, $s$interval$s$, $s$Timed Circuit$s$, 3, 20, 30, null, null, null, null, null),
   ($s$the-gauntlet$s$, 1, $s$amrap$s$, $s$12-Minute AMRAP$s$, null, null, null, 720, null, null, null, null),
-  ($s$block-static-hold$s$, 1, $s$straight$s$, $s$Reps, Then a Hold$s$, null, null, 60, null, null, null, 20, null),
-  ($s$block-static-hold$s$, 2, $s$superset$s$, $s$Hold as a Station$s$, 3, null, 75, null, null, null, null, null),
-  ($s$block-straight-sets$s$, 1, $s$straight$s$, $s$Straight Sets$s$, null, null, 60, null, null, null, null, null),
-  ($s$block-superset$s$, 1, $s$superset$s$, $s$Superset$s$, 4, null, 90, null, null, null, null, null),
-  ($s$block-interval-circuit$s$, 1, $s$interval$s$, $s$Interval Circuit$s$, 3, 40, 20, null, null, null, null, null),
-  ($s$block-amrap$s$, 1, $s$amrap$s$, $s$AMRAP$s$, null, null, null, 480, null, null, null, null),
-  ($s$block-emom$s$, 1, $s$emom$s$, $s$EMOM$s$, null, null, null, 600, 60, null, null, null),
-  ($s$block-ladder$s$, 1, $s$ladder$s$, $s$Ladder$s$, null, null, 75, null, null, '{12,10,8,6}', null, null),
-  ($s$block-cardio-choice$s$, 1, $s$cardio-choice$s$, $s$Cardio Choice$s$, null, null, null, 600, null, null, null, null),
   ($s$full-body-burn$s$, 1, $s$interval$s$, $s$Station Circuit$s$, 2, 40, 20, null, null, null, null, null),
   ($s$full-body-burn$s$, 2, $s$superset$s$, $s$Finisher Superset$s$, 3, null, 30, null, null, null, null, null),
   ($s$core-crusher$s$, 1, $s$straight$s$, $s$Straight Sets$s$, null, null, 30, null, null, null, null, null),
@@ -1284,9 +1267,7 @@ insert into workout_blocks (workout_id, position, type, label, rounds, work_sec,
   ($s$ff-w6-hamstrings-glutes-home$s$, 1, $s$straight$s$, $s$Walking Lunges$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-home$s$, 2, $s$straight$s$, $s$Box Jumps$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-home$s$, 3, $s$straight$s$, $s$Goblet Squats$s$, null, null, 45, null, null, null, null, null),
-  ($s$ff-w6-hamstrings-glutes-gym$s$, 1, $s$straight$s$, $s$Leg Press$s$, null, null, 45, null, null, null, null, null)
-on conflict (workout_id, position) do nothing;
-insert into workout_blocks (workout_id, position, type, label, rounds, work_sec, rest_sec, duration_sec, interval_sec, scheme, hold, timed) values
+  ($s$ff-w6-hamstrings-glutes-gym$s$, 1, $s$straight$s$, $s$Leg Press$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-gym$s$, 2, $s$straight$s$, $s$Kettlebell Swings$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-gym$s$, 3, $s$straight$s$, $s$Walking Lunges$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-back-biceps-home$s$, 1, $s$straight$s$, $s$Battle Ropes$s$, null, null, 45, null, null, null, null, null),
@@ -1295,7 +1276,9 @@ insert into workout_blocks (workout_id, position, type, label, rounds, work_sec,
   ($s$ff-w6-back-biceps-gym$s$, 1, $s$straight$s$, $s$Barbell Deadlift$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-back-biceps-gym$s$, 2, $s$straight$s$, $s$Lat Pulldown$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-back-biceps-gym$s$, 3, $s$straight$s$, $s$Cable Row$s$, null, null, 45, null, null, null, null, null),
-  ($s$ff-w6-chest-tris-home$s$, 1, $s$straight$s$, $s$Renegade Rows$s$, null, null, 45, null, null, null, null, null),
+  ($s$ff-w6-chest-tris-home$s$, 1, $s$straight$s$, $s$Renegade Rows$s$, null, null, 45, null, null, null, null, null)
+on conflict (workout_id, position) do nothing;
+insert into workout_blocks (workout_id, position, type, label, rounds, work_sec, rest_sec, duration_sec, interval_sec, scheme, hold, timed) values
   ($s$ff-w6-chest-tris-home$s$, 2, $s$straight$s$, $s$Push-Ups$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-chest-tris-home$s$, 3, $s$straight$s$, $s$Push Press$s$, null, null, 45, null, null, null, null, null),
   ($s$ff-w6-chest-tris-gym$s$, 1, $s$straight$s$, $s$Cable Row$s$, null, null, 45, null, null, null, null, null),
@@ -1455,7 +1438,7 @@ insert into workout_blocks (workout_id, position, type, label, rounds, work_sec,
   ($s$tmb-w8-conditioning-gym$s$, 1, $s$interval$s$, $s$Conditioning$s$, 5, 45, 15, null, null, null, null, null)
 on conflict (workout_id, position) do nothing;
 
--- block_exercises (692)
+-- block_exercises (677)
 insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
 select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values
   ($s$chris-test-2026-12-18$s$::text, 1::int, 1::int, $s$pull-ups$s$::text, 4::int, 6::int, null::text, null::int, null::boolean, null::int[]),
@@ -1480,21 +1463,6 @@ select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_se
   ($s$the-gauntlet$s$, 1, 1, $s$kettlebell-swings$s$, null, 15, null, null, null, null),
   ($s$the-gauntlet$s$, 1, 2, $s$box-jumps$s$, null, 10, null, null, null, null),
   ($s$the-gauntlet$s$, 1, 3, $s$push-ups$s$, null, 12, null, null, null, null),
-  ($s$block-static-hold$s$, 1, 1, $s$neutral-glute-bridge$s$, 4, 10, null, null, null, null),
-  ($s$block-static-hold$s$, 2, 1, $s$barbell-bench-press$s$, null, 10, null, null, null, null),
-  ($s$block-static-hold$s$, 2, 2, $s$static-v-hold$s$, null, null, null, 30, null, null),
-  ($s$block-straight-sets$s$, 1, 1, $s$barbell-bench-press$s$, 4, 10, null, null, null, null),
-  ($s$block-superset$s$, 1, 1, $s$barbell-bench-press$s$, null, null, null, null, null, '{10,8,8,6}'),
-  ($s$block-superset$s$, 1, 2, $s$lat-pulldown$s$, null, null, null, null, null, '{10,10,10,10}'),
-  ($s$block-interval-circuit$s$, 1, 1, $s$db-thruster$s$, null, null, null, null, null, null),
-  ($s$block-interval-circuit$s$, 1, 2, $s$db-walking-lunge$s$, null, null, null, null, null, null),
-  ($s$block-interval-circuit$s$, 1, 3, $s$alternating-db-curl$s$, null, null, null, null, null, null),
-  ($s$block-amrap$s$, 1, 1, $s$db-thruster$s$, null, 10, null, null, null, null),
-  ($s$block-amrap$s$, 1, 2, $s$lat-pulldown$s$, null, 12, null, null, null, null),
-  ($s$block-amrap$s$, 1, 3, $s$bulgarian-split-squats$s$, null, 8, null, null, null, null),
-  ($s$block-emom$s$, 1, 1, $s$db-thruster$s$, null, 8, null, null, null, null),
-  ($s$block-emom$s$, 1, 2, $s$alternating-db-curl$s$, null, 10, null, null, null, null),
-  ($s$block-ladder$s$, 1, 1, $s$sumo-barbell-deadlift$s$, null, null, null, null, null, null),
   ($s$full-body-burn$s$, 1, 1, $s$jump-squats$s$, null, null, null, null, null, null),
   ($s$full-body-burn$s$, 1, 2, $s$push-ups$s$, null, null, null, null, null, null),
   ($s$full-body-burn$s$, 1, 3, $s$mountain-climbers$s$, null, null, null, null, null, null),
@@ -1707,12 +1675,8 @@ select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_se
   ($s$ff-w5-quads-glutes-home$s$, 3, 1, $s$squat-jumps$s$, 5, 10, null, null, null, null),
   ($s$ff-w5-quads-glutes-gym$s$, 1, 1, $s$barbell-back-squat$s$, 5, 10, null, null, null, null),
   ($s$ff-w5-quads-glutes-gym$s$, 2, 1, $s$leg-press$s$, 5, 10, null, null, null, null),
-  ($s$ff-w5-quads-glutes-gym$s$, 3, 1, $s$walking-lunges$s$, 5, 10, null, null, null, null)
-) as v(workout_id, block_position, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
-join workout_blocks b on b.workout_id = v.workout_id and b.position = v.block_position;
-insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
-select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values
-  ($s$ff-w5-circuit-home$s$::text, 1::int, 1::int, $s$squat-jumps$s$::text, null::int, null::int, null::text, null::int, null::boolean, null::int[]),
+  ($s$ff-w5-quads-glutes-gym$s$, 3, 1, $s$walking-lunges$s$, 5, 10, null, null, null, null),
+  ($s$ff-w5-circuit-home$s$, 1, 1, $s$squat-jumps$s$, null, null, null, null, null, null),
   ($s$ff-w5-circuit-home$s$, 1, 2, $s$burpees$s$, null, null, null, null, null, null),
   ($s$ff-w5-circuit-home$s$, 1, 3, $s$mountain-climbers$s$, null, null, null, null, null, null),
   ($s$ff-w5-circuit-home$s$, 1, 4, $s$high-knees$s$, null, null, null, null, null, null),
@@ -1726,8 +1690,12 @@ select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_se
   ($s$ff-w6-shoulders-abs-gym$s$, 1, 1, $s$overhead-press$s$, 5, 10, null, null, null, null),
   ($s$ff-w6-shoulders-abs-gym$s$, 2, 1, $s$cable-row$s$, 5, 10, null, null, null, null),
   ($s$ff-w6-shoulders-abs-gym$s$, 3, 1, $s$weighted-situps$s$, 5, 10, null, null, null, null),
-  ($s$ff-w6-hamstrings-glutes-home$s$, 1, 1, $s$walking-lunges$s$, 5, 10, null, null, null, null),
-  ($s$ff-w6-hamstrings-glutes-home$s$, 2, 1, $s$box-jumps$s$, 5, 10, null, null, null, null),
+  ($s$ff-w6-hamstrings-glutes-home$s$, 1, 1, $s$walking-lunges$s$, 5, 10, null, null, null, null)
+) as v(workout_id, block_position, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
+join workout_blocks b on b.workout_id = v.workout_id and b.position = v.block_position;
+insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
+select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values
+  ($s$ff-w6-hamstrings-glutes-home$s$::text, 2::int, 1::int, $s$box-jumps$s$::text, 5::int, 10::int, null::text, null::int, null::boolean, null::int[]),
   ($s$ff-w6-hamstrings-glutes-home$s$, 3, 1, $s$goblet-squats$s$, 5, 10, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-gym$s$, 1, 1, $s$leg-press$s$, 5, 10, null, null, null, null),
   ($s$ff-w6-hamstrings-glutes-gym$s$, 2, 1, $s$kettlebell-swings$s$, 5, 10, null, null, null, null),
@@ -1961,12 +1929,8 @@ select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_se
   ($s$tmb-w4-full-body-gym$s$, 1, 1, $s$box-jumps$s$, null, null, null, null, null, null),
   ($s$tmb-w4-full-body-gym$s$, 1, 2, $s$rowing-machine$s$, null, null, null, null, null, null),
   ($s$tmb-w4-full-body-gym$s$, 1, 3, $s$barbell-back-squat$s$, null, null, null, null, null, null),
-  ($s$tmb-w4-full-body-gym$s$, 1, 4, $s$battle-ropes$s$, null, null, null, null, null, null)
-) as v(workout_id, block_position, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
-join workout_blocks b on b.workout_id = v.workout_id and b.position = v.block_position;
-insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
-select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values
-  ($s$tmb-w4-lower-home$s$::text, 1::int, 1::int, $s$box-jumps$s$::text, null::int, null::int, null::text, null::int, null::boolean, null::int[]),
+  ($s$tmb-w4-full-body-gym$s$, 1, 4, $s$battle-ropes$s$, null, null, null, null, null, null),
+  ($s$tmb-w4-lower-home$s$, 1, 1, $s$box-jumps$s$, null, null, null, null, null, null),
   ($s$tmb-w4-lower-home$s$, 1, 2, $s$walking-lunges$s$, null, null, null, null, null, null),
   ($s$tmb-w4-lower-home$s$, 1, 3, $s$jump-squats$s$, null, null, null, null, null, null),
   ($s$tmb-w4-lower-home$s$, 1, 4, $s$kettlebell-swings$s$, null, null, null, null, null, null),
@@ -1980,8 +1944,12 @@ select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_se
   ($s$tmb-w4-upper-home$s$, 1, 4, $s$push-press$s$, null, null, null, null, null, null),
   ($s$tmb-w4-upper-gym$s$, 1, 1, $s$cable-row$s$, null, null, null, null, null, null),
   ($s$tmb-w4-upper-gym$s$, 1, 2, $s$barbell-bench-press$s$, null, null, null, null, null, null),
-  ($s$tmb-w4-upper-gym$s$, 1, 3, $s$lat-pulldown$s$, null, null, null, null, null, null),
-  ($s$tmb-w4-upper-gym$s$, 1, 4, $s$overhead-press$s$, null, null, null, null, null, null),
+  ($s$tmb-w4-upper-gym$s$, 1, 3, $s$lat-pulldown$s$, null, null, null, null, null, null)
+) as v(workout_id, block_position, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
+join workout_blocks b on b.workout_id = v.workout_id and b.position = v.block_position;
+insert into block_exercises (block_id, position, exercise_id, sets, reps, cue, hold, drop_set, scheme)
+select b.id, v.position, v.exercise_id, v.sets, v.reps, v.cue, v.hold, v.drop_set, v.scheme from (values
+  ($s$tmb-w4-upper-gym$s$::text, 1::int, 4::int, $s$overhead-press$s$::text, null::int, null::int, null::text, null::int, null::boolean, null::int[]),
   ($s$tmb-w4-core-home$s$, 1, 1, $s$dead-bug$s$, null, null, null, null, null, null),
   ($s$tmb-w4-core-home$s$, 1, 2, $s$bicycle-crunches$s$, null, null, null, null, null, null),
   ($s$tmb-w4-core-home$s$, 1, 3, $s$plank-hold$s$, null, null, null, null, null, null),

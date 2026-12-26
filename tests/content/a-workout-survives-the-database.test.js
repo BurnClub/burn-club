@@ -121,9 +121,49 @@ function blockOf(id) {
   var w = d.workouts.filter(function (x) { return x.id === id; })[0];
   return w ? circuitFromRows(w, rows, exRows, nameById).blocks[0] : null;
 }
-var held = blockOf("block-static-hold");
-if (held && held.hold === 20) print("  PASS  block-static-hold keeps its 20-second hold");
-else print("  FAIL  block-static-hold lost its hold (got " + (held && held.hold) + ")");
+// ---- the six fields 38-block-detail.sql exists for ------------------------
+// SYNTHETIC, deliberately. This used to round-trip block-static-hold, a demo
+// workout - until that workout was deleted on 2026-12-25 and took the only
+// coverage of `hold` with it. Nothing in the real content uses holds any more
+// (checked: zero blocks, zero exercises), so a test that borrows a workout to
+// prove these columns work is a test that dies the next time someone tidies up.
+// Built here instead, it cannot be deleted by content work.
+//
+// All six fields in one workout: block hold, block timed:false, and per
+// exercise cue, hold, drop and scheme.
+var exA = EXERCISE_LIBRARY[0].name, exB = EXERCISE_LIBRARY[1].name;
+var synthetic = {
+  id: "holds-round-trip", programId: "burn-club", always: true,
+  category: "circuit", title: "Holds", blocks: [
+    { type: "straight", label: "Reps, Then a Hold", hold: 20, sets: 3, reps: 10,
+      exercises: [{ name: exA, reps: 10, cue: "Squeeze at the top", drop: true }] },
+    // timed:false is the case that `|| null` used to swallow, turning a
+    // rep-based interval back into a timed one.
+    { type: "interval", label: "Rep-based interval", timed: false, work: 40,
+      exercises: [{ name: exA, reps: 12, scheme: [12, 10, 8] }] },
+    { type: "superset", label: "Hold as a Station",
+      exercises: [{ name: exA, reps: 10 }, { name: exB, hold: 30 }] },
+  ],
+};
+var sr = circuitToRows(synthetic);
+// circuitToRows emits key / block_key; the real insert gets generated ids back
+// and joins on those, so the same aliasing the dumper rows get above. Without
+// it every block collects EVERY exercise - which still passes three of the six
+// checks below by accident, and is exactly how this was caught.
+sr.blocks.forEach(function (b) { b.id = b.key; });
+sr.blockExercises.forEach(function (x) { x.block_id = x.block_key; });
+var sb = circuitFromRows(sr.workout, sr.blocks, sr.blockExercises, nameById).blocks;
+
+function want(name, got, expected) {
+  var ok = JSON.stringify(got) === JSON.stringify(expected);
+  print((ok ? "  PASS  " : "  FAIL  ") + name + (ok ? "" : " (got " + JSON.stringify(got) + ")"));
+}
+want("a block hold survives the database", sb[0].hold, 20);
+want("an exercise cue survives", sb[0].exercises[0].cue, "Squeeze at the top");
+want("a drop set survives", sb[0].exercises[0].drop, true);
+want("timed:false survives and is not coerced back to null", sb[1].timed, false);
+want("an exercise scheme survives", sb[1].exercises[0].scheme, [12, 10, 8]);
+want("a per-exercise hold survives", sb[2].exercises[1].hold, 30);
 
 var stretch = blockOf("stretch-mobility");
 if (stretch && stretch.timed === true) print("  PASS  stretch-mobility keeps timed:true");

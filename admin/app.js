@@ -8247,7 +8247,7 @@ async function pushToMember(memberId, title, body, path, tag) {
 const INVITE_FN_URL =
   "https://nuszxjopsxwpywojbrdw.supabase.co/functions/v1/invite-member";
 
-async function inviteMemberByEmail(email) {
+async function inviteMemberByEmail(email, firstName, lastName, programId) {
   const { data: s } = await SB.auth.getSession();
   const token = s && s.session ? s.session.access_token : null;
   if (!token) return { ok: false, error: "You are signed out. Sign in again." };
@@ -8257,7 +8257,12 @@ async function inviteMemberByEmail(email) {
     res = await fetch(INVITE_FN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ email: email }),
+      body: JSON.stringify({
+        email: email,
+        first_name: firstName || "",
+        last_name: lastName || "",
+        program_id: programId || "",
+      }),
     });
   } catch (e) {
     // A network failure must not read as "invited" - this is the one outcome
@@ -8272,6 +8277,98 @@ async function inviteMemberByEmail(email) {
 }
 
 // ---------------------------------------------------------------------------
+// The invite modal
+//
+// This replaced a window.prompt that asked for an email and nothing else. The
+// prompt worked, but every member it invited arrived with NO PROGRAMME, because
+// handle_new_user only ever set a name. A member with no programme opens the
+// app to nothing: the home feed returns an empty list and the cached-profile
+// path will not even open on such a copy (tester T-37). So the first thing a
+// real invited member would have met is a dead end, and the only reason nobody
+// hit it is that the invite gate was returning 401 for everyone until it was
+// fixed on 23 December.
+//
+// The programme is therefore required here, and travels with the invite as user
+// metadata so the member row is created already on it. See
+// supabase/39-invited-members-land-on-a-programme.sql.
+
+// SERVER programmes only, deliberately. invite-member validates program_id
+// against the programs table with the service key, so an admin-only programme
+// would be refused - offering it here would be offering a choice that cannot
+// work.
+function populateInviteModalPrograms() {
+  const sel = document.getElementById("invite-modal-program");
+  const known = SERVER_PROGRAMS.map((p) =>
+    `<option value="${esc(p.id)}">${esc(p.name)}</option>`);
+  sel.innerHTML = `<option value="">\u2014 choose a program \u2014</option>` + known.join("");
+  sel.value = "";
+}
+
+function openInviteModal() {
+  if (!SERVER_PROGRAMS.length) {
+    alert("No programs have been loaded from the server yet, and a member needs one.\n\n"
+          + "Open the Programs section first, then try again.");
+    return;
+  }
+  document.getElementById("invite-modal-email").value = "";
+  document.getElementById("invite-modal-first-name").value = "";
+  document.getElementById("invite-modal-last-name").value = "";
+  populateInviteModalPrograms();
+  document.getElementById("invite-modal-overlay").classList.add("visible");
+  document.getElementById("invite-modal-email").focus();
+}
+
+function closeInviteModal() {
+  document.getElementById("invite-modal-overlay").classList.remove("visible");
+}
+
+async function sendInvite() {
+  const email = document.getElementById("invite-modal-email").value.trim();
+  const firstName = document.getElementById("invite-modal-first-name").value.trim();
+  const lastName = document.getElementById("invite-modal-last-name").value.trim();
+  const programId = document.getElementById("invite-modal-program").value;
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    alert("That does not look like an email address.");
+    return;
+  }
+  if (!programId) {
+    alert("Choose a program.\n\nA member invited without one opens the app to an empty "
+          + "home screen, and there is no way for them to fix that themselves.");
+    return;
+  }
+
+  // Disabled while it runs. Sending the same invite twice is not harmful - the
+  // second comes back already_exists - but it reads as a bug.
+  const btn = document.getElementById("invite-modal-send-btn");
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Sending\u2026";
+
+  // finally, not a plain pair of lines: if anything below the await throws, the
+  // button would otherwise stay stuck on "Sending..." with no way back except a
+  // reload, and the invite may well have been sent.
+  let result;
+  try {
+    result = await inviteMemberByEmail(email, firstName, lastName, programId);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+
+  if (result.ok) {
+    closeInviteModal();
+    const programName = (SERVER_PROGRAMS.find((p) => p.id === programId) || {}).name || programId;
+    alert("Invite sent to " + email + ".\n\nThey are on " + programName
+          + " and will appear in this list as soon as they set a password.");
+    loadRealMembers();
+    return;
+  }
+  alert(result.code === "already_exists"
+    ? email + " already has an account."
+    : "Could not invite " + email + ":\n\n" + result.error);
+}
+
 // Trial requests (from join.html)
 //
 // Anyone holding an invite link can ask for a free week. Those land in
@@ -8779,27 +8876,7 @@ function openMemberModal() {
   // on the caller first. The local modal below is still the demo-data path and
   // is left exactly as it was.
   if (adminMessagingLive()) {
-    const email = (window.prompt(
-      "Invite a new member.\n\nThey get an email with a link to set their own password, " +
-      "and appear in this list as soon as the account exists."
-    ) || "").trim();
-    if (!email) return;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      alert("That does not look like an email address.");
-      return;
-    }
-    inviteMemberByEmail(email).then((result) => {
-      if (result.ok) {
-        alert("Invite sent to " + email + ".");
-        // handle_new_user() has already made the member row, so a reload shows
-        // them without anything else being written here.
-        loadRealMembers();
-        return;
-      }
-      alert(result.code === "already_exists"
-        ? email + " already has an account."
-        : "Could not invite " + email + ":\n\n" + result.error);
-    });
+    openInviteModal();
     return;
   }
   editingMemberId = null;
@@ -8907,14 +8984,15 @@ function saveMember() {
     : null;
 
   if (adminMessagingLive()) {
-    if (!editingMemberId) {
-      // Admin cannot create an account. The key this page holds is not allowed
-      // to invite users and open signup is off — both correct. An auth user is
-      // what a member row hangs off, and handle_new_user() creates the row the
-      // moment one exists.
-      alert("Members can't be created here. Invite them from the Supabase dashboard (Authentication → Add user) and they appear in this list automatically.");
-      return;
-    }
+      if (!editingMemberId) {
+        // Reachable only if something opens this modal for creation while live;
+        // openMemberModal sends that case to the invite modal instead. It used
+        // to say accounts could not be created here and to use the Supabase
+        // dashboard, which stopped being true once invite-member existed - and
+        // that stale sentence is what the go-live plan was still repeating.
+        openInviteModal();
+        return;
+      }
     saveMemberToServer({ name, email, program, memberSince, badge, status, notes, startDate, access });
     return;
   }
@@ -9858,6 +9936,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("member-modal-close-btn").addEventListener("click", closeMemberModal);
   document.getElementById("member-modal-cancel-btn").addEventListener("click", closeMemberModal);
   document.getElementById("member-modal-save-btn").addEventListener("click", saveMember);
+  document.getElementById("invite-modal-send-btn").addEventListener("click", sendInvite);
+  document.getElementById("invite-modal-close-btn").addEventListener("click", closeInviteModal);
+  document.getElementById("invite-modal-cancel-btn").addEventListener("click", closeInviteModal);
   document.getElementById("member-modal-program").addEventListener("change", updateMemberProgramFields);
 
   document.getElementById("new-challenge-btn").addEventListener("click", openChallengeModal);

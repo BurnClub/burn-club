@@ -69,10 +69,24 @@ is("an authored subtitle is returned untouched",
 // failure here rather than a silently smaller number.
 is("the-gauntlet keeps its Benchmark label",
    /Benchmark/.test(AUTHORED_META["the-gauntlet"] || ""), true);
-is("block-superset keeps its Block demo label",
-   /^Block demo/.test(AUTHORED_META["block-superset"] || ""), true);
-is("block-interval-circuit still says Full Body, not Lower Body",
-   /Full Body/.test(AUTHORED_META["block-interval-circuit"] || ""), true);
+// This used to name block-superset and block-interval-circuit. Both were demo
+// content and were deleted on 2026-12-25, which would have left the test
+// asserting against workouts that no longer exist. Naming ids made it rot with
+// the data, so it now asserts the PROPERTY across whatever is actually there -
+// which cannot go stale, and covers far more than three workouts did.
+// Driven off AUTHORED_META itself rather than CIRCUITS, which this file does
+// not load - it extracts the real functions instead of pulling in the whole of
+// admin/data.js. Blocks are irrelevant here by design: an authored subtitle
+// wins whatever the workout contains, which is the whole claim.
+var authoredIds = Object.keys(AUTHORED_META);
+var wrong = authoredIds.filter(function (k) {
+  return circuitMeta({ id: k, blocks: [] }) !== AUTHORED_META[k];
+});
+is("every authored subtitle is returned verbatim (" + authoredIds.length + " of them)",
+   wrong.length, 0);
+// Without this the check above passes by having nothing to check.
+is("and there are enough of them that this cannot pass by being empty",
+   authoredIds.length > 50, true);
 
 // --- derived is the fallback, not the default ------------------------------
 is("a workout with no authored subtitle derives one",

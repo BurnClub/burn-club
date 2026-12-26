@@ -1139,6 +1139,48 @@
       </div>
     </div>
 
+    <!-- ---------- INVITE A MEMBER (2026-12-25) ----------
+         Its own modal rather than the Member Details one above, because an
+         invite can only carry what handle_new_user reads off the new account:
+         name and programme. Badge, status, notes, macros and the rest need a
+         member row to hang on, which does not exist until the person accepts.
+         Reusing the big form would have shown ten inputs that silently did
+         nothing. They become editable the moment the member appears in the
+         list. -->
+    <div class="builder-overlay" id="invite-modal-overlay">
+      <div class="builder-panel">
+        <header class="builder-header">
+          <h2>Invite Member</h2>
+          <button class="player-exit" id="invite-modal-close-btn">✕</button>
+        </header>
+        <div class="builder-body">
+          <div class="field-group visible-group">
+            <p class="field-group-title"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="m4 7 8 6 8-6"/></svg><span>Sends an Email</span></p>
+            <p class="modal-field-hint">They get a link to set their own password. Everything else about them can be filled in once they appear in the list.</p>
+            <label class="modal-field">Email
+              <input type="text" id="invite-modal-email" placeholder="e.g. jordan.p@example.com" />
+            </label>
+            <label class="modal-field">First Name <span class="modal-field-hint">(optional — taken from the email address if blank)</span>
+              <input type="text" id="invite-modal-first-name" placeholder="e.g. Jordan" />
+            </label>
+            <label class="modal-field">Last Name <span class="modal-field-hint">(optional)</span>
+              <input type="text" id="invite-modal-last-name" placeholder="e.g. Pearce" />
+            </label>
+            <label class="modal-field">Program <span class="modal-field-hint">(required — a member with no program opens the app to nothing)</span>
+              <select id="invite-modal-program"></select>
+            </label>
+          </div>
+        </div>
+        <footer class="builder-footer">
+          <span></span>
+          <div>
+            <button class="btn-ghost-lg" id="invite-modal-cancel-btn">Cancel</button>
+            <button class="btn-primary" id="invite-modal-send-btn">Send Invite</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
     <!-- ---------- GROUPS (2026-08-17) ---------- -->
     <!-- One group per program (Home/Gym/Combo members together — access level
          is an attribute of a member, not a separate audience), plus custom
