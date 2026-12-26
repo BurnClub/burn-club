@@ -149,25 +149,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // The programme goes in as user metadata and handle_new_user reads it, so the
-  // member row is created ON a programme instead of being patched onto one
-  // afterwards. A member with no programme dead-ends - the home feed is empty
-  // and the cached-profile path will not open on such a copy (tester T-37) - so
-  // the gap between "account exists" and "account is usable" has to be zero.
+  // THE PROGRAMME IS REQUIRED, and it is required because of a real account.
   //
-  // Validated HERE and not left to the trigger. An unknown id would break the
-  // members FK inside the trigger, which aborts the auth.users insert, and
-  // inviteUserByEmail then fails with something nobody can act on. Checked
-  // first, the answer is a plain sentence naming the real problem.
-  // REQUIRED since 2026-12-26, and the reason is a real account that got
-  // stranded. An admin page cached from before the programme existed sent an
-  // address and nothing else; the function accepted it, the invite went out,
-  // and a real person set a password and opened the app to nothing. Nothing in
-  // the response said anything was wrong - it was a 200.
+  // It goes in as user metadata and handle_new_user reads it, so the member row
+  // is created ON a programme rather than patched onto one afterwards. A member
+  // with no programme dead-ends: the home feed is empty and the cached-profile
+  // path will not open on such a copy (tester T-37). The gap between "account
+  // exists" and "account is usable" has to be zero.
   //
-  // Refusing here turns that silent failure into a sentence. Both callers in
-  // admin send a programme, so the only way to arrive without one is to be
-  // running code older than this.
+  // On 2026-12-26 an admin page cached from before this feature sent an address
+  // and nothing else. This function accepted it, the invite went out, and a
+  // real person set a password and opened the app to nothing. The response was
+  // a 200; nothing anywhere said it had gone wrong. Refusing turns that silent
+  // failure into a sentence. Both callers in admin send a programme, so the
+  // only way to arrive without one is to be running older code - exactly the
+  // case that caused it.
+  //
+  // The id is checked against `programs` HERE rather than left to the trigger:
+  // an unknown one would break the members FK inside the trigger, abort the
+  // auth.users insert, and surface as something nobody can act on.
   if (!programId) {
     console.warn("invite-member: refused invite with no programme, from", who.user.id);
     return json({
