@@ -2406,3 +2406,64 @@ function circuitMeta(circuit) {
   // Two segments only: circuitIconKey splits on the separator to find the focus.
   return estimateCircuitMinutes(circuit.blocks || []) + " min \u00b7 " + deriveWorkoutFocus(circuit.blocks || []);
 }
+
+// ---------------- One workout, as database rows (2026-12-25) ---------------
+// The single definition of what a workout looks like in the content tables.
+// supabase/dump-content.js seeds through it and admin publishes through it, so
+// a workout Kelly saves and the same workout coming out of the seed are the
+// same rows by construction rather than by two people keeping two copies in
+// step. Same reasoning as circuitMeta above, and the same reason both live in
+// this file: it is what the generator loads under jsc.
+//
+// `key` on a block is workout id + position. The database generates the real
+// id, so callers join on (workout_id, position) - which is also the unique
+// constraint 01-schema.sql puts on workout_blocks, for exactly this.
+function circuitProgramOf(circuit) {
+  if (circuit.programId) return circuit.programId;
+  const f = FOLDERS.filter((x) => x.id === circuit.folderId)[0];
+  return f ? f.program : null;
+}
+
+function circuitToRows(circuit) {
+  const byName = {};
+  EXERCISE_LIBRARY.forEach((e) => { byName[e.name] = e.id; });
+  const unresolved = [];
+  const pid = circuitProgramOf(circuit);
+
+  const workout = {
+    id: circuit.id, program_id: pid || null, folder_id: circuit.folderId || null,
+    slot_id: circuit.slotId || null, variant: circuit.variant || null,
+    available_from: circuit.availableFrom || null, is_always: !!circuit.always,
+    category: circuit.category, tag: circuit.tag || null, title: circuit.title,
+    focus: circuit.focus || null, difficulty: circuit.difficulty || null,
+    description: circuit.desc || null, is_benchmark: !!circuit.isBenchmark,
+    benchmark_id: circuit.benchmarkId || null,
+    meta: circuitMeta(circuit),
+  };
+
+  const blocks = [], blockExercises = [];
+  (circuit.blocks || []).forEach((b, bi) => {
+    const key = circuit.id + "#" + (bi + 1);
+    blocks.push({ key: key, workout_id: circuit.id, position: bi + 1, type: b.type,
+      label: b.label || null, rounds: b.rounds || null, work_sec: b.work || null,
+      rest_sec: b.rest || null, duration_sec: b.duration || null,
+      interval_sec: b.interval || null, scheme: b.scheme || null,
+      hold: b.hold != null ? b.hold : null,
+      // == null, not ||: timed:false is the whole point of the column, and
+      // falsy-coercing it back to null is exactly the bug it exists to stop.
+      timed: b.timed == null ? null : !!b.timed });
+    const list = b.exercises || (b.exercise ? [b.exercise] : []);
+    list.forEach((e, ei) => {
+      const id = byName[e.name];
+      if (!id) { unresolved.push(e.name); return; }
+      blockExercises.push({ block_key: key, position: ei + 1, exercise_id: id,
+        sets: b.sets || null, reps: (e.reps != null ? e.reps : (b.reps != null ? b.reps : null)),
+        cue: e.cue != null ? e.cue : null,
+        hold: e.hold != null ? e.hold : null,
+        drop_set: e.drop == null ? null : !!e.drop,
+        scheme: e.scheme || null });
+    });
+  });
+
+  return { workout: workout, blocks: blocks, blockExercises: blockExercises, unresolved: unresolved };
+}

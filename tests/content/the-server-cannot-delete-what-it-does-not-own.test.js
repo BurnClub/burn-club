@@ -104,4 +104,25 @@ r = applyPublishedCircuits(L, { programId: "burn-club", circuits: [
 check(r.applied === true && r.updated === 1, "entries with no id are skipped rather than throwing");
 check(L.filter(function (c) { return c.id === "other"; }).length === 1, "and the rest of the list survives");
 
+// ---- "I could not read it" is not "it is gone" ---------------------------
+// A workout the server HAS but the device could not build - half-written, or
+// naming an exercise the library did not return - arrives as a skipped id
+// rather than silence. Without this it looks identical to a deleted workout
+// and the member loses the copy they already had, over a server-side problem
+// they can do nothing about.
+L = bundle();
+r = applyPublishedCircuits(L, { programId: "burn-club", skippedIds: ["gone"], circuits: [
+  { id: "w1", programId: "burn-club", always: true, title: "Ab Burn", meta: "m", blocks: [] },
+] });
+check(L.filter(function (c) { return c.id === "gone"; }).length === 1,
+      "a SKIPPED workout keeps its bundled copy instead of being deleted");
+check(r.removed === 0, "and is not counted as a removal");
+
+// Belt and braces: a skipped id the bundle does not have changes nothing.
+L = bundle();
+r = applyPublishedCircuits(L, { programId: "burn-club", skippedIds: ["never-heard-of-it"], circuits: [
+  { id: "w1", programId: "burn-club", always: true, title: "Ab Burn", meta: "m", blocks: [] },
+] });
+check(r.removed === 1, "a skipped id for a workout nobody has does not protect anything else");
+
 print("  " + pass + " passed, " + fail + " failed");

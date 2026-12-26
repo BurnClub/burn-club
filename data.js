@@ -7123,7 +7123,11 @@ function applyPublishedCircuits(list, pub) {
   if (!pub.programId) return none;
 
   let updated = 0, added = 0, removed = 0;
-  const serverIds = new Set();
+  // Ids the server HAS but this device could not build - half-written, or
+  // naming an exercise the library did not return. They seed the keep-set
+  // BEFORE anything else, so the delete pass below leaves the member's bundled
+  // copy alone. "I could not read it" must never mean "it is gone".
+  const serverIds = new Set(Array.isArray(pub.skippedIds) ? pub.skippedIds : []);
   pub.circuits.forEach((pc) => {
     if (!pc || !pc.id) return;
     serverIds.add(pc.id);

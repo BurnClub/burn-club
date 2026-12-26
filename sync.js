@@ -2216,7 +2216,21 @@ async function pullPublishedWorkouts() {
 
   if (!circuits.length) return fail("every published workout was unusable: " + skipped.join(", "));
 
-  const payload = { fetchedAt: new Date().toISOString(), programId, circuits };
+  // SKIPPED IS NOT DELETED (2026-12-25).
+  //
+  // A skipped workout is one the server HAS and this device could not use -
+  // half-written, or naming an exercise the library did not return. It must
+  // not look like a workout the server no longer has, because the merge treats
+  // anything missing from this list as deleted and removes the member's
+  // bundled copy. Carrying the ids separately lets the merge keep its hands
+  // off them: the member keeps the workout they already had, which is the
+  // right answer for a server-side problem they cannot do anything about.
+  //
+  // Latent until now - nothing produced a blockless workout. Admin writing
+  // blocks as a second step makes it reachable, so it is fixed before that
+  // lands rather than after.
+  const skippedIds = skipped.map((s) => String(s).split(" ")[0]);
+  const payload = { fetchedAt: new Date().toISOString(), programId, circuits, skippedIds };
   try {
     localStorage.setItem(PUBLISHED_KEY, JSON.stringify(payload));
   } catch (e) {

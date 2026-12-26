@@ -103,6 +103,12 @@ function seed() {
   r = await pullPublishedWorkouts();
   check(r.ok === true && r.circuits.length === 1, "a workout with no blocks is skipped");
   check(r.skipped.join(",").indexOf("w2") >= 0, "and says which one, so it is not a silent loss");
+  // The cached payload has to carry the skipped id, not just the return value:
+  // data.js reads the cache, and without this a skipped workout looks exactly
+  // like a deleted one and the member loses their bundled copy.
+  var cached = JSON.parse(localStorage.getItem("burnClubPublishedCircuits"));
+  check(cached.skippedIds.indexOf("w2") >= 0,
+        "the CACHE carries the skipped id, so the merge knows not to delete it");
 
   seed();
   SERVER.exercises = [{ id: "sit-ups", name: "Sit-Ups" }];   // squats missing

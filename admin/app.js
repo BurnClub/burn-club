@@ -4051,7 +4051,118 @@ function renderHealthProfileReadout(memberId) {
 }
 
 
+// ---------------- Publishing to the database (2026-12-25) ------------------
+// The other half of the loop. syncCircuitToMemberApp below still writes
+// localStorage - that is the same-browser bridge, kept for one release so a
+// failed network save is not a lost edit - but THIS is what actually reaches a
+// member's phone.
+//
+// Rows come from circuitToRows in admin/data.js, which supabase/dump-content.js
+// seeds through as well, so a workout Kelly saves here and the same workout
+// coming out of the seed are the same rows by construction.
+//
+// NOT ATOMIC, and that is a deliberate, bounded choice. Doing this in one
+// statement would mean a plpgsql function, and there is no Postgres on this
+// machine to test one against - handing over server-side code that has never
+// been run is exactly what cost a day on the Edge Functions. So the failure
+// mode is designed for instead: blocks are cleared and rebuilt, and if the
+// rebuild fails the workout is left with none. The member app SKIPS a workout
+// with no blocks and keeps the copy it already had, rather than showing an
+// empty one - which is why skipped ids had to stop meaning "deleted" before
+// this could land. Republishing fixes it.
+async function publishCircuitToServer(circuit) {
+  if (typeof SB === "undefined" || !SB) return { ok: false, reason: "not connected" };
+
+  const rows = circuitToRows(circuit);
+  if (rows.unresolved.length) {
+    return { ok: false, reason: "unknown exercise: " + rows.unresolved.join(", ") };
+  }
+  if (!rows.workout.program_id) return { ok: false, reason: "not on a program yet" };
+
+  const { error: wErr } = await SB.from("workouts").upsert(rows.workout, { onConflict: "id" });
+  if (wErr) return { ok: false, reason: "saving the workout: " + wErr.message };
+
+  // Cleared and rebuilt rather than diffed, exactly as the seed does: it makes
+  // a removed block, a reordered block and a renumbered position all the same
+  // operation. block_exercises goes with them on cascade.
+  const { error: dErr } = await SB.from("workout_blocks").delete().eq("workout_id", circuit.id);
+  if (dErr) return { ok: false, reason: "clearing the old blocks: " + dErr.message };
+
+  if (!rows.blocks.length) return { ok: true, blocks: 0, exercises: 0 };
+
+  const toInsert = rows.blocks.map(function (b) {
+    const copy = {};
+    Object.keys(b).forEach(function (k) { if (k !== "key") copy[k] = b[k]; });
+    return copy;
+  });
+  const { data: inserted, error: bErr } =
+    await SB.from("workout_blocks").insert(toInsert).select("id,position");
+  if (bErr) return { ok: false, reason: "saving the blocks: " + bErr.message };
+
+  const idByPosition = {};
+  (inserted || []).forEach(function (r) { idByPosition[r.position] = r.id; });
+
+  const exRows = [];
+  let missingId = false;
+  rows.blockExercises.forEach(function (x) {
+    const pos = Number(String(x.block_key).split("#")[1]);
+    const blockId = idByPosition[pos];
+    if (!blockId) { missingId = true; return; }
+    exRows.push({ block_id: blockId, position: x.position, exercise_id: x.exercise_id,
+                  sets: x.sets, reps: x.reps, cue: x.cue, hold: x.hold,
+                  drop_set: x.drop_set, scheme: x.scheme });
+  });
+  // The insert said how many rows it wrote; if a block's id did not come back,
+  // writing the exercises anyway would attach them to the wrong block.
+  if (missingId) return { ok: false, reason: "the server did not return every block id" };
+
+  if (exRows.length) {
+    const { error: eErr } = await SB.from("block_exercises").insert(exRows);
+    if (eErr) return { ok: false, reason: "saving the exercises: " + eErr.message };
+  }
+  return { ok: true, blocks: rows.blocks.length, exercises: exRows.length };
+}
+
+// Deleting has to reach the server too. Without this a workout removed here
+// stays in the database and keeps being served - the member app treats the
+// server as authoritative, so it would come back on the next pull. blocks and
+// block_exercises go on cascade.
+async function deleteCircuitFromServer(circuitId) {
+  if (typeof SB === "undefined" || !SB) return { ok: false, reason: "not connected" };
+  const { error } = await SB.from("workouts").delete().eq("id", circuitId);
+  if (error) return { ok: false, reason: error.message };
+  return { ok: true };
+}
+
+// Said out loud, every time. pushToMember logging nothing on {"ok":true,
+// "sent":0} is on the backlog precisely because a save that quietly did not
+// happen is the worst kind: Kelly has no reason to doubt it until a member
+// says the workout never arrived.
+function reportPublish(what, id, result) {
+  if (result && result.ok) return;
+  const why = (result && result.reason) || "unknown error";
+  console.error("[publish]", what, id, why);
+  alert("Saved here, but NOT sent to members.\n\n" + what + " \u2014 " + why
+        + "\n\nMembers will keep the version they already have. Try saving again.");
+}
+
 function syncCircuitToMemberApp(circuit) {
+  // To the database FIRST, and before the guards below, because the two answer
+  // different questions. The database mirrors admin - every workout, drafts
+  // included, exactly as the seed writes them - and the member app's read path
+  // is what decides which of them a member actually sees. Putting this after
+  // the guards would mean a draft never reaches the server, so the seed and a
+  // live publish would hold different things and the next reseed would put the
+  // draft back.
+  //
+  // Fired, not awaited: this function is called from save handlers that are not
+  // async, and a save must not hang on the network. Failures are reported out
+  // loud rather than swallowed.
+  const toPublish = circuit;
+  publishCircuitToServer(toPublish)
+    .then((r) => reportPublish("Workout \u201c" + (toPublish.title || toPublish.id) + "\u201d", toPublish.id, r))
+    .catch((e) => reportPublish("Workout \u201c" + (toPublish.title || toPublish.id) + "\u201d", toPublish.id, { ok: false, reason: String(e) }));
+
   const programId = circuitProgramId(circuit);
   const program = programById(programId);
   // Structured programs publish through SCHEDULE_TEMPLATES, not this bridge.
@@ -5455,8 +5566,15 @@ function confirmWorkoutUpload() {
   // Replace, not merge — Chris's call (2026-09-18). The placeholder seed for
   // this program is 80 single-interval workouts that match nothing in the
   // real sheet, so merging would leave orphans nobody would think to delete.
+  // Which ids this import is replacing, captured before they go: the ones it
+  // does NOT bring back have to be deleted from the server as well, or they
+  // survive there as content nothing in admin knows about any more.
+  const replacedIds = [];
   for (let i = CIRCUITS.length - 1; i >= 0; i--) {
-    if (circuitProgramId(CIRCUITS[i]) === programId) CIRCUITS.splice(i, 1);
+    if (circuitProgramId(CIRCUITS[i]) === programId) {
+      replacedIds.push(CIRCUITS[i].id);
+      CIRCUITS.splice(i, 1);
+    }
   }
   CIRCUITS.push(...built);
   SCHEDULE_TEMPLATES[programId] = template;
@@ -5466,6 +5584,13 @@ function confirmWorkoutUpload() {
 
   saveAdminCircuits();
   built.forEach(syncCircuitToMemberApp);
+  // Anything the import dropped rather than replaced.
+  const keptIds = new Set(built.map((c) => c.id));
+  replacedIds.filter((id) => !keptIds.has(id)).forEach((id) => {
+    deleteCircuitFromServer(id)
+      .then((r) => reportPublish("Removing replaced workout " + id, id, r))
+      .catch((e) => reportPublish("Removing replaced workout " + id, id, { ok: false, reason: String(e) }));
+  });
   closeWorkoutUploadPreview();
   renderPrograms();
   renderFolderGrid();
@@ -9638,9 +9763,18 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("bulk-delete-btn").addEventListener("click", () => {
     if (selectedCircuitIds.size === 0) return;
     if (!confirm(`Delete ${selectedCircuitIds.size} workout(s)? This can't be undone.`)) return;
+    // The server too, or it is not deleted. The member app treats the server as
+    // authoritative for a program, so a workout removed only here comes
+    // straight back on the next pull.
+    const deletingIds = Array.from(selectedCircuitIds);
     for (let i = CIRCUITS.length - 1; i >= 0; i--) {
       if (selectedCircuitIds.has(CIRCUITS[i].id)) CIRCUITS.splice(i, 1);
     }
+    deletingIds.forEach((id) => {
+      deleteCircuitFromServer(id)
+        .then((r) => reportPublish("Deleting workout " + id, id, r))
+        .catch((e) => reportPublish("Deleting workout " + id, id, { ok: false, reason: String(e) }));
+    });
     selectedCircuitIds.clear();
     renderScopeDetail();
     renderFolderGrid();

@@ -359,8 +359,13 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
 
 - [ ] **`data.js` and `admin/data.js` have diverged by 140 circuits** (59 only
       in root, 81 only in admin; noticed 2026-12-17 while loading Chris's test
-      workout). Harmless today because the member app reads root `data.js` and
-      never fetches workouts from the server. But `supabase/README.md` says the
+      workout). **NO LONGER HARMLESS (2026-12-23):** the member app now reads
+      workouts from the database, which is generated from `admin/data.js`, so
+      the two files disagreeing is a live question rather than a tidiness one.
+      The 19 PUBLISHABLE circuits on `burn-club` were reconciled and are all
+      seeded; the rest of the divergence is drafts, `-copy-` duplicates and
+      `tmb-*` structured workouts. Was: harmless because the member app reads
+      root `data.js` and never fetches workouts from the server. But `supabase/README.md` says the
       seed is generated from `admin/data.js` so "the database can't disagree
       with the app" — which is no longer true for those 140. Decide whether the
       two are meant to be one file, or whether admin is simply a superset and
@@ -393,6 +398,19 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       name, or by adding a `security definer` function that maps a code to
       one first name. The code is also guessable and not unique, so it is
       an identifier for admin's benefit, not a token.
+- [ ] **Publishing a workout is not atomic.** `publishCircuitToServer` in
+      `admin/app.js` writes the workout, clears its blocks, then writes blocks
+      and exercises - four round trips, so a save interrupted part way leaves a
+      workout with no blocks. Chris's call 2026-12-25: cope with it rather than
+      fix the root, because the fix is a plpgsql function and there is no
+      Postgres on this machine to test one against. The coping is real and
+      tested - the member app skips a blockless workout and keeps the copy it
+      already has, and admin alerts that the save did not reach members - but it
+      is coping. Doing this in ONE statement (a `publish_workout(jsonb)` RPC)
+      removes the failure mode entirely. Wants a throwaway Supabase project to
+      test against first; handing over server-side code that has never been run
+      is what cost a day on the Edge Functions.
+
 - [ ] **Two Edge Functions now share a copy-pasted staff gate.** `invite-member`
       and `send-push` each carry their own copy of the CORS + `is_staff()`
       check, because a function deployed through the dashboard is standalone
@@ -433,7 +451,7 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       Proven on 2026-12-23: getting push working meant reading the body on every
       attempt, and the only way to see it was a hand-pasted console snippet.
       Five distinct failures hid behind an identical silent 500.
-- [ ] **The committed `03-seed-content.sql` is stale, and the README describes a
+- [x] **DONE 2026-12-23.** **The committed `03-seed-content.sql` is stale, and the README describes a
       different seed again.** Regenerating from today's `admin/data.js` changes
       923 lines: the README says 663 exercises / 185 workouts, the committed
       file is something else, and the generator now emits 689 / 193. So the
@@ -446,10 +464,18 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       being generated is never removed - comparing the old and new seeds shows
       ~19 ids (folders like `ff-home-week-1`..`8`, `tmb-week-1`) that the
       generator no longer emits and which would survive in the database
-      forever. Harmless while nothing reads those tables; a source of ghost
-      content the moment the member app does. Needs either a delete pass scoped
+      forever. **THE MEMBER APP NOW READS THOSE TABLES (2026-12-23)**, so this
+      has gone from theoretical to live: an orphan folder or workout the
+      generator stopped emitting is still sitting in the database the member
+      app queries. The read path only pulls a member's own program and skips
+      anything unpublishable, which contains it for now - but that is a
+      coincidence of the filters, not a guarantee. Needs either a delete pass scoped
       to generated ids, or an explicit decision to leave orphans.
-- [ ] **Derived `meta` will relabel some workouts when the database drives it.**
+- [x] **DONE 2026-12-23** - `circuitMeta()` prefers an authored subtitle and
+      derives only as a fallback; 115 carried into `AUTHORED_META`. The rounding
+      was a real bug and was fixed separately (78 workouts now state their true
+      length). Original note below.
+- [x] **Derived `meta` will relabel some workouts when the database drives it.**
       `estimateCircuitMinutes` rounds to the nearest 5 minutes, which is right
       for a workout built from sets but wrong for a block that IS a duration.
       The Gauntlet is a 12-minute AMRAP (720s, exact) and derives as **"10 min
