@@ -159,7 +159,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // members FK inside the trigger, which aborts the auth.users insert, and
   // inviteUserByEmail then fails with something nobody can act on. Checked
   // first, the answer is a plain sentence naming the real problem.
-  if (programId) {
+  // REQUIRED since 2026-12-26, and the reason is a real account that got
+  // stranded. An admin page cached from before the programme existed sent an
+  // address and nothing else; the function accepted it, the invite went out,
+  // and a real person set a password and opened the app to nothing. Nothing in
+  // the response said anything was wrong - it was a 200.
+  //
+  // Refusing here turns that silent failure into a sentence. Both callers in
+  // admin send a programme, so the only way to arrive without one is to be
+  // running code older than this.
+  if (!programId) {
+    console.warn("invite-member: refused invite with no programme, from", who.user.id);
+    return json({
+      error: "No program was sent with this invite, which would leave the member "
+           + "with an empty app. Reload the admin page and try again.",
+      code: "no_program",
+    }, 400, origin);
+  }
+
+  {
     const { data: prog, error: progErr } = await admin
       .from("programs").select("id").eq("id", programId).maybeSingle();
     if (progErr) {
@@ -171,10 +189,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
-  const meta: Record<string, string> = {};
+  const meta: Record<string, string> = { program_id: programId };
   if (firstName) meta.first_name = firstName;
   if (lastName) meta.last_name = lastName;
-  if (programId) meta.program_id = programId;
 
   const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo: SITE + "/",

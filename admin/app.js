@@ -8304,22 +8304,36 @@ function populateInviteModalPrograms() {
   sel.value = "";
 }
 
-function openInviteModal() {
+// Set by openInviteModal and cleared on close. A trial request needs the same
+// form - it was inviting with an email and nothing else, which stranded every
+// stranger who asked for a free week on the same dead end - but it also has to
+// mark the request handled afterwards, which a plain invite does not.
+var INVITE_ON_SUCCESS = null;
+var INVITE_ON_EXISTS = null;
+
+function openInviteModal(prefillEmail, onSuccess, onExists) {
   if (!SERVER_PROGRAMS.length) {
     alert("No programs have been loaded from the server yet, and a member needs one.\n\n"
           + "Open the Programs section first, then try again.");
     return;
   }
-  document.getElementById("invite-modal-email").value = "";
+  document.getElementById("invite-modal-email").value = prefillEmail || "";
   document.getElementById("invite-modal-first-name").value = "";
   document.getElementById("invite-modal-last-name").value = "";
   populateInviteModalPrograms();
+  INVITE_ON_SUCCESS = onSuccess || null;
+  INVITE_ON_EXISTS = onExists || null;
   document.getElementById("invite-modal-overlay").classList.add("visible");
-  document.getElementById("invite-modal-email").focus();
+  // With the address already filled in, the programme is the thing left to do.
+  document.getElementById(prefillEmail ? "invite-modal-program" : "invite-modal-email").focus();
 }
 
 function closeInviteModal() {
   document.getElementById("invite-modal-overlay").classList.remove("visible");
+  // Cleared, or the next plain invite marks whichever trial request was open
+  // last time as handled.
+  INVITE_ON_SUCCESS = null;
+  INVITE_ON_EXISTS = null;
 }
 
 async function sendInvite() {
@@ -8357,16 +8371,24 @@ async function sendInvite() {
   }
 
   if (result.ok) {
+    // Read before closing: closeInviteModal clears them.
+    const after = INVITE_ON_SUCCESS;
     closeInviteModal();
     const programName = (SERVER_PROGRAMS.find((p) => p.id === programId) || {}).name || programId;
     alert("Invite sent to " + email + ".\n\nThey are on " + programName
           + " and will appear in this list as soon as they set a password.");
     loadRealMembers();
+    if (after) after();
     return;
   }
-  alert(result.code === "already_exists"
-    ? email + " already has an account."
-    : "Could not invite " + email + ":\n\n" + result.error);
+  if (result.code === "already_exists") {
+    const exists = INVITE_ON_EXISTS;
+    closeInviteModal();
+    if (exists) { exists(); return; }
+    alert(email + " already has an account.");
+    return;
+  }
+  alert("Could not invite " + email + ":\n\n" + result.error);
 }
 
 // Trial requests (from join.html)
@@ -8520,23 +8542,19 @@ async function copyTrialRequestEmail(id) {
 async function inviteFromTrialRequest(id) {
   const req = TRIAL_REQUESTS.find((r) => r.id === id);
   if (!req) return;
-  if (!confirm("Send a Burn Club invite to " + req.email + "?")) return;
-
-  flashTrialRequest(id, "Sending\u2026");
-  const result = await inviteMemberByEmail(req.email);
-  if (!result.ok) {
-    if (result.code === "already_exists") {
-      flashTrialRequest(id, "");
+  // Through the same form as any other invite, because this path needs a
+  // programme just as much. It used to send the address alone, which meant
+  // every stranger approved from join.html arrived with no programme and opened
+  // the app to nothing. The form is its own confirmation, so the old confirm()
+  // would now be two in a row.
+  openInviteModal(
+    req.email,
+    function () { setTrialRequestStatus(id, "invited"); },
+    function () {
       if (confirm(req.email + " already has an account.\n\nMark this request invited?")) {
-        await setTrialRequestStatus(id, "invited");
+        setTrialRequestStatus(id, "invited");
       }
-      return;
-    }
-    flashTrialRequest(id, "");
-    alert("Could not invite " + req.email + ":\n\n" + result.error);
-    return;
-  }
-  await setTrialRequestStatus(id, "invited");
+    });
 }
 
 async function setTrialRequestStatus(id, status) {

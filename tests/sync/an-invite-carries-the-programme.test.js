@@ -78,6 +78,17 @@ eval(grabFn("async function inviteMemberByEmail("));
   r = await inviteMemberByEmail("x@y.co", "", "", "nope");
   check(r.ok === false && r.code === "unknown_program", "an unknown programme is reported, not swallowed");
 
+  // The server refuses an invite with no programme rather than stranding
+  // someone. This is what a stale admin page now gets instead of a silent 200
+  // and a real person opening the app to nothing.
+  NEXT = { status: 400, body: { error: "No program was sent with this invite, which would "
+           + "leave the member with an empty app. Reload the admin page and try again.",
+           code: "no_program" } };
+  r = await inviteMemberByEmail("x@y.co", "", "", "");
+  check(r.ok === false && r.code === "no_program",
+        "an invite with no programme is refused, not silently accepted");
+  check(/Reload the admin page/.test(r.error), "and the message says what to actually do");
+
   SENT = null; THROW = true;
   r = await inviteMemberByEmail("x@y.co", "", "", "burn-club");
   check(r.ok === false, "a network failure is NOT success - we do not know if the mail went out");
