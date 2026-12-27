@@ -1336,7 +1336,11 @@ function notebookToday() {
     <p class="nb-sect">Session note</p>
     ${session
       ? (note
-          ? `<p class="nb-note">${esc(note)}</p><button class="nb-action" data-notebook-action="edit-session-note" data-entry="${esc(session.id)}">Edit</button>`
+          // The note and its pencil on ONE line (Chris, 2026-12-26). "Edit"
+          // used to sit on its own row underneath, costing a whole line on a
+          // screen made mostly of short lines - and the word did no work that
+          // a pencil beside the text does not already do.
+          ? `<div class="nb-note-row"><p class="nb-note">${esc(note)}</p><button class="nb-action nb-action-icon" data-notebook-action="edit-session-note" data-entry="${esc(session.id)}" aria-label="Edit session note" title="Edit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>`
           : `<button class="nb-action" data-notebook-action="edit-session-note" data-entry="${esc(session.id)}">+ Add a note about today's session</button>`)
       : `<p class="nb-empty">Finish a workout and you can write about it here.</p>`}
 
@@ -7732,6 +7736,8 @@ const Player = {
   tickOrder: [],
   restIntervalId: null,
   restRemaining: 0,
+  // The full length of the current rest, for gating the ten-second cue.
+  restTotal: 0,
   restDeadlineAt: null,
   restLogRef: null,
   // What dismissing the rest card does: "advance" to the next phase,
@@ -8254,6 +8260,10 @@ const Player = {
       }
       this.reopenRestCard(saved, phase);
       this.restRemaining = left;
+      // A resumed rest does not know its original length, so what is LEFT
+      // stands in. It gates the same question well enough: 40s still to go gets
+      // a ten-second warning, 12s does not, and the end cue fires either way.
+      this.restTotal = left;
       const clockEl = document.getElementById("rest-overlay-clock");
       if (clockEl) clockEl.textContent = formatClock(left);
       this.startRestTick();
@@ -8764,6 +8774,10 @@ const Player = {
       // is still the honest label: the screen behind is where you already are.
       skipBtn.textContent = opts.btnLabel || "Skip Rest \u2192";
       this.restRemaining = opts.restDuration;
+      // The rest's FULL length, kept so the ten-second warning can be gated on
+      // how long the rest was - restRemaining is already counting down, and
+      // after a pause it is whatever was left, which is not the same question.
+      this.restTotal = opts.restDuration;
       clockEl.textContent = formatClock(this.restRemaining);
       this.startRestTick();
     }
@@ -8832,7 +8846,14 @@ const Player = {
   // during the previous rest, which is the whole payoff of moving logging
   // into the rest card.
   supersetRefLine(phase, e) {
-    if (e.hold || e.drop || !exerciseTracksWeight(e.name)) return "Bodyweight";
+    // THREE REASONS, THREE ANSWERS (Chris, 2026-12-26). These used to share the
+    // single word "Bodyweight", which is right for only one of them. A drop set
+    // on a Seated Close Grip Cable Row is not a bodyweight movement, and the row
+    // said it was. None of the three takes a weight box - that part was always
+    // correct - but "no box" and "no weight" are not the same statement.
+    if (e.drop) return "Drop \u2014 go lighter";
+    if (e.hold) return "Hold \u2014 same weight";
+    if (!exerciseTracksWeight(e.name)) return "Bodyweight";
     if (phase.round > 1) {
       const label = e.cue ? `Set ${phase.round - 1} \u00b7 ${e.cue}` : `Set ${phase.round - 1}`;
       const prev = this.setWeights[`${phase.blockIndex}|${e.name}|${label}`];
@@ -8960,6 +8981,18 @@ const Player = {
       if (left === this.restRemaining) return;
       this.restRemaining = left;
       clockEl.textContent = formatClock(this.restRemaining);
+      // THE SAME TWO CUES THE PHASE CLOCK USES (Chris, 2026-12-26). Rest between
+      // sets runs on THIS timer, not the phase timer, so it was the one
+      // countdown in the app that made no sound at all - the member had to watch
+      // the phone to know when to lift again, which is the exact thing the cues
+      // exist to avoid.
+      //
+      // Gated on a rest longer than 20s, the same floor the phase clock uses: on
+      // a 15s rest the warning and the end cue would nearly run together. Both
+      // sit behind the member's own sound setting, like every tone in here.
+      const longEnough = (this.restTotal || 0) > 20;
+      if (left === 10 && longEnough) cueTenSeconds();
+      if (left === 1) cueSegmentEnd();
     }, 250);
   },
 
@@ -9032,6 +9065,23 @@ const Player = {
   // "Continue" click handles that separately, so exiting mid-popup
   // (Player.stop()) can't accidentally skip ahead a phase.
   dismissRestOverlay() {
+    // LET GO OF THE KEYBOARD (Chris, 2026-12-26).
+    //
+    // "Undo Typing" came up after every set where a weight got logged. That is
+    // iOS shake-to-undo, and it fires because a weight box was STILL FOCUSED
+    // when the card closed: the undo stack stays armed as long as the field
+    // holds focus, and the next set is three minutes of shaking a phone in a
+    // pocket or on a bench. The member gets a system dialog mid-lift, over a
+    // number they finished typing a minute ago.
+    //
+    // Blurring here rather than on each input's own handler because this is the
+    // one place every close path goes through - the clock running out, Skip
+    // Rest, Mark Set Complete and a tap outside all land here.
+    const overlay = document.getElementById("rest-timer-overlay");
+    const focused = document.activeElement;
+    if (overlay && focused && overlay.contains(focused) && typeof focused.blur === "function") {
+      focused.blur();
+    }
     if (this.restIntervalId) clearInterval(this.restIntervalId);
     this.restIntervalId = null;
     this.restDeadlineAt = null;

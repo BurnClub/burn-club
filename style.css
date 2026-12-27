@@ -2082,6 +2082,23 @@ h1, h2, h3 {
   font-size: var(--text-lg);
   cursor: pointer;
   box-shadow: var(--shadow-sm);
+  /* AN OVAL WITH AN OFF-CENTRE X (Chris, 2026-12-26). Two separate causes,
+     both of them defaults doing what defaults do:
+
+     1. .detail-header is display:flex, and a flex item shrinks by default.
+        With a long enough title beside it the 38px width was treated as a
+        suggestion, so the circle squashed horizontally into an oval while the
+        height held. flex-shrink: 0 makes the width mean what it says.
+     2. The glyph is a block-level svg in a button with the user agent's own
+        padding and line-height, which is centred only by coincidence. Making
+        the button a centring flex container and zeroing its padding puts the
+        X where the circle actually is. */
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 1;
 }
 .detail-tag {
   background: var(--periwinkle);
@@ -5520,6 +5537,15 @@ h1, h2, h3 {
 /* The one thing on the page that is tappable, so it is the one thing allowed
    to be bold in the muted colour. */
 .nb-action { font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--paper-pen); background: none; border: none; padding: 6px 0 0; cursor: pointer; text-align: left; }
+
+/* Session note and its pencil share a line (2026-12-26). The note takes the
+   room it needs and the pencil holds its size at the end of the first line,
+   top-aligned so a note that wraps to three lines keeps the control next to
+   where the text STARTS rather than floating beside the middle of it. */
+.nb-note-row { display: flex; align-items: flex-start; gap: 8px; }
+.nb-note-row .nb-note { flex: 1 1 auto; min-width: 0; }
+.nb-action-icon { flex: 0 0 auto; padding: 0; line-height: 1; color: var(--paper-label); }
+.nb-action-icon svg { width: 15px; height: 15px; display: block; }
 
 /* ---- Session note on the completion screen (2026-09-06) ---- */
 .session-note-section { margin: 0; text-align: left; }

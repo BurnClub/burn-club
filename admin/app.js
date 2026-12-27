@@ -2951,9 +2951,13 @@ function defaultBlockValues(type) {
     case "interval":
       return { label: "New Circuit", timed: true, rounds: 2, work: 40, rest: 20, exercises: [{ name: "", reps: 12 }] };
     case "superset":
-      return { label: "New Superset", rounds: 3, rest: 30, exercises: [{ name: "", reps: 12 }, { name: "", reps: 12 }] };
+      return { label: "New Superset", rounds: 3, rest: 60, exercises: [{ name: "", reps: 12 }, { name: "", reps: 12 }] };
     case "straight":
-      return { label: "New Straight Sets", exerciseName: "", sets: 3, reps: 12, rest: 30 };
+      // 60s, not 30 (Chris, 2026-12-26). The old default was almost never
+      // what got programmed - only 4 blocks in the whole library sat at 30s,
+      // against 241 at 45s - so it was a number that always had to be
+      // changed. Still editable per block; this is only what it opens at.
+      return { label: "New Straight Sets", exerciseName: "", sets: 3, reps: 12, rest: 60 };
     case "ladder":
       return { label: "New Rep Ladder", exerciseName: "", scheme: "10,8,6,4,2,4,6,8,10", rest: 15 };
     case "cardio-choice":
@@ -3443,7 +3447,7 @@ function splitBlock(bi) {
     .filter((e) => e.name)
     .map((e) => ({
       type: "straight",
-      values: { label: e.name, exerciseName: e.name, exerciseId: e.exerciseId, cue: e.cue, sets: 3, reps: e.reps || 12, rest: 30, ...(e.hold ? { hold: e.hold } : {}) },
+      values: { label: e.name, exerciseName: e.name, exerciseId: e.exerciseId, cue: e.cue, sets: 3, reps: e.reps || 12, rest: 60, ...(e.hold ? { hold: e.hold } : {}) },
       selected: false,
     }));
   builderBlocks.splice(bi, 1, ...newItems);
@@ -6048,7 +6052,7 @@ function renderBuilderLibraryList() {
 function newBlockForExercise(ex) {
   return {
     type: "straight",
-    values: { label: ex.name, exerciseName: ex.name, exerciseId: ex.id, sets: 3, reps: 12, rest: 30 },
+    values: { label: ex.name, exerciseName: ex.name, exerciseId: ex.id, sets: 3, reps: 12, rest: 60 },
     selected: false,
   };
 }
