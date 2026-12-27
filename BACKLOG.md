@@ -490,3 +490,43 @@ Severity unknown. Do not guess — these are read off the CSS, not observed.
       Options: round up when every block carries its own clock; or store the
       authored meta and derive only when absent. Decide before Phase 1 ships,
       not after a member notices a 12-minute workout calling itself 10.
+
+## The player reads block.exercise.name with no guard (2026-12-26)
+
+`app.js:6080` does `exerciseName: block.exercise.name` with nothing checking
+that `block.exercise` exists. When the database round trip dropped the singular
+shape, this threw and the Start button did nothing at all - no message, no log
+a member could report, just a dead button mid-session at the gym.
+
+The data bug is fixed and the round trip is now exact, so this cannot currently
+fire. Left open because the FAILURE MODE is the problem: any future shape
+mismatch kills the player silently again. A guard that logs what it got would
+turn an hour of diagnosis into one line.
+
+Not fixed now because it changes player behaviour and the player was mid-use.
+
+## Confirm what actually broke the invite (2026-12-26)
+
+`invite-member` returned "Could not check the programme" for every programme in
+the dropdown. Fixed-by-assumption with `40-service-role-grants.sql`, but the
+privilege listing afterwards showed `service_role` already holding grants nobody
+had written, so that migration may have changed nothing.
+
+The function log for that attempt names the real error:
+`invite-member: programme lookup failed: <reason>`
+
+Until that is read, the cause is unknown and the migration is belt-and-braces.
+
+## Finish the invite round trip (2026-12-26)
+
+Never completed end to end. `chris@kellyyager.com` was deleted from auth.users
+to retest and the retest never ran.
+
+What is still unproven: that `program_id` travels from the admin form through
+the function into `members`, and that a brand-new account with no completions,
+no history and no cached profile opens onto a programme with workouts. That
+last state has never been tested by anyone.
+
+No redeploy needed: the "No program was sent with this invite" message Chris
+saw on 12-26 can only come from the guarded build, so the deployed function is
+current. The blocker is the programme lookup failing, above.
