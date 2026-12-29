@@ -530,3 +530,80 @@ last state has never been tested by anyone.
 No redeploy needed: the "No program was sent with this invite" message Chris
 saw on 12-26 can only come from the guarded build, so the deployed function is
 current. The blocker is the programme lookup failing, above.
+
+## Library workouts cannot be selected, so they cannot be moved or copied (2026-12-28)
+
+Chris, mid-way through building the test trial weeks: a workout that lives in a
+program cannot be checked from the Library, and without a checkbox there is no
+Move to or Copy to.
+
+Confirmed in the code rather than guessed. The select checkbox is rendered in
+exactly one place - `admin/app.js:2649`, the circuit table used by the folder,
+week and program scopes. The Library shelf pane (`library-shelf-pane`,
+`admin/app.js:7429`) renders its rows with no checkbox at all, so
+`selectedCircuitIds` is always empty there and the bulk bar has nothing to act
+on.
+
+So the Library is browse-only today. Everything needed already exists - the
+bulk bar, `confirmTargetFolderModal`, the copy fix from 12-28 - and none of it
+is reachable from the one screen that shows every workout at once, which is
+exactly the screen you want when gathering workouts from several programs.
+
+Worth doing together with the programme/folder publish gap below: both are
+"admin can do it locally but not where it counts".
+
+## Admin cannot create a programme or folder on the server (2026-12-28)
+
+Found when every Copy to into a new test programme failed with
+`workouts_program_id_fkey`. A programme or folder created in admin exists in
+that browser and nowhere else: `admin/app.js` has exactly one write to
+`programs` (a DELETE, line 1471) and one read, and **no** `from("folders")` call
+at all.
+
+So the publishing loop closed on 12-25 covers workouts but not the two things
+every workout points at. Chris had to be handed INSERT statements by hand to get
+past it.
+
+This only bites when someone makes a NEW programme, which is rare - which is why
+it went unnoticed through the whole of Phase 2. Kelly will hit it the first time
+she builds a programme herself, and the error she gets names a foreign key
+constraint, which tells her nothing.
+
+The fix is the same shape as `publishCircuitToServer`: upsert the programme and
+its folders before the workouts that reference them, and report a failure rather
+than swallowing it.
+
+## Deleting a scheduled workout leaves it in the schedule (2026-12-28)
+
+Chris, building the test trial weeks. Deleting a workout from a week folder
+removes it from CIRCUITS and from the server `workouts` table, and touches
+neither `SCHEDULE_TEMPLATES` nor `schedule_slots`. The scheduled day keeps
+pointing at a workout that no longer exists.
+
+`admin/app.js:9893` (bulk delete) deletes the circuit and calls
+`deleteCircuitFromServer`, and that is all it does. The database cannot help:
+`schedule_slots.workout_slot_id` is plain text with NO foreign key to workouts
+(`01-schema.sql`), so there is no cascade to fall back on.
+
+Member-side it degrades rather than crashes - `workoutsForSlot` returns an empty
+list and the move-workout sheet falls back to the words "this workout" - but a
+scheduled day with nothing behind it is a day the member cannot train.
+
+Fix alongside the publish gap: a delete should clear the slot in both places,
+the same way a save now writes to both.
+
+## Structured programmes cannot publish to a member at all (2026-12-28)
+
+Not new, but its cost only became visible today. `pullPublishedWorkouts`
+(`sync.js:2180`) returns early for any structured program - "a different shape
+and deliberately out of scope" - and the member app reads SCHEDULE_TEMPLATES
+from the BUNDLED data.js, never from the server.
+
+So a structured programme created after the last deploy has no schedule the
+member app can see, and its workouts are never pulled. Two of Chris's three test
+trial weeks are structured, and both would open empty for a member no matter how
+many workouts sit correctly in the database.
+
+Only ROLLING programmes work end to end today. That is a planning constraint,
+not just a backlog item: the trial weeks have to be rolling, or structured
+publishing has to be built before they can ship.

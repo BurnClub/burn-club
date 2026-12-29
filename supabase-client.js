@@ -978,6 +978,39 @@ async function authDiagnostics() {
     try { add("Other accounts on this device", otherAccountDataOnDevice()); } catch (e) {}
   }
 
+  // WHAT THIS DEVICE PULLED FROM THE SERVER (2026-12-28).
+  //
+  // Chris's phone showed no workouts while the same account on his desktop
+  // showed them all. Everything this panel could report was healthy - v186,
+  // server reachable, nothing failing - and the one fact that would have
+  // settled it in a second was the one thing the app could not say: whether the
+  // content pull had run, what it returned, and for which programme.
+  //
+  // Diagnosing it meant a console, and there is no console on a phone. That is
+  // the same gap this panel was built to close for sign-in (tester T-11), still
+  // open for content.
+  //
+  // Read straight from the cache rather than from any live state, so it reports
+  // the same thing whether the member is signed in or out - which matters,
+  // because this panel is reached from the LOGIN screen and a member who is
+  // stuck tends to sign out before asking for help.
+  try {
+    const raw = localStorage.getItem("burnClubPublishedCircuits");
+    if (!raw) {
+      add("Workouts from the server", "never pulled on this device");
+    } else {
+      const pub = JSON.parse(raw);
+      const n = Array.isArray(pub.circuits) ? pub.circuits.length : 0;
+      const skipped = Array.isArray(pub.skippedIds) ? pub.skippedIds.length : 0;
+      add("Workouts from the server",
+          n + " for " + (pub.programId || "(no programme)") +
+          (skipped ? ", " + skipped + " skipped" : "") +
+          (pub.fetchedAt ? ", at " + pub.fetchedAt : ""));
+    }
+  } catch (e) {
+    add("Workouts from the server", "unreadable (" + (e.name || "error") + ")");
+  }
+
   // Every step below is time-boxed (2026-11-20, tester T-11). This panel used
   // to freeze on "Checking…" forever in exactly the situation it exists for:
   // a connection that STALLS rather than fails. Nothing here resolved, so the
