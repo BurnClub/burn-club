@@ -5673,6 +5673,36 @@ h1, h2, h3 {
 .login-unassigned h2 { margin: 0; font-size: var(--text-lg); }
 .login-unassigned p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-body); color: var(--text-muted); }
 
+/* ---- Programme chooser (2026-12-28) ----
+   Shown in place of the "no programme yet" apology when programmes are offered
+   at signup. These are the first buttons a new member ever presses, so they are
+   cards rather than a select: a dropdown hides the choice behind a tap and
+   gives the descriptions nowhere to live. */
+.program-choice-list { display: flex; flex-direction: column; gap: 10px; }
+.program-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 14px);
+  background: var(--white);
+  cursor: pointer;
+  /* 44px is the floor for anything a thumb has to hit; the padding already
+     clears it, and this holds if a programme name ever comes back empty. */
+  min-height: 44px;
+}
+.program-choice:active { transform: scale(0.99); }
+.program-choice[disabled] { opacity: 0.55; cursor: default; }
+/* The one being saved stays at full strength while its siblings dim, so the
+   member can see WHICH choice is in flight rather than a screen of grey. */
+.program-choice.is-choosing { opacity: 1; border-color: var(--blue); }
+.program-choice-name { font-size: var(--text-md); font-weight: var(--weight-bold); color: var(--text); }
+.program-choice-desc { font-size: var(--text-sm); line-height: var(--leading-body); color: var(--text-muted); }
+.program-choice-error { color: var(--danger, #c0392b); }
+
 /* The coach's note for the programme week (2026-10-14). Sits between the
    heading and the days it governs, styled as something written by a person
    rather than as another card — it is a sentence from a coach, and a box with

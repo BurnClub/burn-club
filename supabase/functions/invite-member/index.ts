@@ -149,47 +149,68 @@ Deno.serve(async (req: Request): Promise<Response> => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // THE PROGRAMME IS REQUIRED, and it is required because of a real account.
+  // THE PROGRAMME IS OPTIONAL, AND BLANK IS THE NORMAL CASE (Chris,
+  // 2026-12-28). The member picks for themselves on first open - someone who
+  // chooses the training they want is likelier to stay than someone dropped
+  // onto whatever staff guessed. Staff may still pick, for a marketing push or
+  // a client already placed in conversation.
   //
-  // It goes in as user metadata and handle_new_user reads it, so the member row
-  // is created ON a programme rather than patched onto one afterwards. A member
-  // with no programme dead-ends: the home feed is empty and the cached-profile
-  // path will not open on such a copy (tester T-37). The gap between "account
-  // exists" and "account is usable" has to be zero.
+  // It was REQUIRED for two days, and that was the right rule for those two
+  // days. On 12-26 a cached admin page sent an address and nothing else, this
+  // function accepted it with a 200, and a real person set a password and
+  // opened an empty app. Nothing anywhere said it had gone wrong.
   //
-  // On 2026-12-26 an admin page cached from before this feature sent an address
-  // and nothing else. This function accepted it, the invite went out, and a
-  // real person set a password and opened the app to nothing. The response was
-  // a 200; nothing anywhere said it had gone wrong. Refusing turns that silent
-  // failure into a sentence. Both callers in admin send a programme, so the
-  // only way to arrive without one is to be running older code - exactly the
-  // case that caused it.
-  //
-  // The id is checked against `programs` HERE rather than left to the trigger:
-  // an unknown one would break the members FK inside the trigger, abort the
-  // auth.users insert, and surface as something nobody can act on.
+  // What stops that now is not the field being mandatory - it is that an empty
+  // programme has somewhere to go. So the check moved to the condition that
+  // actually matters: is there anything for the chooser to show? If no
+  // programme is offered at signup, a blank invite strands someone exactly as
+  // before, and refusing is still right. Once the trial weeks are switched on
+  // this stops firing on its own, with no redeploy.
   if (!programId) {
-    console.warn("invite-member: refused invite with no programme, from", who.user.id);
-    return json({
-      error: "No program was sent with this invite, which would leave the member "
-           + "with an empty app. Reload the admin page and try again.",
-      code: "no_program",
-    }, 400, origin);
+    const { data: offered, error: offErr } = await admin
+      .from("programs").select("id").eq("offered_at_signup", true).limit(1);
+    if (offErr) {
+      console.error("invite-member: offered lookup failed:", offErr.message);
+      return json({ error: "Could not check which programmes are offered." }, 500, origin);
+    }
+    if (!offered || !offered.length) {
+      console.warn("invite-member: refused blank invite, nothing offered at signup");
+      return json({
+        error: "No program was chosen, and nothing is offered at signup yet, so this "
+             + "member would open an empty app. Either pick a program for them, or "
+             + "switch one on for signup first.",
+        code: "nothing_offered",
+      }, 400, origin);
+    }
   }
 
-  {
+  // Only when one was actually sent. An unconditional lookup would search for
+  // the empty string, find nothing, and refuse every blank invite with "That
+  // programme does not exist" - which is now the ordinary case.
+  if (programId) {
     const { data: prog, error: progErr } = await admin
       .from("programs").select("id").eq("id", programId).maybeSingle();
     if (progErr) {
+      // The message, not a paraphrase. A paraphrase here cost an hour on 12-26:
+      // "Could not check the programme" was true and told nobody anything, and
+      // the real reason only ever existed in the function log.
       console.error("invite-member: programme lookup failed:", progErr.message);
-      return json({ error: "Could not check the programme." }, 500, origin);
+      return json({
+        error: "Could not check the programme: " + progErr.message,
+        code: "program_lookup_failed",
+      }, 500, origin);
     }
     if (!prog) {
       return json({ error: "That programme does not exist.", code: "unknown_program" }, 400, origin);
     }
   }
 
-  const meta: Record<string, string> = { program_id: programId };
+  // Only set when staff chose one. An empty program_id in the metadata would be
+  // written to members.program_id as an empty string rather than NULL, and the
+  // app tests for NULL to decide whether to ask - so a blank invite would skip
+  // the chooser and dead-end, which is the whole bug wearing a new hat.
+  const meta: Record<string, string> = {};
+  if (programId) meta.program_id = programId;
   if (firstName) meta.first_name = firstName;
   if (lastName) meta.last_name = lastName;
 

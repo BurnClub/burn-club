@@ -81,13 +81,30 @@ eval(grabFn("async function inviteMemberByEmail("));
   // The server refuses an invite with no programme rather than stranding
   // someone. This is what a stale admin page now gets instead of a silent 200
   // and a real person opening the app to nothing.
-  NEXT = { status: 400, body: { error: "No program was sent with this invite, which would "
-           + "leave the member with an empty app. Reload the admin page and try again.",
-           code: "no_program" } };
+  // A BLANK PROGRAMME IS NOW THE NORMAL CASE (Chris, 2026-12-28). The member
+  // picks for themselves on first open, so admin sending nothing is correct and
+  // must reach the server rather than being blocked on the page.
+  SENT = null;
+  NEXT = { status: 200, body: { ok: true, userId: "u-2" } };
+  r = await inviteMemberByEmail("choose@y.co", "Sam", "Reed", "");
+  check(r.ok === true, "an invite with NO programme is allowed through");
+  check(SENT !== null, "and it actually reaches the server rather than being blocked here");
+  var blank = JSON.parse(SENT.opts.body);
+  check(blank.program_id === "", "the blank is sent as an empty programme");
+  check(blank.first_name === "Sam", "and the name still travels with it");
+
+  // The server still refuses the one case that strands someone: no programme
+  // chosen AND nothing offered at signup, so the chooser would have nothing to
+  // show. That is a condition about the DATA, not about the form, which is why
+  // the page cannot decide it.
+  NEXT = { status: 400, body: { error: "No program was chosen, and nothing is offered at "
+           + "signup yet, so this member would open an empty app. Either pick a program for "
+           + "them, or switch one on for signup first.",
+           code: "nothing_offered" } };
   r = await inviteMemberByEmail("x@y.co", "", "", "");
-  check(r.ok === false && r.code === "no_program",
-        "an invite with no programme is refused, not silently accepted");
-  check(/Reload the admin page/.test(r.error), "and the message says what to actually do");
+  check(r.ok === false && r.code === "nothing_offered",
+        "a blank invite is refused when the chooser would have nothing to show");
+  check(/switch one on for signup/.test(r.error), "and the message says what to actually do");
 
   SENT = null; THROW = true;
   r = await inviteMemberByEmail("x@y.co", "", "", "burn-club");

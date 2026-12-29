@@ -2862,9 +2862,35 @@ function confirmTargetFolderModal() {
     // Snapshot the selected circuits before mutating CIRCUITS, since unshifting
     // into it mid-iteration would shift indices out from under a live forEach.
     const toCopy = CIRCUITS.filter((c) => selectedCircuitIds.has(c.id));
+    // A COPY NEEDS ITS OWN SLOT, NOT JUST ITS OWN ID (Chris, 2026-12-28).
+    //
+    // This gave the copy a fresh id and left slotId and variant alone, so the
+    // new workout publishes as a different row claiming a session another
+    // workout already owns - and `unique (slot_id, variant)` refuses it:
+    //
+    //   duplicate key value violates unique constraint
+    //   "workouts_slot_id_variant_key"
+    //
+    // Every copy of a structured workout failed this way. It cost nothing while
+    // copies only ever lived in this browser; the constraint only exists on the
+    // server, and admin only started writing there on 12-25.
+    //
+    // ONE NEW SLOT PER SOURCE SLOT, not one per workout. Copying a session
+    // means copying its Home AND Gym variants, and those two are a pair exactly
+    // because they share a slotId. Stamping each one separately would publish
+    // them fine and silently break the pairing - two half-sessions that no
+    // longer know about each other, which is worse than the error it fixes.
+    const stamp = Date.now();
+    const newSlotFor = new Map();
     toCopy.forEach((c, i) => {
       const copy = JSON.parse(JSON.stringify(c));
-      copy.id = c.id + "-copy-" + Date.now() + "-" + i;
+      copy.id = c.id + "-copy-" + stamp + "-" + i;
+      // Rolling workouts have no slot - availability is a date - so there is
+      // nothing to rename and nothing to collide with.
+      if (c.slotId) {
+        if (!newSlotFor.has(c.slotId)) newSlotFor.set(c.slotId, c.slotId + "-copy-" + stamp);
+        copy.slotId = newSlotFor.get(c.slotId);
+      }
       applyTarget(copy);
       CIRCUITS.unshift(copy);
       syncCircuitToMemberApp(copy);
@@ -8304,7 +8330,7 @@ function populateInviteModalPrograms() {
   const sel = document.getElementById("invite-modal-program");
   const known = SERVER_PROGRAMS.map((p) =>
     `<option value="${esc(p.id)}">${esc(p.name)}</option>`);
-  sel.innerHTML = `<option value="">\u2014 choose a program \u2014</option>` + known.join("");
+  sel.innerHTML = `<option value="">\u2014 let them choose \u2014</option>` + known.join("");
   sel.value = "";
 }
 
@@ -8350,11 +8376,15 @@ async function sendInvite() {
     alert("That does not look like an email address.");
     return;
   }
-  if (!programId) {
-    alert("Choose a program.\n\nA member invited without one opens the app to an empty "
-          + "home screen, and there is no way for them to fix that themselves.");
-    return;
-  }
+  // NO LONGER REQUIRED (Chris, 2026-12-28). Blank means the member chooses for
+  // themselves on first open, which is the normal case now - picking the
+  // training you want is a better start than being dropped onto a guess.
+  // Choosing here is for when staff already know: a marketing push for one
+  // programme, or a client Kelly has placed in conversation.
+  //
+  // The server still refuses a blank invite when nothing is actually offered at
+  // signup, because THAT would strand someone exactly as before. Checked there
+  // rather than here: this page cannot know what the chooser will find.
 
   // Disabled while it runs. Sending the same invite twice is not harmful - the
   // second comes back already_exists - but it reads as a bug.

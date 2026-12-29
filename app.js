@@ -12686,7 +12686,106 @@ function showUnassignedScreen(reason) {
   // reasons, and a wiring warning for that would be crying wolf.
   const retry = document.getElementById("unassigned-retry");
   if (retry) retry.addEventListener("click", () => window.location.reload());
+  // The apology above renders FIRST and is replaced only if there is something
+  // to choose from. If the query fails, or nothing is offered yet, the member
+  // keeps the honest message rather than a question with no answers - the
+  // failure mode of a chooser that loads after its screen is an empty chooser,
+  // which is worse than what it replaced.
+  if (reason === "no-program") offerProgrammeChoice(box, name);
   showScreen("screen-login");
+}
+
+// THE INVITEE PICKS THEIR OWN PROGRAMME (Chris, 2026-12-28).
+//
+// Staff used to pick, and a plain invite that picked nothing left a real person
+// signed in to an empty app, told to wait for a coach who was not coming. The
+// same moment now asks a question instead: someone who chooses the training
+// they want is likelier to stay than someone dropped onto a guess.
+//
+// Only programmes flagged offered_at_signup appear, which is what lets this
+// ship before the trial weeks exist - nothing here changes when they are
+// written, they simply start being returned.
+async function offerProgrammeChoice(box, name) {
+  if (typeof SB === "undefined" || !SB || !AUTH_MEMBER) return;
+  let rows = [];
+  try {
+    const r = await SB.from("programs")
+      .select("id,name,description,schedule_type")
+      .eq("offered_at_signup", true)
+      .order("name")
+      .limit(20);
+    if (r.error) { console.warn("[chooser] programs:", r.error.message); return; }
+    rows = r.data || [];
+  } catch (e) {
+    console.warn("[chooser] programs threw:", e && e.message);
+    return;
+  }
+  if (!rows.length) return;
+
+  box.innerHTML = `
+    <h2>Welcome, ${esc(name)}</h2>
+    <p>Pick where you'd like to start. Your coach can move you later, so this
+       isn't a decision you're stuck with.</p>
+    <div class="program-choice-list">
+      ${rows.map((p) => `
+        <button class="program-choice" data-program="${esc(p.id)}" data-schedule="${esc(p.schedule_type || "")}">
+          <span class="program-choice-name">${esc(p.name)}</span>
+          ${p.description ? `<span class="program-choice-desc">${esc(p.description)}</span>` : ""}
+        </button>`).join("")}
+    </div>
+    <p class="program-choice-error" id="program-choice-error" hidden></p>
+    <button class="btn-ghost" id="unassigned-signout">Sign out</button>`;
+
+  // Re-wired: the innerHTML above replaced the button the caller had bound.
+  on("unassigned-signout", "click", async () => {
+    await signOut();
+    window.location.reload();
+  });
+
+  const err = document.getElementById("program-choice-error");
+  const buttons = Array.from(box.querySelectorAll(".program-choice"));
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      // EVERY button goes dead on the first tap, not just the one pressed. Two
+      // choices racing would be two updates over the single field that decides
+      // the member's entire app, and the loser would win silently.
+      buttons.forEach((b) => { b.disabled = true; });
+      btn.classList.add("is-choosing");
+      if (err) err.hidden = true;
+      try {
+        // A STRUCTURED PROGRAMME NEEDS A START DATE IN THE SAME BREATH.
+        //
+        // app.js:12554 blocks a structured member with no start_date on its own
+        // screen - it is what decides which week they begin on. Setting only
+        // the programme would move the member from one blocked screen to the
+        // next, which is the same dead end wearing a different message, and a
+        // one-week trial is structured by definition.
+        //
+        // Today, because they are starting today. Rolling programmes are left
+        // alone: start_date is structured-only (schema), and writing it there
+        // would be inventing data for a field that programme never reads.
+        const patch = { program_id: btn.dataset.program };
+        if (btn.dataset.schedule === "structured") patch.start_date = dateKey(new Date());
+        const { error } = await SB.from("members")
+          .update(patch)
+          .eq("id", AUTH_MEMBER.id);
+        if (error) throw new Error(error.message);
+        // Reload rather than entering directly: the whole app is built from the
+        // programme at start-up - schedule type, circuits, the home feed - and
+        // re-running that from the top is the one path already proven to
+        // produce a correct app.
+        window.location.reload();
+        return;
+      } catch (e) {
+        buttons.forEach((b) => { b.disabled = false; });
+        btn.classList.remove("is-choosing");
+        if (err) {
+          err.textContent = "That didn't save \u2014 " + (e && e.message ? e.message : "please try again.");
+          err.hidden = false;
+        }
+      }
+    });
+  });
 }
 
 // Maps the members row onto the profile shape the app already reads, rather
