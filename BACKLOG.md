@@ -607,3 +607,19 @@ many workouts sit correctly in the database.
 Only ROLLING programmes work end to end today. That is a planning constraint,
 not just a backlog item: the trial weeks have to be rolling, or structured
 publishing has to be built before they can ship.
+
+## Admin cannot tell you a workout will be invisible (2026-12-28)
+
+The category bug above was expensive for one reason: nothing failed. Admin said
+saved, the server took the rows, the pull fetched them, the diagnostics panel
+said "3 for test-week-burn-club" - and the feed showed none of them, because
+`category` said structured and the rolling feed excludes that on purpose.
+
+Admin knows both halves at publish time: the workout's category and the
+destination programme's schedule_type. It could say "this will not appear in
+this programme" at the moment of saving, instead of leaving it to be found on a
+phone at midnight.
+
+Worth doing as a general check rather than for this one field - the same silence
+would cover a workout with no date in a rolling programme, or no slot in a
+structured one.

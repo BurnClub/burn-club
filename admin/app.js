@@ -2849,13 +2849,43 @@ function confirmTargetFolderModal() {
   // Re-dating a workout is how content moves between weeks now. Copying is
   // how you re-run an old session without erasing the record that it ran
   // back then — which is why reuse duplicates rather than re-dates.
+  // A WORKOUT TAKES ITS DESTINATION'S CATEGORY (Chris, 2026-12-28).
+  //
+  // category is not decoration: it is what the member app's home feed filters
+  // on. app.js:11254 shows a rolling week's workouts with
+  //
+  //   !isEvergreen(c) && c.category !== "structured"
+  //
+  // so a workout tagged "structured" is deliberately invisible in a rolling
+  // programme - that tag is how a structured programme's content stays out of
+  // a rolling feed it was never meant to appear in.
+  //
+  // Copy to moved the folder and left the tag, so copying out of 30 Minute Burn
+  // into a rolling programme produced workouts that published correctly, passed
+  // every check, sat in the database with the right program_id, reached the
+  // member's phone - and rendered nowhere. Chris lost an evening to it, and the
+  // reason it was so hard to see is that nothing failed: the pull reported
+  // three workouts for the right programme and the feed showed none of them.
+  //
+  // Evergreen content (stretch, core-burn) is evergreen in any programme and
+  // keeps its tag; isEvergreen is checked before the structured test, so those
+  // show either way.
+  const retagForDestination = (c) => {
+    if (c.category === "stretch" || c.category === "core-burn") return;
+    const prog = programById(circuitProgramId(c));
+    if (!prog) return;
+    c.category = prog.scheduleType === "structured" ? "structured" : "circuit";
+  };
+
   const applyTarget = (c) => {
     if (!byDate) {
       c.folderId = targetId;
+      retagForDestination(c);
       return;
     }
     c.availableFrom = targetDate;
     delete c.always;
+    retagForDestination(c);
   };
 
   if (pendingBulkAction === "copy") {

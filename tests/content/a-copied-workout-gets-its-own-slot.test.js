@@ -50,6 +50,29 @@ function renderFolderGrid() {}
 function renderPrograms() {}
 function renderLibrary() {}
 
+// applyTarget also retags a workout for its destination programme now
+// (2026-12-28), so it reads the programme behind the target folder and this
+// world needs one. The categories are incidental to what THIS test checks -
+// a-copied-workout-is-visible-where-it-lands.test.js is the one that asserts
+// them. Without these the lifted function throws, and the runner's THREW guard
+// is the only reason that surfaced instead of reporting "all passing".
+var PROGRAMS = [
+  { id: "thirty-minute-burn",  scheduleType: "structured" },
+  { id: "test-week-burn-club", scheduleType: "rolling" },
+];
+var FOLDERS = [
+  { id: "tmb-week-1",     program: "thirty-minute-burn" },
+  { id: "working-folder", program: "test-week-burn-club" },
+  { id: "test-week-1",    program: "test-week-burn-club" },
+];
+function programById(id) { return PROGRAMS.filter(function (p) { return p.id === id; })[0]; }
+function folderById(id) { return FOLDERS.filter(function (f) { return f.id === id; })[0]; }
+function circuitProgramId(circuit) {
+  if (circuit.programId) return circuit.programId;
+  var folder = folderById(circuit.folderId);
+  return folder ? folder.program : null;
+}
+
 // One session: Home and Gym sharing a slot. Plus a rolling workout, which has
 // no slot at all and must come through untouched.
 var CIRCUITS = [
