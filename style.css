@@ -413,6 +413,11 @@
      nav bar and the overlays keep their own: none of them is a card. */
   --card-shadow: rgba(23, 36, 63, 0.10);
   --border-strong: rgba(23, 36, 63, 0.14);
+  /* The fill for a card NESTED INSIDE a --surface-blue panel. In light it is
+     --card-white, unchanged. It exists because dark needs a different answer:
+     see the dark blocks below. */
+  --card-on-blue: var(--card-white);
+  --card-on-blue-title: var(--title-color);
   --surface-blue: var(--card-workouts); /* the Workouts / Benchmarks card fill, split from
                               --blue so the card can recede in dark mode while
                               buttons and links keep the vivid brand blue */
@@ -520,6 +525,20 @@
   --paper-pill: #3FB77C;   /* brighter than light mode on purpose (2026-12-16): the PR badge sits on dark paper, and at #2E8A5C neither --paper text (3.59) nor white (4.28) reached 4.5. At #3FB77C the existing `color: var(--paper)` gives 6.06 and the badge reads 6.06 against the page. */
   --accent-text: #98A6EC;
   --text-faint: #98A2BD;  /* #5E6C88 put future dates at 2.43:1 */
+  /* A WORKOUT CARD HAS TO LOOK LIKE A CARD (Chris, 2026-12-30).
+     Nested cards took --card-white, which is --night-surface (#2A3050) in dark,
+     and sat on a --surface-blue panel (#26314F). Measured, that pair is
+     1.00:1 - the same luminance. The cards were not subtly flat, they were
+     invisible as surfaces, and only the hairline border was holding them apart.
+     #343E6E puts them at 1.26:1, which is the separation a standalone card
+     already has against the page (1.22:1) rather than a new invented number. */
+  --card-on-blue: #343E6E;
+  /* The title too. It was --title-color, which is --text-muted (#A3A9C4) in
+     dark: 5.52:1 on the card, against 11.37:1 for the "Workouts" heading
+     directly above it. Chris read that as the card's own name being dimmer
+     than the panel's. --text puts it at 9.0:1 and the two match. The SUBTEXT
+     stays muted (4.4:1), so the hierarchy inside the card survives. */
+  --card-on-blue-title: var(--text);
   --chip: #EDF1F8;
   --chip-text: #12161F;
   --surface-blue: #26314F;
@@ -591,6 +610,16 @@
     --paper-pill: #3FB77C;   /* brighter than light mode on purpose (2026-12-16): the PR badge sits on dark paper, and at #2E8A5C neither --paper text (3.59) nor white (4.28) reached 4.5. At #3FB77C the existing `color: var(--paper)` gives 6.06 and the badge reads 6.06 against the page. */
     --accent-text: #98A6EC;
     --text-faint: #98A2BD;  /* #5E6C88 put future dates at 2.43:1 */
+    /* A WORKOUT CARD HAS TO LOOK LIKE A CARD (Chris, 2026-12-30).
+       Nested cards took --card-white, which is --night-surface (#2A3050) in dark,
+       and sat on a --surface-blue panel (#26314F). Measured, that pair is
+       1.00:1 - the same luminance. The cards were not subtly flat, they were
+       invisible as surfaces, and only the hairline border was holding them apart.
+       #343E6E puts them at 1.26:1, which is the separation a standalone card
+       already has against the page (1.22:1) rather than a new invented number. */
+    --card-on-blue: #343E6E;
+    /* See the note on the same token in the [data-theme="dark"] block above. */
+    --card-on-blue-title: var(--text);
     --chip: #EDF1F8;
     --chip-text: #12161F;
     --surface-blue: #26314F;
@@ -1597,7 +1626,7 @@ h1, h2, h3 {
      a card nested inside a bigger colorful card defaults to pure white, to
      stay distinct from --white's other job as the tint for standalone cards
      sitting directly on the page background (today-stat tiles, feed items). */
-  background: var(--card-white);
+  background: var(--card-on-blue);
   box-shadow: var(--shadow-card);
   position: relative;
   overflow: hidden;
@@ -1612,7 +1641,7 @@ h1, h2, h3 {
   min-width: 0;
   font-size: var(--text-lg);
   font-weight: var(--title-weight);
-  color: var(--title-color);
+  color: var(--card-on-blue-title);
   margin: 0;
   line-height: var(--leading-tight);
   white-space: nowrap;
