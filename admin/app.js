@@ -1659,6 +1659,10 @@ function saveProgram() {
     document.querySelectorAll(
       `#folder-modal-program option[value="${editingProgramId}"], #member-modal-program option[value="${editingProgramId}"], #member-program-filter option[value="${editingProgramId}"], #challenge-modal-program option[value="${editingProgramId}"]`
     ).forEach((opt) => { opt.textContent = name; });
+    // The edit path returns before the create path below, so this cannot be
+    // left to it. ensureWeekFolders may also have just added week folders, and
+    // syncProgramToServer sends those too.
+    syncProgramToServer(editingProgramId);
     closeProgramModal();
     renderPrograms();
     renderFolderGrid();
@@ -1690,6 +1694,11 @@ function saveProgram() {
 
   // The program dropdowns elsewhere (New Folder modal, Member editor, Member
   // filter) are only populated once at load, so append the new option to each.
+  // AFTER the folders are pushed, never before: syncProgramToServer sends the
+  // programme and then every folder belonging to it, and a folder that does not
+  // exist yet cannot be sent.
+  syncProgramToServer(id);
+
   const newOption = `<option value="${id}">${name}</option>`;
   document.getElementById("folder-modal-program").insertAdjacentHTML("beforeend", newOption);
   document.getElementById("member-modal-program").insertAdjacentHTML("beforeend", newOption);
@@ -2941,10 +2950,48 @@ function confirmTargetFolderModal() {
   renderLibrary();
 }
 
+// Lifted out of the folder bar's click listener (2026-12-30) so the Library's
+// bar can call the same thing. Duplicating it would have been two delete paths
+// to keep in step, and the server half is exactly the half that would rot.
+function deleteSelectedCircuits() {
+  if (selectedCircuitIds.size === 0) return;
+  if (!confirm(`Delete ${selectedCircuitIds.size} workout(s)? This can't be undone.`)) return;
+  // The server too, or it is not deleted. The member app treats the server as
+  // authoritative for a program, so a workout removed only here comes
+  // straight back on the next pull.
+  const deletingIds = Array.from(selectedCircuitIds);
+  for (let i = CIRCUITS.length - 1; i >= 0; i--) {
+    if (selectedCircuitIds.has(CIRCUITS[i].id)) CIRCUITS.splice(i, 1);
+  }
+  deletingIds.forEach((id) => {
+    deleteCircuitFromServer(id)
+      .then((r) => reportPublish("Deleting workout " + id, id, r))
+      .catch((e) => reportPublish("Deleting workout " + id, id, { ok: false, reason: String(e) }));
+  });
+  selectedCircuitIds.clear();
+  renderScopeDetail();
+  renderFolderGrid();
+  renderPrograms();
+  // The Library is a view of the same workouts, so it has to be told as well -
+  // otherwise a deleted row stays on screen until something else redraws it.
+  if (typeof libraryProgramId !== "undefined" && libraryProgramId !== null) renderLibrary();
+}
+
 function renderBulkBar() {
   const bar = document.getElementById("circuit-bulk-bar");
   bar.classList.toggle("visible", selectedCircuitIds.size > 0);
   document.getElementById("circuit-bulk-count").textContent = `${selectedCircuitIds.size} selected`;
+
+  // The Library has its own bar, because the folder view's lives inside that
+  // view's markup and is simply not on screen from the Library. Queried rather
+  // than assumed: the Library pane is re-rendered, so this is absent until the
+  // Library has been opened at least once.
+  const libBar = document.getElementById("library-bulk-bar");
+  if (libBar) {
+    libBar.classList.toggle("visible", selectedCircuitIds.size > 0);
+    const libCount = document.getElementById("library-bulk-count");
+    if (libCount) libCount.textContent = `${selectedCircuitIds.size} selected`;
+  }
   // The modal already renamed itself for week scopes; the buttons that open it
   // didn't, so a rolling program offered "Copy to Folder" and then asked for a
   // date. Label them for the destination that actually applies.
@@ -2992,8 +3039,11 @@ function saveNewFolder() {
     const folder = folderById(editingFolderId);
     folder.name = name;
     folder.program = program;
+    syncFolderToServer(folder);
   } else {
-    FOLDERS.push({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now(), name, program });
+    const folder = { id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now(), name, program };
+    FOLDERS.push(folder);
+    syncFolderToServer(folder);
   }
   closeFolderModal();
   renderFolderGrid();
@@ -4198,6 +4248,83 @@ async function deleteCircuitFromServer(circuitId) {
 // "sent":0} is on the backlog precisely because a save that quietly did not
 // happen is the worst kind: Kelly has no reason to doubt it until a member
 // says the workout never arrived.
+// ---------------- Programmes and folders: the write path ---------------------
+// Until today admin never wrote either to the server. It had one DELETE and two
+// reads against `programs`, and not one call touching `folders` - so a
+// programme or folder built in admin existed in that browser and nowhere else.
+//
+// That is not a tidiness problem, it is a wall. workouts.program_id and
+// workouts.folder_id are both foreign keys, so publishing a workout into a
+// programme the server has never heard of fails outright:
+//
+//   insert or update on table "workouts" violates foreign key constraint
+//   "workouts_program_id_fkey"
+//
+// Chris hit exactly that building the trial weeks on 12-28, and the only way
+// through was for me to hand him INSERT statements to run by hand. The folder
+// key is the identical wall one step further along; he never reached it because
+// the programme stopped him first.
+//
+// ORDER MATTERS AND IS THE WHOLE POINT. programs, then folders, then workouts -
+// each references the one before it. These are awaited in sequence rather than
+// fired together for that reason, and a failure stops the chain instead of
+// publishing children of a parent that was refused.
+async function publishProgramToServer(program) {
+  if (typeof SB === "undefined" || !SB) return { ok: false, reason: "not connected" };
+  if (!program || !program.id) return { ok: false, reason: "no program" };
+  const { error } = await SB.from("programs").upsert(programToRow(program), { onConflict: "id" });
+  if (error) return { ok: false, reason: "saving the program: " + error.message };
+  return { ok: true };
+}
+
+async function publishFolderToServer(folder) {
+  if (typeof SB === "undefined" || !SB) return { ok: false, reason: "not connected" };
+  if (!folder || !folder.id) return { ok: false, reason: "no folder" };
+  const { error } = await SB.from("folders").upsert(folderToRow(folder), { onConflict: "id" });
+  if (error) return { ok: false, reason: "saving the folder: " + error.message };
+  return { ok: true };
+}
+
+async function deleteFolderFromServer(folderId) {
+  if (typeof SB === "undefined" || !SB) return { ok: false, reason: "not connected" };
+  const { error } = await SB.from("folders").delete().eq("id", folderId);
+  if (error) return { ok: false, reason: "deleting the folder: " + error.message };
+  return { ok: true };
+}
+
+// A programme and the folders that belong to it, in the order the keys demand.
+// Called from the save handlers, which are not async - fired, not awaited, the
+// same way syncCircuitToMemberApp is, so a save never hangs on the network.
+// Failures are reported out loud rather than swallowed.
+function syncProgramToServer(programId) {
+  const program = programById(programId);
+  if (!program) return;
+  const label = "Program \u201c" + (program.name || program.id) + "\u201d";
+  publishProgramToServer(program)
+    .then(async (r) => {
+      reportPublish(label, program.id, r);
+      // Only if the programme landed. Folders reference it, so publishing them
+      // against a programme the server refused would just fail a second time
+      // with a less useful message.
+      if (!r.ok) return;
+      const mine = FOLDERS.filter((f) => f.program === program.id);
+      for (const f of mine) {
+        const fr = await publishFolderToServer(f);
+        reportPublish("Folder \u201c" + (f.name || f.id) + "\u201d", f.id, fr);
+        if (!fr.ok) return;
+      }
+    })
+    .catch((e) => reportPublish(label, program.id, { ok: false, reason: String(e) }));
+}
+
+function syncFolderToServer(folder) {
+  if (!folder) return;
+  const label = "Folder \u201c" + (folder.name || folder.id) + "\u201d";
+  publishFolderToServer(folder)
+    .then((r) => reportPublish(label, folder.id, r))
+    .catch((e) => reportPublish(label, folder.id, { ok: false, reason: String(e) }));
+}
+
 function reportPublish(what, id, result) {
   if (result && result.ok) return;
   const why = (result && result.reason) || "unknown error";
@@ -6215,6 +6342,18 @@ document.addEventListener("change", (e) => {
     else selectedCircuitIds.delete(t.dataset.circuitId);
     renderBulkBar();
   }
+  // Select-all for the Library. Only the rows CURRENTLY SHOWN: the variant
+  // filter above that table means what is on screen is often a subset, and a
+  // select-all that quietly took the hidden ones too would be a bulk action
+  // nobody can see they have armed.
+  if (t.dataset.role === "select-all-library") {
+    document.querySelectorAll("#library-shelf-pane [data-role='select-circuit']").forEach((box) => {
+      box.checked = t.checked;
+      if (t.checked) selectedCircuitIds.add(box.dataset.circuitId);
+      else selectedCircuitIds.delete(box.dataset.circuitId);
+    });
+    renderBulkBar();
+  }
 });
 
 // Single delegated click handler for all dynamically-rendered controls.
@@ -6275,6 +6414,13 @@ document.addEventListener("click", (e) => {
   if (action === "open-library-program") {
     openLibraryProgram(el.dataset.programId);
   }
+  // The Library's bulk actions. They go through the SAME functions the folder
+  // bar uses, so there is one copy/move path and one delete path rather than
+  // two that drift. currentScope is "library" by the time these can be clicked
+  // (renderLibrary sets it), so openTargetFolderModal offers folders.
+  if (action === "library-bulk-copy") openTargetFolderModal("copy");
+  if (action === "library-bulk-move") openTargetFolderModal("move");
+  if (action === "library-bulk-delete") deleteSelectedCircuits();
   // Reachable from any program's node in the tree, not just the open one.
   if (action === "open-library-shelf") {
     clearLibrarySearch();
@@ -6490,6 +6636,12 @@ document.addEventListener("click", (e) => {
       return;
     }
     FOLDERS.splice(FOLDERS.findIndex((f) => f.id === folderId), 1);
+    // Safe on the server because the guard above refuses while any workout is
+    // still in this folder, so workouts.folder_id cannot be nulled underneath a
+    // workout that is still using it.
+    deleteFolderFromServer(folderId)
+      .then((r) => reportPublish("Deleting folder " + folderId, folderId, r))
+      .catch((e) => reportPublish("Deleting folder " + folderId, folderId, { ok: false, reason: String(e) }));
     renderFolderGrid();
   }
   if (action === "remove-block") {
@@ -7267,6 +7419,18 @@ function clearLibrarySearch() {
 }
 
 function renderLibrary() {
+  // THE LIBRARY NEEDS A SCOPE OF ITS OWN (2026-12-30).
+  //
+  // Nothing used to set this when you entered the Library, so it kept whatever
+  // the last view left behind. targetIsDate() reads currentScope.type ===
+  // "week", so arriving here from a rolling week meant Copy to offered a DATE
+  // and stamped availableFrom onto whatever was selected - and the byDate
+  // branch reads currentScope.weekKey directly, a value belonging to a view
+  // the user had already left.
+  //
+  // "library" is not "week", so copying from here targets a folder, which is
+  // the only thing that makes sense when the shelf spans a whole programme.
+  currentScope = { type: "library", programId: libraryProgramId };
   persistAdminState();
   renderLibraryTree();
   const q = libraryQuery.trim().toLowerCase();
@@ -7490,12 +7654,30 @@ function renderLibraryShelfPane() {
                 data-action="library-variant" data-variant="${o.key}">${o.label}</button>
       `).join("")}</div>` : ""}
     </div>
+    <!-- SELECTABLE FROM HERE TOO (Chris, 2026-12-28): "i cant do anything with
+         the workouts in the library right now, there is not an option to check
+         them if they are in a program. if you cant check them you cant move or
+         copy them". The checkbox existed in exactly ONE place, the folder table,
+         which left the one screen showing a whole programme at once as the only
+         one you could not gather workouts from.
+         data-role="select-circuit" is the same hook that table uses, and its
+         change listener is delegated on document, so selection needs no new
+         wiring here - only somewhere to act on it. -->
+    <div class="bulk-bar" id="library-bulk-bar">
+      <span id="library-bulk-count">0 selected</span>
+      <div class="bulk-bar-actions">
+        <button class="btn-ghost-lg small" data-action="library-bulk-copy">Copy to Folder</button>
+        <button class="btn-ghost-lg small" data-action="library-bulk-move">Move to Folder</button>
+        <button class="btn-ghost-lg small btn-danger" data-action="library-bulk-delete">Delete</button>
+      </div>
+    </div>
     <div class="table-card">
       <table class="admin-table">
-        <thead><tr><th>Workout</th><th>Blocks</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" data-role="select-all-library" /></th><th>Workout</th><th>Blocks</th><th></th></tr></thead>
         <tbody>
           ${rows.map((c) => `
             <tr>
+              <td><input type="checkbox" class="select-item-checkbox" data-role="select-circuit" data-circuit-id="${c.id}" ${selectedCircuitIds.has(c.id) ? "checked" : ""} /></td>
               <td>
                 <strong>${c.title}</strong>
                 ${c.variant ? `<span class="variant-pill variant-${c.variant}">${(PROGRAM_VARIANTS.find((v) => v.key === c.variant) || {}).label || c.variant}</span>` : ""}
@@ -7504,7 +7686,7 @@ function renderLibraryShelfPane() {
               <td>${(c.blocks || []).length}</td>
               <td><button class="table-action-btn" data-edit-circuit="${c.id}">Edit</button></td>
             </tr>
-          `).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--deepblue);padding:24px;">No ${libraryVariantFilter} workouts in ${shelf.name}.</td></tr>`}
+          `).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--deepblue);padding:24px;">No ${libraryVariantFilter} workouts in ${shelf.name}.</td></tr>`}
         </tbody>
       </table>
     </div>
@@ -7513,6 +7695,10 @@ function renderLibraryShelfPane() {
   pane.querySelectorAll("[data-edit-circuit]").forEach((btn) => {
     btn.addEventListener("click", () => openEditBuilder(btn.dataset.editCircuit));
   });
+
+  const all = pane.querySelector("[data-role='select-all-library']");
+  if (all) all.checked = rows.length > 0 && rows.every((c) => selectedCircuitIds.has(c.id));
+  renderBulkBar();
 }
 
 // ---------------- Settings ----------------
@@ -9920,26 +10106,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Enter") confirmDuplicateModal();
   });
 
-  document.getElementById("bulk-delete-btn").addEventListener("click", () => {
-    if (selectedCircuitIds.size === 0) return;
-    if (!confirm(`Delete ${selectedCircuitIds.size} workout(s)? This can't be undone.`)) return;
-    // The server too, or it is not deleted. The member app treats the server as
-    // authoritative for a program, so a workout removed only here comes
-    // straight back on the next pull.
-    const deletingIds = Array.from(selectedCircuitIds);
-    for (let i = CIRCUITS.length - 1; i >= 0; i--) {
-      if (selectedCircuitIds.has(CIRCUITS[i].id)) CIRCUITS.splice(i, 1);
-    }
-    deletingIds.forEach((id) => {
-      deleteCircuitFromServer(id)
-        .then((r) => reportPublish("Deleting workout " + id, id, r))
-        .catch((e) => reportPublish("Deleting workout " + id, id, { ok: false, reason: String(e) }));
-    });
-    selectedCircuitIds.clear();
-    renderScopeDetail();
-    renderFolderGrid();
-    renderPrograms();
-  });
+  document.getElementById("bulk-delete-btn").addEventListener("click", deleteSelectedCircuits);
 
   document.getElementById("new-program-btn").addEventListener("click", openProgramModal);
   document.getElementById("program-modal-close-btn").addEventListener("click", closeProgramModal);

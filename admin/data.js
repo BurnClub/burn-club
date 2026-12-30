@@ -2216,6 +2216,44 @@ function circuitProgramOf(circuit) {
   return f ? f.program : null;
 }
 
+// A PROGRAMME AND A FOLDER AS THE SERVER WANTS THEM (2026-12-30).
+//
+// These sit beside circuitToRows because they do the same job and have the same
+// hazard: admin's in-memory objects and the database columns use DIFFERENT
+// NAMES for the same things, and getting one wrong fails silently rather than
+// loudly. scheduleType is schedule_type, a folder's `program` is program_id,
+// and its `live` is is_live. Nothing in JavaScript objects to a typo here - the
+// row just arrives with a null where the value should have been.
+//
+// The column lists are exactly what supabase/03-seed-content.sql writes, and a
+// test holds them to that, so a live publish and a reseed cannot drift apart.
+function programToRow(p) {
+  var structured = p.scheduleType === "structured";
+  return {
+    id: p.id,
+    name: p.name,
+    schedule_type: p.scheduleType || "rolling",
+    status: p.status || "active",
+    // Each schedule type uses one of these and leaves the other null, the way
+    // the seed does. memberCount is NOT here: it is counted from members, not
+    // stored on the programme.
+    duration_weeks: structured ? (p.durationWeeks || null) : null,
+    workouts_per_week: structured ? (p.workoutsPerWeek || null) : null,
+    circuits_per_week: structured ? null : (p.circuitsPerWeek || null),
+    description: p.description || null,
+    color: p.color || null,
+  };
+}
+
+function folderToRow(f) {
+  return {
+    id: f.id,
+    name: f.name,
+    program_id: f.program || null,
+    is_live: !!f.live,
+  };
+}
+
 function circuitToRows(circuit) {
   const byName = {};
   EXERCISE_LIBRARY.forEach((e) => { byName[e.name] = e.id; });

@@ -533,6 +533,8 @@ current. The blocker is the programme lookup failing, above.
 
 ## Library workouts cannot be selected, so they cannot be moved or copied (2026-12-28)
 
+**FIXED 2026-12-30 (c-next): checkbox + select-all + its own bulk bar, and the Library now sets its own scope so Copy to offers folders instead of inheriting a stale week.**
+
 Chris, mid-way through building the test trial weeks: a workout that lives in a
 program cannot be checked from the Library, and without a checkbox there is no
 Move to or Copy to.
@@ -553,6 +555,8 @@ Worth doing together with the programme/folder publish gap below: both are
 "admin can do it locally but not where it counts".
 
 ## Admin cannot create a programme or folder on the server (2026-12-28)
+
+**FIXED 2026-12-30 (c-next): saveProgram and the folder modal publish to `programs` and `folders`, in key order, and deleting a folder deletes it there too.**
 
 Found when every Copy to into a new test programme failed with
 `workouts_program_id_fkey`. A programme or folder created in admin exists in
